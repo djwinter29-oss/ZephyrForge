@@ -1,6 +1,7 @@
 """Firmware package contents and release archives, without hardware or downloads."""
 
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import tarfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -382,6 +384,36 @@ class ReleaseArchiveTests(unittest.TestCase):
 
 
 class ReleaseHelperTests(unittest.TestCase):
+    def test_dotnet_package_normalizes_archive_before_host_smoke(self):
+        spec = importlib.util.spec_from_file_location("package_dotnet", ROOT / "tools/release/package-dotnet.py")
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative, contents in (
+                ("LICENSE", "project notice"),
+                ("host/web/src/index.html", "dashboard"),
+                ("build/host-release/ZephyrForge.deps.json", '{"libraries":{"ZephyrForge/1.2.3":{}}}'),
+                ("build/nuget/fixture/LICENSE", "dependency notice"),
+            ):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(contents)
+            (root / "tools/release").mkdir(parents=True)
+            shutil.copyfile(ROOT / "tools/release/normalize-archive.py", root / "tools/release/normalize-archive.py")
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                with patch.dict(os.environ, VERSION="1.2.3", RID="linux-x64"), \
+                        patch.object(helper.subprocess, "check_output", return_value="a" * 40), \
+                        patch.object(helper.shutil, "unpack_archive", side_effect=RuntimeError("host smoke boundary")):
+                    with self.assertRaisesRegex(RuntimeError, "host smoke boundary"):
+                        helper.main()
+            finally:
+                os.chdir(previous)
+            with tarfile.open(root / "build/packages/zephyrforge-host-v1.2.3-linux-x64.tar.gz", "r:gz") as archive:
+                self.assertTrue(all(member.mtime == 315532800 for member in archive))
+
     def test_tarball_normalization_removes_source_order_and_timestamp_variance(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
