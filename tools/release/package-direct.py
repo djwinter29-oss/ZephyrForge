@@ -38,6 +38,8 @@ def main() -> None:
         "Run: python3 server.py --port 8000\nOpen: http://127.0.0.1:8000/ in desktop Chrome or Edge\n"
         + footer, encoding="utf-8")
     shutil.make_archive(f"build/packages/zephyrforge-direct-v{version}", "zip", root_dir=direct)
+    subprocess.run([sys.executable, "tools/release/normalize-archive.py", "zip",
+                    f"build/packages/zephyrforge-direct-v{version}.zip"], check=True)
 
     def free_port():
         with socket.socket() as listener:

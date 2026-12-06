@@ -12,6 +12,13 @@ these targets has production qualification.
 
 ## Board coverage
 
+Support claims use three evidence levels:
+
+- **Software/build tested:** automated policy, integration, and target-build checks; no physical behavior implied.
+- **Hardware functional:** dated observations tied to the tested image and setup; valid only for the recorded checks.
+- **Product qualified:** all required board-specific matrices and acceptance criteria pass for the identified release,
+  including recovery, compatibility, endurance, and sustained-load checks. No target currently meets this level.
+
 | Target | Hardware evidence |
 | --- | --- |
 | ESP32-S3-DevKitC-1 N16R8 | Flashing and boot reported working in the [2026-11-14 report](records/2026-11-14-hardware-tests.md). That report lacks firmware revision, image hashes, and PSRAM memory-test output. The later [native SDMMC record](records/2026-11-20-sdmmc-performance.md) identifies its flashed image by hash. |
@@ -45,7 +52,8 @@ host, has no hardware records.
 ## What software checks establish
 
 The [firmware tests](../development/firmware.md) cover portable policy and report handling with fake flash and
-platform hooks, and Wi-Fi lifecycles with controlled Zephyr native interfaces. Portable SD encoding tests do not
+platform hooks, asynchronous runtime/storage and USB publication, and Wi-Fi lifecycles with controlled Zephyr
+native interfaces. Portable SD encoding tests do not
 exercise PIO timing. [Host tests](../development/host-tools.md) cover codecs, command recovery, and dashboard behavior
 with fake devices. Benchmark safety checks use simulated media.
 

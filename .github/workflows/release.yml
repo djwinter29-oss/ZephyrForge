@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      source_sha: ${{ steps.version.outputs.source_sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +45,17 @@ jobs:
             test "$RELEASE_REF_TYPE" = tag
           fi
           version=$(bash tools/firmware/release-version.sh "$RELEASE_TAG")
+          if [ "$EVENT_NAME" = push ]; then
+            source_sha=$(git rev-parse "$RELEASE_TAG^{commit}")
+            if [ "$source_sha" != "$GITHUB_SHA" ]; then
+              echo "Release tag does not resolve to the triggering commit." >&2
+              exit 1
+            fi
+          else
+            source_sha=$(git rev-parse HEAD)
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
 
   host-validation:
     needs: validate-tag
@@ -55,6 +66,7 @@ jobs:
     uses: ./.github/workflows/firmware-build.yml
     with:
       version: ${{ needs.validate-tag.outputs.version }}
+      release-inputs: true
 
   dotnet:
     needs: [validate-tag, host-validation]
@@ -158,15 +170,13 @@ jobs:
           VERSION: ${{ needs.validate-tag.outputs.version }}
         run: bash tools/release/archive.sh
 
-      - name: Publish software-only GitHub release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ZephyrForge ${{ github.ref_name }}
-          generate_release_notes: true
-          draft: false
-          prerelease: false
-          body: |
+      - name: Publish or safely resume immutable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ needs.validate-tag.outputs.version }}
+          SOURCE_SHA: ${{ needs.validate-tag.outputs.source_sha }}
+          RELEASE_BODY: |
             Software-only ESP32-S3-DevKitC-1 N16R8, ESP32-C6-DevKitC-1 N8, and Raspberry Pi Pico-family release, built with pinned Zephyr dependencies.
             Firmware and host packages include source provenance and license notices.
             Images are provided for each supported storage profile; ESP32-C6 supports SD-over-SPI or no storage, not SDMMC.
@@ -183,5 +193,4 @@ jobs:
 
             This workflow runs software checks only; it does not flash or qualify hardware.
             Read [recorded coverage and qualification gaps](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/validation/README.md) before using hardware.
-          files: build/packages/*
-          fail_on_unmatched_files: true
+        run: bash tools/release/publish-release.sh

@@ -103,6 +103,13 @@ config ZF_CPU_LOAD
 	help
 	  Include per-core runtime accounting in telemetry. Disable to reduce scheduler accounting overhead.
 
+config ZF_LOCK_TIMING
+	bool "Application mutex timing diagnostics"
+	default n
+	help
+	  Record outermost application-lock hold time and acquisition wait peaks. Log new peaks after releasing
+	  the lock. Intended for qualification builds; no management report layout changes.
+
 config ZF_TEMPERATURE
 	bool "Die-temperature telemetry"
 	default y

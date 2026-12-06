@@ -22,6 +22,8 @@ static bool writing;
 static unsigned opens;
 static unsigned deletes;
 static zf_benchmark_t last;
+#define CHUNKS ((sizeof(file) + ZF_BENCHMARK_CHUNK_SIZE - 1u) / ZF_BENCHMARK_CHUNK_SIZE)
+#define CLOSE_MS 100u
 
 void setUp(void)
 {
@@ -55,6 +57,7 @@ int zf_benchmark_media_open(bool write)
 
 int zf_benchmark_media_transfer(bool write, uint8_t *data, uint32_t size, uint32_t *count)
 {
+	ticks += 5;
 	if (removed) {
 		*count = 0;
 		return -ENOMEDIUM;
@@ -80,6 +83,7 @@ int zf_benchmark_media_transfer(bool write, uint8_t *data, uint32_t size, uint32
 
 int zf_benchmark_media_close(void)
 {
+	ticks += CLOSE_MS;
 	return removed ? -ENOMEDIUM : close_failure ? -EIO : 0;
 }
 
@@ -96,12 +100,14 @@ int zf_benchmark_media_remove(void)
 
 uint32_t zf_benchmark_media_time(void)
 {
-	ticks += 5;
 	return ticks;
 }
 
 bool zf_benchmark_service_publish(const zf_benchmark_t *status)
 {
+	TEST_ASSERT_LESS_OR_EQUAL_UINT32(status->target_bytes, status->written_bytes);
+	TEST_ASSERT_LESS_OR_EQUAL_UINT32(status->written_bytes, status->read_bytes);
+	TEST_ASSERT_LESS_OR_EQUAL_UINT32(status->read_bytes, status->mismatch_count);
 	last = *status;
 	if (remove_during_write && position >= ZF_BENCHMARK_CHUNK_SIZE) {
 		removed = true;
@@ -121,8 +127,8 @@ void test_benchmark_writes_verifies_and_removes_only_its_own_file(void)
 	TEST_ASSERT_EQUAL_UINT32(sizeof(file), last.written_bytes);
 	TEST_ASSERT_EQUAL_UINT32(sizeof(file), last.read_bytes);
 	TEST_ASSERT_EQUAL_UINT32(0, last.mismatch_count);
-	TEST_ASSERT_EQUAL_UINT32(5u * (sizeof(file) / ZF_BENCHMARK_CHUNK_SIZE), last.write_elapsed_ms);
-	TEST_ASSERT_EQUAL_UINT32(5u * (sizeof(file) / ZF_BENCHMARK_CHUNK_SIZE), last.read_elapsed_ms);
+	TEST_ASSERT_EQUAL_UINT32(5u * CHUNKS + CLOSE_MS, last.write_elapsed_ms);
+	TEST_ASSERT_EQUAL_UINT32(5u * CHUNKS + CLOSE_MS, last.read_elapsed_ms);
 	TEST_ASSERT_EQUAL_UINT(2, opens);
 	TEST_ASSERT_EQUAL_UINT(1, deletes);
 	TEST_ASSERT_FALSE(exists);
@@ -147,6 +153,7 @@ void test_short_write_is_not_replayed_and_cleanup_is_attempted(void)
 	TEST_ASSERT_EQUAL(ZF_BENCHMARK_ERROR_IO, last.error);
 	TEST_ASSERT_EQUAL_UINT32(ZF_BENCHMARK_CHUNK_SIZE / 2, last.written_bytes);
 	TEST_ASSERT_EQUAL_UINT32(0, last.read_bytes);
+	TEST_ASSERT_EQUAL_UINT32(5u + CLOSE_MS, last.write_elapsed_ms);
 	TEST_ASSERT_EQUAL_UINT(1, opens);
 	TEST_ASSERT_FALSE(exists);
 }
@@ -159,6 +166,7 @@ void test_corruption_counts_differing_bytes_and_fails_verification(void)
 	TEST_ASSERT_EQUAL(ZF_BENCHMARK_ERROR_VERIFY, last.error);
 	TEST_ASSERT_EQUAL_UINT32(1, last.mismatch_count);
 	TEST_ASSERT_EQUAL_UINT32(ZF_BENCHMARK_CHUNK_SIZE, last.read_bytes);
+	TEST_ASSERT_EQUAL_UINT32(5u + CLOSE_MS, last.read_elapsed_ms);
 	TEST_ASSERT_FALSE(exists);
 }
 
@@ -169,6 +177,8 @@ void test_cancellation_retains_partial_counts_and_removes_the_created_file(void)
 	TEST_ASSERT_EQUAL(ZF_BENCHMARK_CANCELLED, last.state);
 	TEST_ASSERT_EQUAL_UINT32(ZF_BENCHMARK_CHUNK_SIZE, last.written_bytes);
 	TEST_ASSERT_EQUAL_UINT32(0, last.read_bytes);
+	TEST_ASSERT_EQUAL_UINT32(5u + CLOSE_MS, last.write_elapsed_ms);
+	TEST_ASSERT_EQUAL_UINT32(0, last.read_elapsed_ms);
 	TEST_ASSERT_FALSE(exists);
 }
 
@@ -257,7 +267,17 @@ void test_cancellation_during_read_stops_before_completing_verification(void)
 	TEST_ASSERT_EQUAL(ZF_BENCHMARK_ERROR_NONE, last.error);
 	TEST_ASSERT_EQUAL_UINT32(sizeof(file), last.written_bytes);
 	TEST_ASSERT_EQUAL_UINT32(ZF_BENCHMARK_CHUNK_SIZE, last.read_bytes);
+	TEST_ASSERT_EQUAL_UINT32(5u + CLOSE_MS, last.read_elapsed_ms);
 	TEST_ASSERT_EQUAL_UINT(2, opens);
 	TEST_ASSERT_EQUAL_UINT(1, deletes);
 	TEST_ASSERT_FALSE(exists);
+}
+
+void test_phase_timing_survives_millisecond_counter_wrap(void)
+{
+	ticks = UINT32_MAX - 2u;
+	zf_benchmark_engine_run(1);
+	TEST_ASSERT_EQUAL(ZF_BENCHMARK_PASSED, last.state);
+	TEST_ASSERT_EQUAL_UINT32(5u * CHUNKS + CLOSE_MS, last.write_elapsed_ms);
+	TEST_ASSERT_EQUAL_UINT32(5u * CHUNKS + CLOSE_MS, last.read_elapsed_ms);
 }

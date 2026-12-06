@@ -45,6 +45,8 @@ def main() -> None:
     Path("build/packages").mkdir(parents=True, exist_ok=True)
     archive = shutil.make_archive(f"build/packages/zephyrforge-host-v{version}-{rid}",
                                   "zip" if rid.startswith("win-") else "gztar", root_dir=root)
+    archive_type = "zip" if rid.startswith("win-") else "tar.gz"
+    subprocess.run([sys.executable, "tools/release/normalize-archive.py", archive_type, archive], check=True)
     with tempfile.TemporaryDirectory() as directory:
         shutil.unpack_archive(archive, directory)
         wwwroot = Path(directory) / "wwwroot"

@@ -7,7 +7,7 @@
 
 #include "benchmark/benchmark.h"
 
-/** Aligned transfer size; each whole-MiB target contains complete chunks. */
+/** Aligned maximum transfer size; the final transfer is bounded by the remaining target bytes. */
 #ifndef ZF_BENCHMARK_CHUNK_SIZE
 #define ZF_BENCHMARK_CHUNK_SIZE 32768u
 #endif

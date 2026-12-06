@@ -3,7 +3,7 @@ manifest:
   projects:
     - name: zephyr
       url: https://github.com/zephyrproject-rtos/zephyr
-      revision: v4.3.2
+      revision: 28af05ca658cbacf745fd5b099566311c58ccb1d
       import:
         name-allowlist:
           - hal_espressif

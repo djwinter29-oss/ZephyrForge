@@ -58,6 +58,8 @@ The ESP32 driver divides a 160 MHz source: a 25 MHz request produces about
 The Pico host divides the system clock: High Speed runs at one quarter of it, and a 25 MHz legacy request produces
 about 20.8 MHz on RP2040 and 25 MHz on RP2350. The Pico images do not change the system clock.
 There is no UHS/1.8 V mode or automatic clock reduction after CRC errors.
+Read and initialization-command retries follow Zephyr's configured limits. SD writes are submitted once on every
+storage profile: a failed or timed-out transfer may already have accepted blocks, so it is not automatically replayed.
 A card's write-speed class does not determine its negotiated bus clock.
 Keep the ESP32-S3 10 mA pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
 set `max-bus-freq = <25000000>` in the native board overlay and rebuild rather than replaying failed writes.
@@ -79,6 +81,8 @@ configured bus facts available, with filesystem format unknown. Retries clean up
 and disk references before reinitializing.
 
 An observed removal, even shorter than the debounce period, invalidates current card facts and revokes USB ownership.
+GPIO removal events remain latched while an exclusive job occupies the worker. Reinsertion cannot make replacement
+media available to that job; the worker invalidates the old owner and remounts before admitting further operations.
 Absence is confirmed after 100 ms stability; raw absence already rejects USB I/O before the worker handles it.
 Replacement mounts for firmware and **never automatically re-exports** to USB.
 Card-detect read errors are logged, invalidate presence and media facts, and revoke USB access; recovery requires
@@ -94,12 +98,16 @@ USB export is optional: an image without MSC retains firmware-side mounting but 
 see [module selection](../development/firmware-build.md#optional-modules).
 Export requires initialized hardware and valid geometry, not a mounted filesystem. Firmware unmounts FAT before
 exporting raw 512-byte sectors. Return revokes USB access before remounting FAT.
-While firmware owns the card, including during transitions and benchmarks, the LUN reports no medium immediately
-instead of holding host commands until storage work finishes.
+While firmware owns the card, including during transitions and benchmarks, the LUN reports no medium and rejects
+proxy I/O rather than holding host commands until storage work finishes. Re-enumeration waits for ownership to
+settle; failed detach or reattach attempts are retried.
 
 [Report `10`](usb-hid.md#report-id-10-storage-status) exposes ownership, transition state, and failure.
 The [USB control contract](usb-hid.md#msc-command-rules) defines OS-eject confirmation, deferred execution,
 admission versus completion, and uncertain-command recovery.
+Native software tests exercise the production FatFs benchmark adapter on a RAM-backed disk and the production MSC
+disk callbacks with simulated storage and USB boundaries. They do not qualify physical SD signaling, the USB
+controller, or host operating-system recovery.
 
 ## Optional storage benchmark
 
@@ -108,7 +116,8 @@ The optional benchmark runs on the storage worker; see
 
 The worker writes a deterministic pattern to `SD:/EFTEST.BIN`, closes it, reads and verifies it, then removes the
 file. An existing file of that name is never overwritten or removed. The volume must already be mounted for firmware.
-Free-space checks reserve the requested size plus one 32 KiB chunk. The benchmark uses a 32 KiB internal-RAM buffer.
+Free-space checks reserve the requested size plus one configured chunk. The benchmark uses a configurable
+internal-RAM buffer, 32 KiB by default; its final transfer is shortened to match the requested file length exactly.
 
 ### Admission, progress and timing
 

@@ -45,8 +45,29 @@ case "$*" in
                     print
                     exit
                 }' "$4"
+        elif [[ "$*" == *'package["name"]'* ]]; then
+            cat >/dev/null
+            printf 'west==1.5.0\n'
         else
             exit "${MOCK_PYTHON_STATUS:-0}"
+        fi ;;
+    "--version")
+        printf 'Python 3.12.0\n' ;;
+    "-m pip --version")
+        printf 'pip 25.0 from mock\n' ;;
+    "-m pip list --format=json")
+        printf '[{"name":"west","version":"1.5.0"}]\n' ;;
+    "-m pip check")
+        exit "${MOCK_PIP_STATUS:-0}" ;;
+    *build-inputs.py*)
+        while (($#)); do
+            if [[ "$1" == --output ]]; then output="$2"; break; fi
+            shift
+        done
+        if [[ "${MOCK_INPUT_CHANGE:-0}" == 1 && "$output" == */dependency-inputs.json ]]; then
+            printf '{"changed":true}\n' > "$output"
+        else
+            printf '{"conformant":true,"dependencies":[],"sdk":{"archives_verified":true}}\n' > "$output"
         fi ;;
     "-m venv "*)
         mkdir -p "$3/bin"
@@ -55,6 +76,10 @@ case "$*" in
         printf 'export PATH=%q:"$PATH"\n' "$3/bin" > "$3/bin/activate" ;;
     "-m pip install "*)
         exit "${MOCK_PIP_STATUS:-0}" ;;
+    "-m west --version")
+        printf 'West version: v1.5.0\n' ;;
+    "-m west manifest --freeze -o "*)
+        printf 'manifest:\n  projects:\n    - name: zephyr\n      revision: 28af05ca658cbacf745fd5b099566311c58ccb1d\n' > "$6" ;;
     "-m west init "*)
         mkdir -p .west
         printf '[manifest]\npath = %s\nfile = west.yml\n' "$(basename "$MOCK_ROOT")" > .west/config ;;
@@ -94,7 +119,7 @@ case "$*" in
         done
         mkdir -p "$sdk/$toolchain/bin"
         printf '0.17.4\n' > "$sdk/sdk_version"
-        touch "$sdk/$toolchain/bin/$toolchain-gcc"
+        printf '#!/usr/bin/env bash\necho "gcc (Zephyr SDK) 13.2.0"\n' > "$sdk/$toolchain/bin/$toolchain-gcc"
         chmod +x "$sdk/$toolchain/bin/$toolchain-gcc" ;;
     "-m west build -d "*)
         # Compile phase after --cmake-only; configure already produced the artifacts.
@@ -125,7 +150,7 @@ case "$*" in
         printf '#define ZEPHYRFORGE_VERSION "%s"\n' "${version:-0.1.0}" > "$build/zephyrforge/app/version.h"
         printf 'APPLICATION_BINARY_DIR:PATH=%s\nAPPLICATION_SOURCE_DIR:PATH=%s/firmware\n' \
             "$build" "$MOCK_ROOT" > "$build/CMakeCache.txt"
-        for file in zephyr.elf runners.yaml; do
+        for file in zephyr.elf runners.yaml zephyr.dts; do
             printf 'artifact\n' > "$build/zephyr/$file"
         done
         image=zephyr.bin
@@ -194,6 +219,13 @@ exec /bin/bash "$@"
             path.write_text("#!/usr/bin/env bash\n"
                             'if [[ "$*" == *"rev-parse HEAD"* ]]; then '
                             "echo 28af05ca658cbacf745fd5b099566311c58ccb1d; fi\n"
+                            'if [[ "$*" == *"status --porcelain"* ]]; then printf "%s" "${MOCK_GIT_STATUS:-}"; fi\n'
+                            'case "$(basename "$0"):$1" in\n'
+                            "  cmake:--version) echo 'cmake version 3.30.0' ;;\n"
+                            "  ninja:*) echo '1.12.0' ;;\n"
+                            "  dtc:--version) echo 'Version: DTC 1.7.0' ;;\n"
+                            "  gcc:--version) echo 'gcc (Zephyr SDK) 13.2.0' ;;\n"
+                            "esac\n"
                             "exit 0\n")
             path.chmod(0o755)
         (self.bin / "cmake").write_text("""#!/usr/bin/env bash
@@ -218,6 +250,9 @@ fi
                     "MOCK_SERIAL_PORT", "MOCK_PIO_STATUS",
                     "MOCK_BUILD_STATUS", "MOCK_BLOB_STATUS", "MOCK_PIP_STATUS", "MOCK_FLASH_STATUS",
                     "MOCK_PYTHON_STATUS", "MOCK_INVALID_IMAGE", "ZEPHYRFORGE_VERSION"):
+            self.env.pop(key, None)
+        for key in ("GITHUB_REF_TYPE", "GITHUB_EVENT_NAME", "GITHUB_SHA", "MOCK_GIT_STATUS",
+                    "ZEPHYRFORGE_RELEASE_BUILD"):
             self.env.pop(key, None)
 
     def run_script(self, name, *args):
@@ -269,6 +304,25 @@ fi
                       "boards/esp32s3/storage/sdmmc.overlay", commands)
         self.assertIn("-DCONF_FILE=prj.conf;boards/esp32s3/board.conf ", commands)
         self.assertNotIn("-DCONFIG_ZF_", commands)
+        self.assertIn("--require-hashes --only-binary=:all:", commands)
+        self.assertIn("--require-hashes --no-build-isolation", commands)
+        self.assertNotIn("-r " + str(self.workspace / "zephyr/scripts/requirements-base.txt"), commands)
+        self.assertIn("-m west manifest --freeze -o ", commands)
+
+    def test_preflight_enforces_release_inputs_without_a_tag(self):
+        self.env["ZEPHYRFORGE_RELEASE_BUILD"] = "1"
+        result = self.run_script("build.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--strict", self.commands())
+        receipt = self.root / "build/firmware/zephyrforge-build-info.txt"
+        self.assertIn("RELEASE_INPUTS_VERIFIED=true\n", receipt.read_text())
+
+    def test_changed_inputs_during_compile_do_not_issue_a_success_receipt(self):
+        self.env["MOCK_INPUT_CHANGE"] = "1"
+        result = self.run_script("build.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("inputs changed during the build", result.stderr)
+        self.assertFalse((self.root / "build/firmware/zephyrforge-build-info.txt").exists())
 
     def test_dependency_patch_applies_once_accepts_reverse_match_and_rejects_conflict(self):
         self.assertEqual(self.run_script("build.sh").returncode, 0)
@@ -313,6 +367,34 @@ esac
         self.assertIn("--cmake-only", commands)
         self.assertIn("-m west build -d " + str(build), commands)
         self.assertTrue((build / "zephyrforge-build-info.txt").is_file())
+
+    def test_write_retry_patch_is_idempotent_without_changing_a_matching_read_block(self):
+        block = (
+            "\t */\n"
+            "\tcmd.opcode = (num_blocks == 1) ? SD_{operation}_SINGLE_BLOCK : SD_{operation}_MULTIPLE_BLOCK;\n"
+            "\tif (!(card->flags & SD_HIGH_CAPACITY_FLAG)) {{\n"
+            "\t\t/* SDSC cards require block size in bytes, not blocks */\n"
+            "\t\tcmd.arg = start_block * card->block_size;\n"
+            "\t}} else {{\n\t\tcmd.arg = start_block;\n\t}}\n"
+            "\tcmd.response_type = (SD_RSP_TYPE_R1 | SD_SPI_RSP_TYPE_R1);\n"
+            "\tcmd.retries = CONFIG_SD_DATA_RETRIES;\n"
+            "\tcmd.timeout_ms = CONFIG_SD_CMD_TIMEOUT;\n\n"
+            "\tdata.block_addr = start_block;\n"
+        )
+        patch = TOOLS.parents[1] / "patches/zephyr/v4.3.2/0003-sd-do-not-replay-writes.patch"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "subsys/sd/sd_ops.c"
+            source.parent.mkdir(parents=True)
+            source.write_text("\n" * 490 + block.format(operation="READ") +
+                              "\n" * 160 + block.format(operation="WRITE"))
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "apply", str(patch)], check=True)
+            self.assertIn(block.format(operation="READ"), source.read_text())
+            check = subprocess.run(["git", "-C", str(root), "apply", "--check", str(patch)],
+                                   capture_output=True, text=True, check=False)
+            self.assertNotEqual(check.returncode, 0, "already-applied write patch must not match the read block")
+            subprocess.run(["git", "-C", str(root), "apply", "--reverse", "--check", str(patch)], check=True)
 
     def test_build_can_keep_storage_without_msc_or_benchmark(self):
         result = self.run_script("build.sh", "--without", "usb-msc", "--without", "benchmark")
@@ -472,7 +554,7 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("west workspace manifest must point to this checkout", result.stderr)
-        self.assertNotIn("-m pip install --disable-pip-version-check --no-input west", self.commands())
+        self.assertNotIn("--require-hashes", self.commands())
         self.assertNotIn("-m west update ", self.commands())
 
     def test_build_refuses_an_alternate_manifest_file_before_updating(self):
@@ -482,7 +564,7 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must select this checkout's west.yml", result.stderr)
-        self.assertNotIn("-m pip install --disable-pip-version-check --no-input west", self.commands())
+        self.assertNotIn("--require-hashes", self.commands())
         self.assertNotIn("-m west update ", self.commands())
 
     def test_build_refuses_manifest_selected_by_west_config_override(self):
@@ -493,7 +575,7 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must select this checkout's west.yml", result.stderr)
-        self.assertNotIn("-m pip install --disable-pip-version-check --no-input west", self.commands())
+        self.assertNotIn("--require-hashes", self.commands())
         self.assertNotIn("-m west update ", self.commands())
 
     def test_invalid_sdk_environment_uses_the_pinned_sdk_for_the_build(self):
@@ -762,6 +844,34 @@ esac
                 self.assertRegex(self.commands(), re.compile(f"-DZEPHYRFORGE_VERSION={re.escape(version)}( |$)", re.M))
                 identity = (self.root / "build/firmware/zephyrforge-build-info.txt").read_text()
                 self.assertIn(f"FIRMWARE_VERSION={expected}\n", identity)
+
+    def test_build_receipt_records_resolved_inputs_and_actual_tool_versions(self):
+        result = self.run_script("build.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        build = self.root / "build/firmware"
+        receipt = (build / "zephyrforge-build-info.txt").read_text()
+        for field in ("WEST_MANIFEST_SHA256=", "CONFIG_SHA256=", "DEVICETREE_SHA256=",
+                      "PYTHON_TOOLING_LOCK_SHA256=", "PATCH_SET_SHA256=",
+                      "COMPILER_VERSION=gcc (Zephyr SDK) 13.2.0", "WEST_VERSION=West version: v1.5.0",
+                      "SDK_VERSION=0.17.4"):
+            self.assertIn(field, receipt)
+        self.assertIn("revision: 28af05ca658cbacf745fd5b099566311c58ccb1d",
+                      (build / "west-manifest.yml").read_text())
+        self.assertIn("west==1.5.0", (build / "python-tooling.lock").read_text())
+
+    def test_dirty_development_build_is_allowed_but_tagged_build_is_rejected(self):
+        self.env["MOCK_GIT_STATUS"] = " M firmware/src/app/main.c\n"
+        result = self.run_script("build.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        identity = (self.root / "build/firmware/zephyrforge-build-info.txt").read_text()
+        self.assertIn("SOURCE_DIRTY=true\n", identity)
+
+        self.env.update(GITHUB_REF_TYPE="tag", GITHUB_EVENT_NAME="push")
+        self.log.write_text("")
+        result = self.run_script("build.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("tagged release builds require a clean", result.stderr)
+        self.assertNotIn("-m west build --cmake-only", self.commands())
 
     def test_no_storage_esp_image_is_flashable_and_profile_checked(self):
         result = self.run_script("build.sh", "--storage", "none")

@@ -53,13 +53,19 @@ the board, ports, card, network, and test interval; agreement on one action does
 Record enough information to reproduce and attribute the result:
 
 - **Image:** source revision and local changes, firmware SHA-256, frozen west manifest, SDK, generated `.config`
-  and DTS.
+  and DTS. Retain the release's build-info and provenance files, including compiler and applied patch identities.
+  Confirm the flashed image against the exact retained binary; a matching displayed firmware version is insufficient.
 - **Hardware:** board and module revision, wiring, power arrangement, card make and model, CID, capacity, and
   filesystem.
 - **Host:** OS, USB topology, browser and client versions, UART logs, and host USB logs.
 - **Run:** selected checks, thresholds, counts, and duration.
 
 Retain each image's identity with its results. A configured SD clock ceiling is not a measured bus clock or throughput.
+For attributed runner results, supply `--image path/to/zephyr.bin --build-info path/to/BUILD-RECEIPT.txt`
+(`zephyr.uf2` on Pico). The runner verifies the image against the receipt before opening hardware and checks the
+reported firmware version. Confirm the installed binary separately: this is operator attribution, not device attestation.
+Evidence for one image or transport does not qualify a rebuilt image, a different profile, or another board. Re-run
+affected acceptance checks after a firmware, dependency, toolchain, configuration, wiring, or card change.
 
 Record attempted, passed, failed, and inconclusive counts, the first failure, recovery steps, and whether a file
 remains.
@@ -75,7 +81,9 @@ state-changing command or conceal a failed run with retries. Reconcile the board
 For qualification, complete these checks before testing the board:
 
 1. Run the [portable C suite](../development/firmware.md#host-native-unit-tests) and the
-   [SPI and no-storage report and control tests](../development/firmware.md#storage-feature-gates).
+   [SPI and no-storage report and control tests](../development/firmware.md#storage-feature-gates),
+   [benchmark transfer boundaries](../development/firmware.md#benchmark-transfer-boundaries), and
+   [native runtime, transport and filesystem tests](../development/firmware.md#zephyr-native-runtime-transport-and-filesystem-tests).
 2. Build ESP32-S3 SDMMC and SPI images using the
    [build wrapper](../development/firmware-build.md#build-with-the-wrapper).
 3. Run the [firmware tooling tests](../development/firmware.md#build-and-tooling-checks).
@@ -161,6 +169,8 @@ first: 1000 ms for sampled reads and 900 s for benchmark completion. If you adju
 
 The JSON records measured maxima and selected check counts. `checks.samples` counts baseline cycles and handle
 reopens; report counters also include benchmark monitoring. Input latency includes the requested polling wait.
+Schema version 2 includes `image_attribution`, with the source, image and receipt hashes when supplied, or `null`
+for unattributed diagnostics. Such diagnostics alone are not image-bound qualification evidence.
 Identity and command-acknowledgement Feature calls are not individually timed. The runner measures completed calls;
 it cannot interrupt a HID operation blocked in the operating system. Supervise the process externally and
 record a runner hang as a failure.
@@ -201,6 +211,41 @@ The single-copy settings save is not power-loss atomic.
 | DHCP renewal | Use an AP configured with a short lease; observe at least 3 lease renewals | Connectivity and management recover without reboot; address/state changes match observations |
 | RF coexistence and soak | Run Wi-Fi traffic, BLE reads and USB monitoring for 2 hours, including 20 scans and a long storage run | No reset, stuck test or scan, exhausted connection resources, or persistent transport outage |
 
+## Resource and responsiveness budgets
+
+For the first bounded S3 N16R8 candidate, use the following acceptance budgets. They are release gates to measure,
+not claims about already observed hardware. A deployment needing different limits must approve and record them before
+testing, rather than relax them after a failure.
+
+| Measurement | Candidate acceptance |
+| --- | --- |
+| Completed management read or command acknowledgement | At most 1000 ms under the supported concurrent workload |
+| Settings save | Admission acknowledgement within 1000 ms; a terminal result within 5 s |
+| Application mutex | Outermost hold at most 100 ms; record acquisition-wait peak separately |
+| Thread stacks, including interrupt stacks where measurable | At least 20% and 256 bytes unused at the observed high-water mark |
+| Each relevant heap/allocator class | Minimum free space at least 10% and 4096 bytes; no allocation failure |
+
+Exercise storage writes/verification, MSC probes, simultaneous USB/BLE reads, settings save and Wi-Fi scan/recovery
+within their permitted ownership combinations. Record linker region use separately: PSRAM capacity is not proof of
+internal/DMA heap headroom. Heap totals do not establish the largest contiguous allocation.
+
+From the repository root in the pinned workspace, build an instrumented S3 image:
+
+```sh
+west build -b esp32s3_devkitc/esp32s3/procpu firmware -d build/s3-resource-qualification -- -DZEPHYR_TOOLCHAIN_VARIANT=zephyr -DCONF_FILE="prj.conf;boards/esp32s3/board.conf;qualification.conf" -DDTC_OVERLAY_FILE="boards/esp32s3/board.overlay;boards/esp32s3/storage/sdmmc.overlay"
+```
+
+This adds Zephyr's periodic thread analyzer, heap high-water statistics and application-mutex timing without changing
+wire layouts. New mutex peaks are logged after unlocking; recursive acquisitions do not restart the outer hold timer.
+Capture UART output throughout the workload, not only at boot. With an authorized debug probe and the target halted,
+use `sys_heap_array_get()` and `sys_heap_runtime_stats_get()` to inspect registered heaps and their
+`free_bytes`, `allocated_bytes`, and `max_allocated_bytes`. A full 16-entry registry is incomplete evidence until its
+capacity is increased and all relevant heaps are accounted for. Include vendor/private allocators separately.
+
+Record the instrumented image hash and configuration. Instrumentation changes memory use and scheduling; repeat
+latency and recovery checks on the uninstrumented candidate image and record its separate hash.
+Build commands do not authorize installation, debugging, or physical fault tests.
+
 Settings saves erase, program, and verify flash on a dedicated work queue outside the application mutex. USB and
 BLE report Pending while the write runs; BLE clients poll for a terminal result. The main loop wakes on module
 events and deadlines, with a one-second maximum idle wait; this is not a response-time guarantee. Capture the
@@ -220,7 +265,7 @@ Select that board's image, pin allocation, and available commands before adaptin
 its verified outcome before management testing. The USB runner cannot manage C6; BLE checks need a separate
 procedure. Keep keys out of logs and records, and follow the commissioning utility's no-replay rules.
 
-**Pico:** qualify the selected UF2 image and storage bus separately. The PIO SD host retries failed data transfers.
+**Pico:** qualify the selected UF2 image and storage bus separately. The PIO SD host retries reads, not uncertain writes.
 Include a controlled transfer-error case where a write may have partially reached the card, then verify the affected
 data and filesystem on a computer. Do not infer safety from a successful retry or replay a higher-level command
 whose outcome is uncertain.

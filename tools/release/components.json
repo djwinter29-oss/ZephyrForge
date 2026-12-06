@@ -1,0 +1,37 @@
+{
+  "zephyr": {
+    "revision": "28af05ca658cbacf745fd5b099566311c58ccb1d",
+    "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  },
+  "cmsis_6": {
+    "revision": "30a859f44ef8ab4dc8f84b03ed586fd16ccf9d74",
+    "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  },
+  "fatfs": {
+    "revision": "f4ead3bf4a6dab3a07d7b5f5315795c073db568d",
+    "notice": "ff.c",
+    "decision": "preserve-upstream-notices"
+  },
+  "hal_espressif": {
+    "revision": "af6cfa2e3e7098b596062ab516b80a48a7ba7332",
+    "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  },
+  "hal_infineon": {
+    "revision": "f3c571f772209b5970bdd1806da641244b5c4c38",
+    "notice": "zephyr/LICENSE.txt",
+    "decision": "vendor-binary-distribution-review-required"
+  },
+  "hal_rpi_pico": {
+    "revision": "09e957522da60581cf7958b31f8e625d969c69a5",
+    "notice": "LICENSE.TXT",
+    "decision": "preserve-upstream-notices"
+  },
+  "mbedtls": {
+    "revision": "98f8d6e60414eddaf0d3f5b1320478bc66748668",
+    "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  }
+}

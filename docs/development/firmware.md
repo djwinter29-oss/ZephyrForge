@@ -93,10 +93,10 @@ Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as we
 ## Host-native unit tests
 
 Portable C tests use Ceedling, Unity, and CMock; they need neither Zephyr nor hardware.
-Install Ruby 3.3 and GCC (`gcc` on `PATH`), then install the latest Ceedling. From the repository root:
+Install Ruby 3.3 and GCC (`gcc` on `PATH`), then install the CI-selected Ceedling. From the repository root:
 
 ```sh
-gem install ceedling
+gem install ceedling --version 1.2.3
 ceedling test:all
 ```
 
@@ -127,6 +127,44 @@ ceedling --mixin '={project: {build_root: build/ceedling-no-msc}, defines: {test
 
 The no-MSC configuration retains storage while checking that card-export commands are unsupported.
 The portable disabled-Wi-Fi suite also checks BLE and credential-staging reports without a network driver.
+
+### Benchmark transfer boundaries
+
+Check non-divisor and non-power-of-two buffer lengths as well as the default suite:
+
+```sh
+ceedling --mixin '={project: {build_root: build/ceedling-benchmark-12000}, defines: {test: [ZF_BENCHMARK_CHUNK_SIZE=12000]}}' test:test_benchmark_engine
+ceedling --mixin '={project: {build_root: build/ceedling-benchmark-32764}, defines: {test: [ZF_BENCHMARK_CHUNK_SIZE=32764]}}' test:test_benchmark_engine
+```
+
+These checks enforce exact byte counts and phase timing through final close/sync, including cancellation and failures.
+
+## Zephyr native runtime, transport and filesystem tests
+
+In an initialized workspace, apply the maintained Zephyr patches before testing the production SD stack:
+
+```sh
+bash tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
+west build -b native_sim/native/64 firmware/tests/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-runtime/zephyr/zephyr.exe --flash_in_ram
+west build -b native_sim/native/64 firmware/tests/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-usb-publication/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/ble-gatt -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-ble-gatt/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/filesystem-benchmark -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-filesystem-benchmark/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/usb-msc -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-usb-msc/zephyr/zephyr.exe
+```
+
+The runtime suite exercises real application synchronization, asynchronous settings with simulated flash, storage
+ownership with controlled media, recursive-lock timing, and the production SD stack's no-write-replay policy.
+USB tests exercise publication, descriptors, Feature callbacks and delayed completion with controlled stack boundaries.
+BLE tests exercise advertising, connection/session reset and long-read snapshots; they require no radio adapter.
+The filesystem suite runs the actual benchmark engine and FatFs adapter on a RAM disk, including short I/O and cleanup
+failures. Only its simulated disk is formatted during setup. MSC tests exercise actual disk callbacks, ownership and
+deferred detach/reattach failures. These suites do not establish physical flash durability, SD electrical behavior,
+RF performance or USB host compatibility.
 
 ## Zephyr native Wi-Fi tests
 
@@ -159,10 +197,11 @@ and compare it with the checked-in output, ignoring only the assembler version b
 The build, flash, packaging, and workspace wrappers have software-only tests:
 
 ```sh
+python3 -m pip install -r tests/tools/requirements.txt
 python3 -m unittest discover -s tests/tools -v
 ```
 
-[Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native Wi-Fi suites separately
+[Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately
 from the reusable [target builds](../../.github/workflows/firmware-build.yml).
 
 ## Target qualification

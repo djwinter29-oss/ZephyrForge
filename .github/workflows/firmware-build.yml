@@ -7,6 +7,10 @@ on:
         description: Release firmware version; empty uses the source default
         type: string
         default: ""
+      release-inputs:
+        description: Enforce clean dependencies and verified SDK distribution inputs
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
@@ -47,6 +51,7 @@ jobs:
           - {board: pico2_w, storage: none, build: firmware-pico2_w-no-storage,
              title: "Raspberry Pi Pico 2 W (no storage)"}
     env:
+      ZEPHYRFORGE_RELEASE_BUILD: ${{ inputs.release-inputs && '1' || '0' }}
       ZEPHYRFORGE_VERSION: ${{ inputs.version }}
       CMAKE_BUILD_PARALLEL_LEVEL: 2
       BOARD: ${{ matrix.board }}
@@ -86,9 +91,15 @@ jobs:
           fi
 
       - name: Collect firmware, build identity and dependency licenses
+        if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')
         run: bash zephyrforge/tools/release/package-firmware.sh
 
+      - name: Explain wireless Pico distribution gate
+        if: "!inputs.release-inputs && (matrix.board == 'pico_w' || matrix.board == 'pico2_w')"
+        run: echo "::warning::Software build passed; binary artifacts withheld pending vendor distribution review."
+
       - name: Attach software build
+        if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zephyrforge-${{ matrix.board }}-${{ matrix.storage }}-software-build

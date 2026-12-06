@@ -404,9 +404,11 @@ Direct's polling windows, queued-command deadlines, and browser cache compatibil
 | BT-003 | Service Changed subscription/fallback, UUID lookup, proof signing and the restricted 9-byte command envelope. | Direct transport tests |
 | BT-004 | BLE opcode restrictions, save validation, result isolation and USB staging conflicts. | Firmware control tests |
 
-These tests use portable modules and simulated browser transports. They do not qualify the Zephyr GATT callbacks,
-controller startup, over-the-air advertising, negotiated MTU or live cache behavior; those require ESP32-S3 or
-ESP32-C6 hardware. See the [qualification gaps](../validation/README.md).
+Portable firmware tests and simulated browser transports do not exercise the Zephyr GATT callbacks. The native BLE
+GATT suite executes those production callbacks and lifecycle against mocked Zephyr stack calls, covering startup
+and advertising transitions, connection recycling, session reset and long-read snapshots. These software tests do
+not qualify controller startup, over-the-air advertising, negotiated MTU or live cache behavior; those require
+ESP32-S3 or ESP32-C6 hardware. See the [qualification gaps](../validation/README.md).
 
 ## Specification history
 

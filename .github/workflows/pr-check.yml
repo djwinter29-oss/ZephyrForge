@@ -21,3 +21,19 @@ jobs:
   firmware:
     name: Firmware target builds
     uses: ./.github/workflows/firmware-build.yml
+
+  product-validation:
+    name: Product validation
+    needs: [host-validation, firmware]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every validation job to succeed
+        env:
+          HOST_RESULT: ${{ needs.host-validation.result }}
+          FIRMWARE_RESULT: ${{ needs.firmware.result }}
+        run: |
+          if [[ "$HOST_RESULT" != success || "$FIRMWARE_RESULT" != success ]]; then
+            echo "::error::Validation did not succeed: hosts=$HOST_RESULT firmware=$FIRMWARE_RESULT"
+            exit 1
+          fi

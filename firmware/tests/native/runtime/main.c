@@ -1,0 +1,320 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+#include "app/runtime.h"
+#include "management/control.h"
+#include "settings/settings.h"
+#include "storage/storage.h"
+#include "storage/storage_export.h"
+#include "storage/storage_policy.h"
+
+#include <errno.h>
+#include <string.h>
+#include <zephyr/drivers/gpio/gpio_emul.h>
+#include <zephyr/drivers/sdhc.h>
+#include <zephyr/sd/sd.h>
+#include <zephyr/sd/sd_spec.h>
+#include <zephyr/sd/sdmmc.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/byteorder.h>
+#include <zephyr/ztest.h>
+
+K_SEM_DEFINE(flash_entered, 0, 1);
+K_SEM_DEFINE(flash_release, 0, 1);
+K_SEM_DEFINE(job_entered, 0, 1);
+K_SEM_DEFINE(job_release, 0, 1);
+
+ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_section)
+{
+	zf_app_lock_timing_t timing;
+
+	zf_app_lock();
+	k_sleep(K_MSEC(20));
+	zf_app_lock();
+	k_sleep(K_MSEC(20));
+	zf_app_unlock();
+	k_sleep(K_MSEC(20));
+	zf_app_unlock();
+	zf_app_lock_timing_snapshot(&timing);
+	zassert_true(timing.hold_ms >= 60, "recursive acquisition must not reset the outer hold timer");
+}
+
+static bool pause_flash;
+static bool fail_flash;
+static unsigned int reboots;
+static unsigned int write_attempts;
+static unsigned int read_retries;
+static unsigned int media_opens;
+static int write_error;
+static bool job_media_present;
+static const struct device *const detect = DEVICE_DT_GET(DT_NODELABEL(gpio0));
+
+int zf_test_flash_erase(const struct flash_area *area, off_t offset, size_t size)
+{
+	if (pause_flash) {
+		k_sem_give(&flash_entered);
+		zassert_ok(k_sem_take(&flash_release, K_SECONDS(2)));
+	}
+	return flash_area_erase(area, offset, size);
+}
+
+int zf_test_flash_write(const struct flash_area *area, off_t offset, const void *data, size_t size)
+{
+	return fail_flash ? -EIO : flash_area_write(area, offset, data, size);
+}
+
+int zf_board_schedule_reboot(void)
+{
+	++reboots;
+	return 0;
+}
+
+int zf_storage_media_open(bool usb, zf_storage_t *storage)
+{
+	++media_opens;
+	storage->initialized = true;
+	storage->block_count = 4096;
+	storage->bus_mode = ZF_STORAGE_BUS_SD4;
+	storage->bus_clock_hz = 40000000;
+	storage->filesystem_format = usb ? 0 : 2;
+	return 0;
+}
+
+int zf_storage_media_close(void)
+{
+	return 0;
+}
+
+int64_t zf_storage_media_time(void)
+{
+	return k_uptime_get();
+}
+
+static void wait_storage(bool usb)
+{
+	int64_t deadline = k_uptime_get() + 2000;
+	zf_storage_t status;
+
+	do {
+		zf_storage_snapshot(&status);
+		if (!status.msc_transition_pending && status.msc_enabled == usb &&
+		    (usb || !zf_storage_in_use()) &&
+		    (usb || (status.sample_valid && status.filesystem_format != 0))) {
+			return;
+		}
+		k_sleep(K_MSEC(5));
+	} while (k_uptime_get() < deadline);
+	zassert_unreachable("storage ownership did not settle");
+}
+
+static void storage_job(void *context)
+{
+	ARG_UNUSED(context);
+	k_sem_give(&job_entered);
+	zassert_ok(k_sem_take(&job_release, K_SECONDS(2)));
+	job_media_present = zf_storage_media_present();
+}
+
+static uint8_t control(uint8_t opcode, uint8_t argument, uint8_t flags)
+{
+	uint8_t request[ZF_CONTROL_SIZE] = {1, 7};
+	uint8_t result[ZF_CONTROL_SIZE];
+
+	request[2] = opcode;
+	request[3] = flags;
+	request[4] = argument;
+	zf_app_lock();
+	zassert_true(zf_control_usb_set(request, sizeof(request), k_uptime_get()));
+	zf_control_usb_get(result);
+	zf_app_unlock();
+	return result[3];
+}
+
+static uint8_t result_status(void)
+{
+	uint8_t result[ZF_CONTROL_SIZE];
+
+	zf_app_lock();
+	zf_control_usb_get(result);
+	zf_app_unlock();
+	return result[3];
+}
+
+static void wait_save(uint8_t terminal)
+{
+	int64_t deadline = k_uptime_get() + 2000;
+	uint8_t status;
+
+	do {
+		status = result_status();
+		if (status != ZF_STATUS_PENDING) {
+			zassert_equal(status, terminal);
+			return;
+		}
+		k_sleep(K_MSEC(5));
+	} while (k_uptime_get() < deadline);
+	zassert_unreachable("settings write did not complete");
+}
+
+static int sd_request(const struct device *dev, struct sdhc_command *cmd, struct sdhc_data *data)
+{
+	ARG_UNUSED(dev);
+	memset(cmd->response, 0, sizeof(cmd->response));
+	if (cmd->opcode == SD_SEND_STATUS) {
+		cmd->response[0] = SD_R1_RDY_DATA | (SDMMC_R1_TRANSFER << 9);
+	} else if (cmd->opcode == SD_APP_CMD) {
+		cmd->response[0] = SD_R1_APP_CMD;
+	} else if (cmd->opcode == SD_WRITE_SINGLE_BLOCK || cmd->opcode == SD_WRITE_MULTIPLE_BLOCK) {
+		++write_attempts;
+		zassert_equal(cmd->retries, 0, "uncertain writes must not be retried by any host");
+		data->bytes_xfered = data->block_size;
+		return write_error;
+	} else if (cmd->opcode == SD_READ_SINGLE_BLOCK) {
+		read_retries = cmd->retries;
+		memset(data->data, 0, data->block_size);
+	} else if (cmd->opcode == SD_APP_SEND_NUM_WRITTEN_BLK) {
+		sys_put_be32(1, data->data);
+	}
+	return 0;
+}
+
+static int sd_busy(const struct device *dev)
+{
+	ARG_UNUSED(dev);
+	return 0;
+}
+
+static DEVICE_API(sdhc, sd_api) = {
+	.request = sd_request,
+	.card_busy = sd_busy,
+};
+DEVICE_DEFINE(test_sd, "test_sd", NULL, NULL, NULL, NULL, POST_KERNEL,
+	      CONFIG_KERNEL_INIT_PRIORITY_DEVICE, &sd_api);
+
+ZTEST(runtime, test_sd_partial_write_is_not_replayed_and_reads_keep_their_retry_budget)
+{
+	struct sd_card card = {
+		.sdhc = DEVICE_GET(test_sd),
+		.block_count = 16,
+		.block_size = 512,
+		.flags = SD_HIGH_CAPACITY_FLAG,
+		.type = CARD_SDMMC,
+	};
+	uint8_t data[1024] __aligned(4) = {0};
+
+	k_mutex_init(&card.lock);
+	write_attempts = 0;
+	write_error = -ETIMEDOUT;
+	zassert_equal(sdmmc_write_blocks(&card, data, 0, 2), -EIO);
+	zassert_equal(write_attempts, 1);
+	write_error = 0;
+	zassert_ok(sdmmc_write_blocks(&card, data, 0, 1));
+	zassert_equal(write_attempts, 2);
+	zassert_ok(sdmmc_read_blocks(&card, data, 0, 1));
+	zassert_equal(read_retries, CONFIG_SD_DATA_RETRIES);
+}
+
+ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal_results)
+{
+	pause_flash = true;
+	fail_flash = true;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
+	zassert_equal(result_status(), ZF_STATUS_PENDING);
+	uint8_t usb_request[ZF_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
+	uint8_t ble_request[ZF_BLE_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
+	uint8_t ble_result[ZF_BLE_CONTROL_SIZE];
+
+	zf_app_lock();
+	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
+	zassert_true(zf_control_ble_execute(ble_request, k_uptime_get()));
+	zf_control_ble_get(ble_result);
+	zassert_equal(ble_result[3], ZF_STATUS_BUSY);
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
+	zf_app_unlock();
+	k_sem_give(&flash_release);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(reboots, 0);
+	zf_app_lock();
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
+	zf_app_unlock();
+
+	fail_flash = false;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
+	k_sem_give(&flash_release);
+	wait_save(ZF_STATUS_COMPLETED);
+	zassert_equal(reboots, 1);
+	zassert_equal(result_status(), ZF_STATUS_COMPLETED);
+	zf_app_lock();
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
+	zf_settings_load();
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_80MHZ);
+	zf_app_unlock();
+}
+
+ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_reads)
+{
+	zassert_ok(zf_storage_run_exclusive(storage_job, NULL));
+	zassert_ok(k_sem_take(&job_entered, K_SECONDS(1)));
+	zassert_true(zf_storage_in_use());
+	zassert_equal(zf_storage_request(true, 7), -EBUSY);
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_BUSY);
+	zassert_equal(control(ZF_OP_REBOOT, 0, 1), ZF_STATUS_BUSY);
+	k_sem_give(&job_release);
+	wait_storage(false);
+	zassert_true(job_media_present);
+
+	zassert_ok(zf_storage_request(true, 7));
+	zf_storage_result_read(7);
+	wait_storage(true);
+	zassert_equal(control(ZF_OP_REBOOT, 0, 1), ZF_STATUS_BUSY);
+	zassert_ok(zf_storage_request(false, 8));
+	zf_storage_result_read(8);
+	wait_storage(false);
+}
+
+ZTEST(runtime, test_card_replacement_during_an_exclusive_job_invalidates_the_old_media)
+{
+	unsigned int opens_before = media_opens;
+
+	zassert_ok(zf_storage_run_exclusive(storage_job, NULL));
+	zassert_ok(k_sem_take(&job_entered, K_SECONDS(1)));
+	zassert_ok(gpio_emul_input_set(detect, 3, 0));
+	zassert_ok(gpio_emul_input_set(detect, 3, 1));
+	k_sem_give(&job_release);
+	wait_storage(false);
+	zassert_false(job_media_present, "the replacement card must not inherit the running job");
+	zassert_true(media_opens > opens_before, "replacement media must be reopened");
+}
+
+static void *setup(void)
+{
+	zassert_true(device_is_ready(detect));
+	zf_storage_init();
+	zassert_ok(gpio_emul_input_set(detect, 3, 1));
+	zf_storage_export_attach();
+	zf_storage_start();
+	wait_storage(false);
+	return NULL;
+}
+
+static void before(void *fixture)
+{
+	const struct flash_area *area;
+
+	ARG_UNUSED(fixture);
+	pause_flash = fail_flash = false;
+	reboots = 0;
+	wait_storage(false);
+	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
+	zassert_ok(flash_area_erase(area, 0, area->fa_size));
+	flash_area_close(area);
+	zf_app_lock();
+	zf_settings_load();
+	zf_control_init();
+	zf_app_unlock();
+}
+
+ZTEST_SUITE(runtime, NULL, setup, before, NULL, NULL);

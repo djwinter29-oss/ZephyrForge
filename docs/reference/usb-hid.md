@@ -273,6 +273,13 @@ active poll refreshes the cached measurements. Uptime and clock are encoded from
 Publication sequences wrap modulo 256 and advance only when HID accepts a submission. Sequences are not delivery
 acknowledgements.
 
+An accepted Input report remains owned by the HID driver until its completion callback or interface disconnect.
+If completion has not arrived after 1000 ms, firmware marks the submission stuck and logs the fault;
+`zf_usb_device_submission_stuck()` exposes that state. This deadline does not release or reuse the input buffer;
+polling stops until completion or disconnect confirms release. The `zf_usb_device_submission_failures()` counter
+tracks immediate submission rejections, which retain the normal bounded publication retry schedule. Neither
+acceptance nor completion proves that a host application consumed the report.
+
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |

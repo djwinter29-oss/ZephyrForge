@@ -1,11 +1,15 @@
 """Firmware package contents and release archives, without hardware or downloads."""
 
 import hashlib
+import io
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+import tarfile
 import unittest
 import zipfile
 
@@ -22,7 +26,7 @@ class FirmwarePackageTests(unittest.TestCase):
         self.build = self.workspace / "firmware-build"
         self.write("zephyrforge/LICENSE", "project license")
         self.write("zephyrforge/docs/README.md", "package documentation")
-        self.write("bin/git", "#!/bin/sh\nprintf '%s\\n' fixture-commit\n")
+        self.write("bin/git", '#!/bin/sh\ncase "$*" in *rev-parse*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;; esac\n')
         (self.workspace / "bin/git").chmod(0o755)
         for component in ("zephyr", "modules/hal/rpi_pico", "modules/hal/cmsis_6",
                           "modules/hal/espressif", "modules/crypto/mbedtls"):
@@ -30,7 +34,20 @@ class FirmwarePackageTests(unittest.TestCase):
         self.write("modules/fs/fatfs/ff.c", "/* FatFs license */\n")
         for name in ("zephyr.bin", "zephyr.uf2", "zephyr.elf", "zephyr.dts", "runners.yaml"):
             self.write(f"firmware-build/zephyr/{name}", "fixture")
+        self.write("firmware-build/zephyr/.config", "CONFIG_TEST=y\n")
         self.write("firmware-build/west-manifest.yml", "manifest: fixture\n")
+        self.write("firmware-build/python-tooling.lock", "west==1.5.0\n")
+        self.write("zephyrforge/tools/firmware/requirements.lock", "west==1.5.0\n")
+        self.write("modules/hal/infineon/zephyr/LICENSE.txt", "radio source license")
+        self.write("sdk/fixture/share/licenses/gcc/COPYING.RUNTIME", "runtime exception")
+        policy = json.loads((ROOT / "tools/release/components.json").read_text())
+        paths = {"zephyr": "zephyr", "cmsis_6": "modules/hal/cmsis_6", "fatfs": "modules/fs/fatfs",
+                 "hal_espressif": "modules/hal/espressif", "hal_infineon": "modules/hal/infineon",
+                 "hal_rpi_pico": "modules/hal/rpi_pico", "mbedtls": "modules/crypto/mbedtls"}
+        self.write("firmware-build/dependency-inputs.json", json.dumps({
+            "conformant": True, "sdk": {"archives_verified": True}, "dependencies": [
+                {"name": name, "path": paths[name], "revision": value["revision"], "blobs": []}
+                for name, value in policy.items()]}))
 
     def write(self, path, content):
         target = self.workspace / path
@@ -40,7 +57,9 @@ class FirmwarePackageTests(unittest.TestCase):
     def run_package(self, board, target, storage="sdmmc", config_storage=None, identity_storage=None,
                     package_version=None, c6_simple_boot=True, c6_flash_size=8388608,
                     c6_app_address="0x0", replace_image_after_snapshot=False, identity_version="0.1.0",
-                    clear_package=True, replace_elf_after_snapshot=False):
+                    clear_package=True, replace_elf_after_snapshot=False, source_dirty=False,
+                    release_tag=False, replace_manifest_after_snapshot=False, release_inputs_verified=True,
+                    replace_dependencies_after_snapshot=False, wifi=False):
         package = self.repo / "build/firmware-package"
         if clear_package and package.exists():
             shutil.rmtree(package)
@@ -79,6 +98,8 @@ class FirmwarePackageTests(unittest.TestCase):
                        "  - --esp-flash-freq=80m\n"
                        "  - --esp-flash-size=8MB\n")
         self.write("firmware-build/zephyr/.config", config)
+        if wifi:
+            self.write("firmware-build/zephyr/.config", config + "CONFIG_ZF_WIFI=y\n")
         identity_storage = storage if identity_storage is None else identity_storage
         image_name = "zephyr.bin" if board.startswith("esp32") else "zephyr.uf2"
         image_hash = hashlib.sha256((self.build / "zephyr" / image_name).read_bytes()).hexdigest()
@@ -86,9 +107,19 @@ class FirmwarePackageTests(unittest.TestCase):
         identity = (
             f"FIRMWARE_VERSION={identity_version}\n"
             "SOURCE_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
-            "SOURCE_DIRTY=false\n"
+            f"SOURCE_DIRTY={str(source_dirty).lower()}\n"
             f"BOARD={board}\nTARGET={target}\nSTORAGE={identity_storage}\n"
             f"IMAGE_SHA256={image_hash}\nELF_SHA256={elf_hash}\n"
+            f"WEST_MANIFEST_SHA256={hashlib.sha256((self.build / 'west-manifest.yml').read_bytes()).hexdigest()}\n"
+            f"CONFIG_SHA256={hashlib.sha256((self.build / 'zephyr/.config').read_bytes()).hexdigest()}\n"
+            f"DEVICETREE_SHA256={hashlib.sha256((self.build / 'zephyr/zephyr.dts').read_bytes()).hexdigest()}\n"
+            f"PYTHON_TOOLING_LOCK_SHA256={hashlib.sha256((self.build / 'python-tooling.lock').read_bytes()).hexdigest()}\n"
+            "PATCH_SET_SHA256=" + "b" * 64 + "\n"
+            f"DEPENDENCY_INPUTS_SHA256={hashlib.sha256((self.build / 'dependency-inputs.json').read_bytes()).hexdigest()}\n"
+            f"REQUIREMENTS_LOCK_SHA256={hashlib.sha256((self.repo / 'tools/firmware/requirements.lock').read_bytes()).hexdigest()}\n"
+            f"RELEASE_INPUTS_VERIFIED={str(release_inputs_verified).lower()}\n"
+            f"COMPILER={self.workspace / 'sdk/fixture/bin/fixture-gcc'}\n"
+            "COMPILER_VERSION=fixture gcc 1.0\nWEST_VERSION=West version: v1.5.0\nSDK_VERSION=0.17.4\n"
         )
         if board in ("pico_w", "pico2_w"):
             resources = "modules/hal/infineon/zephyr/blobs/img/whd/resources"
@@ -103,8 +134,15 @@ class FirmwarePackageTests(unittest.TestCase):
             self.write(f"firmware-build/zephyr/{image_name}", "replaced")
         if replace_elf_after_snapshot:
             self.write("firmware-build/zephyr/zephyr.elf", "replaced")
+        if replace_manifest_after_snapshot:
+            self.write("firmware-build/west-manifest.yml", "changed\n")
+        if replace_dependencies_after_snapshot:
+            self.write("firmware-build/dependency-inputs.json", "{}\n")
         env = {**os.environ, "BOARD": board, "STORAGE": storage, "FIRMWARE_BUILD": str(self.build),
                "PATH": f"{self.workspace / 'bin'}:{os.environ['PATH']}"}
+        env.pop("ZEPHYRFORGE_RELEASE_BUILD", None)
+        if release_tag:
+            env.update(GITHUB_REF_TYPE="tag", GITHUB_EVENT_NAME="push")
         if package_version is not None:
             env["ZEPHYRFORGE_VERSION"] = package_version
         result = subprocess.run(["bash", str(ROOT / "tools/release/package-firmware.sh")],
@@ -136,9 +174,16 @@ class FirmwarePackageTests(unittest.TestCase):
                     package = self.package(board, target, storage)
                     image = "zephyr.bin" if board in ("esp32s3", "esp32c6") else "zephyr.uf2"
                     self.assertEqual({path.name for path in package.iterdir()},
-                                     {image, "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses"})
+                                     {image, "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses", "build-inputs"})
                     self.assertEqual((package / image).read_text(), "fixture")
                     self.assertEqual((package / "zephyr.elf").read_text(), "fixture")
+                    inputs = package / "build-inputs"
+                    self.assertEqual({path.name for path in inputs.iterdir()}, {
+                        "west-manifest.yml", "python-tooling.lock", "zephyr.config", "zephyr.dts",
+                        "BUILD-RECEIPT.txt", "dependency-inputs.json", "requirements.lock",
+                        "component-inventory.json"})
+                    self.assertEqual((inputs / "west-manifest.yml").read_text(), "manifest: fixture\n")
+                    self.assertIn("PATCH_SET_SHA256=" + "b" * 64, (inputs / "BUILD-RECEIPT.txt").read_text())
                     info = (package / "BUILD-INFO.txt").read_text()
                     for value in (target, storage, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "0.1.0"):
                         self.assertIn(value, info)
@@ -191,6 +236,42 @@ class FirmwarePackageTests(unittest.TestCase):
         self.assertIn("firmware ELF does not match build identity snapshot", result.stderr)
         self.assertFalse(package.exists())
 
+    def test_package_rejects_build_inputs_changed_after_snapshot(self):
+        result, package = self.run_package(
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_manifest_after_snapshot=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("build input does not match build identity snapshot", result.stderr)
+        self.assertFalse(package.exists())
+
+    def test_dirty_development_package_is_allowed_but_tagged_release_is_rejected(self):
+        result, package = self.run_package(
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", source_dirty=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Source tree dirty: true", (package / "BUILD-INFO.txt").read_text())
+        result, package = self.run_package(
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", source_dirty=True, release_tag=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("require clean matching source and verified release inputs", result.stderr)
+
+    def test_release_rejects_unverified_inputs_and_changed_dependency_receipt(self):
+        result, _ = self.run_package(
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", release_inputs_verified=False, release_tag=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verified release inputs", result.stderr)
+        result, _ = self.run_package(
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_dependencies_after_snapshot=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("build input does not match", result.stderr)
+
+    def test_wireless_pico_distribution_requires_vendor_review(self):
+        resources = "modules/hal/infineon/zephyr/blobs/img/whd/resources"
+        self.write(f"{resources}/firmware/COMPONENT_43439/43439A0.bin", "firmware")
+        self.write(f"{resources}/clm/COMPONENT_43439/COMPONENT_MURATA-1YN/43439A0.clm_blob", "clm")
+        result, package = self.run_package("pico_w", "rpi_pico/rp2040/w", storage="none", wifi=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("vendor binary distribution terms", result.stderr)
+        self.assertFalse(package.exists())
+
     def test_repackaging_replaces_previous_target_image(self):
         result, package = self.run_package("esp32s3", "esp32s3_devkitc/esp32s3/procpu", storage="none")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -200,7 +281,7 @@ class FirmwarePackageTests(unittest.TestCase):
             "pico2", "rpi_pico2/rp2350a/m33", storage="none", clear_package=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual({path.name for path in package.iterdir()},
-                         {"zephyr.uf2", "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses"})
+                         {"zephyr.uf2", "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses", "build-inputs"})
 
     def test_c6_package_rejects_incompatible_flash_layout(self):
         target = "esp32c6_devkitc/esp32c6/hpcore"
@@ -269,6 +350,8 @@ class ReleaseArchiveTests(unittest.TestCase):
                                     cwd=root, env={**os.environ, "VERSION": "1.2.3"},
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
+            first_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                            for path in packages.glob("*.zip")}
             actual = {path.name for path in packages.glob("zephyrforge-firmware-*.zip")}
             self.assertEqual(actual, set(expected))
             for name, contents in expected.items():
@@ -282,6 +365,188 @@ class ReleaseArchiveTests(unittest.TestCase):
             self.assertEqual(set(checksums), {path.name for path in packages.iterdir()} - {"SHA256SUMS.txt"})
             for name, digest in checksums.items():
                 self.assertEqual(digest, hashlib.sha256((packages / name).read_bytes()).hexdigest())
+            sample = packages / "zephyrforge-firmware-v1.2.3-pico-none.zip"
+            with zipfile.ZipFile(sample) as archive:
+                self.assertEqual([item.filename for item in archive.infolist()],
+                                 sorted(item.filename for item in archive.infolist()))
+                self.assertTrue(all(item.date_time == (1980, 1, 1, 0, 0, 0) for item in archive.infolist()))
+            for path in root.glob("build/firmware-packages/**/*"):
+                if path.is_file():
+                    os.utime(path, (1_700_000_000, 1_700_000_000))
+            result = subprocess.run(["bash", str(ROOT / "tools/release/archive.sh")],
+                                    cwd=root, env={**os.environ, "VERSION": "1.2.3"},
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(first_hashes, {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                           for path in packages.glob("*.zip")})
+
+
+class ReleaseHelperTests(unittest.TestCase):
+    def test_tarball_normalization_removes_source_order_and_timestamp_variance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            helper = ROOT / "tools/release/normalize-archive.py"
+            outputs = []
+            for attempt, entries in enumerate((
+                (("z.txt", b"z"), ("a.txt", b"a")),
+                (("a.txt", b"a"), ("z.txt", b"z")),
+            )):
+                archive_path = root / f"package-{attempt}.tar.gz"
+                with tarfile.open(archive_path, "w:gz") as archive:
+                    for name, contents in entries:
+                        info = tarfile.TarInfo(name)
+                        info.size = len(contents)
+                        info.mtime = 1_600_000_000 + attempt
+                        archive.addfile(info, io.BytesIO(contents))
+                result = subprocess.run(
+                    [sys.executable, str(helper), "tar.gz", str(archive_path)],
+                    capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                outputs.append(hashlib.sha256(archive_path.read_bytes()).hexdigest())
+                with tarfile.open(archive_path, "r:gz") as archive:
+                    self.assertEqual([item.name for item in archive.getmembers()], ["a.txt", "z.txt"])
+                    self.assertTrue(all(item.mtime == 315532800 for item in archive.getmembers()))
+            self.assertEqual(outputs[0], outputs[1])
+
+    def test_wheel_build_uses_fresh_isolated_asset_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tools/release").mkdir(parents=True)
+            shutil.copy(ROOT / "tools/release/build-wheel.sh", root / "tools/release/build-wheel.sh")
+            shutil.copy(ROOT / "tools/release/normalize-archive.py", root / "tools/release/normalize-archive.py")
+            (root / "host/python/src/zephyrforge/web").mkdir(parents=True)
+            (root / "host/web/src").mkdir(parents=True)
+            (root / "host/python/src/zephyrforge/web/stale.txt").write_text("stale")
+            (root / "host/web/src/current.txt").write_text("current")
+            (root / "host/python/pyproject.toml").write_text("[build-system]\n")
+            (root / "host/python/README.md").write_text("fixture")
+            (root / "LICENSE").write_text("current license")
+            (root / "host/python/LICENSE").write_text("old license")
+            (root / "dist").mkdir()
+            (root / "dist/old.whl").write_bytes(b"old")
+            fake_bin = root / "fake-bin"
+            fake_bin.mkdir()
+            fake_python = fake_bin / "python"
+            fake_python.write_text(
+                "#!/usr/bin/env python3\n"
+                "import os, pathlib, subprocess, sys, zipfile\n"
+                "if sys.argv[1:3] == ['-m', 'pip']:\n"
+                "    source = pathlib.Path(sys.argv[sys.argv.index('--no-deps') + 1])\n"
+                "    web = source / 'src/zephyrforge/web'\n"
+                "    assert (web / 'current.txt').read_text() == 'current'\n"
+                "    assert not (web / 'stale.txt').exists()\n"
+                "    assert (source / 'LICENSE').read_text() == 'current license'\n"
+                "    wheel_dir = pathlib.Path(sys.argv[sys.argv.index('--wheel-dir') + 1])\n"
+                "    with zipfile.ZipFile(wheel_dir / 'fixture.whl', 'w') as archive:\n"
+                "        archive.writestr('wheel-entry', 'ok')\n"
+                "else:\n"
+                "    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n")
+            fake_python.chmod(0o755)
+            result = subprocess.run(
+                ["bash", str(root / "tools/release/build-wheel.sh")],
+                cwd=root, env={**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"},
+                capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual({path.name for path in (root / "dist").iterdir()}, {"fixture.whl"})
+            self.assertEqual((root / "host/python/src/zephyrforge/web/stale.txt").read_text(), "stale")
+            with zipfile.ZipFile(root / "dist/fixture.whl") as archive:
+                self.assertEqual(archive.namelist(), ["wheel-entry"])
+                self.assertEqual(archive.infolist()[0].date_time, (1980, 1, 1, 0, 0, 0))
+
+    def test_release_publication_resumes_missing_assets_without_replacing_existing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packages = root / "build/packages"
+            packages.mkdir(parents=True)
+            first = packages / "first.bin"
+            first.write_bytes(b"first")
+            second = packages / "second.bin"
+            second.write_bytes(b"second")
+            (packages / "SHA256SUMS.txt").write_text("checksums")
+            state = root / "release.json"
+            state.write_text(json.dumps({
+                "tagName": "v1.2.3",
+                "isDraft": True,
+                "isPrerelease": False,
+                "body": "Release notes\nZephyrForge-Source-Commit: " + "a" * 40,
+                "assets": [{"name": "first.bin"}],
+            }))
+            remote = root / "remote"
+            remote.mkdir()
+            shutil.copyfile(first, remote / first.name)
+            log = root / "gh.log"
+            fake_bin = root / "fake-bin"
+            fake_bin.mkdir()
+            gh = fake_bin / "gh"
+            gh.write_text(
+                f"#!{sys.executable}\n"
+                "import json, os, pathlib, shutil, sys\n"
+                "state = pathlib.Path(os.environ['MOCK_GH_STATE'])\n"
+                "remote = pathlib.Path(os.environ['MOCK_GH_REMOTE'])\n"
+                "log = pathlib.Path(os.environ['MOCK_GH_LOG'])\n"
+                "args = sys.argv[1:]\n"
+                "with log.open('a') as output: output.write(' '.join(args) + '\\n')\n"
+                "data = json.loads(state.read_text())\n"
+                "if args[0] == 'release' and args[1] == 'list': print(data['tagName'])\n"
+                "elif args[0] == 'release' and args[1] == 'view': print(json.dumps(data))\n"
+                "elif args[0] == 'release' and args[1] == 'download':\n"
+                "    name = args[args.index('--pattern') + 1]\n"
+                "    dest = pathlib.Path(args[args.index('--dir') + 1]); dest.mkdir(parents=True, exist_ok=True)\n"
+                "    shutil.copyfile(remote / name, dest / name)\n"
+                "elif args[0] == 'release' and args[1] == 'upload':\n"
+                "    source = pathlib.Path(args[-1]); name = source.name\n"
+                "    if any(asset['name'] == name for asset in data['assets']): raise SystemExit(4)\n"
+                "    shutil.copyfile(source, remote / name); data['assets'].append({'name': name})\n"
+                "    state.write_text(json.dumps(data))\n"
+                "elif args[0] == 'release' and args[1] == 'edit':\n"
+                "    data['isDraft'] = False; state.write_text(json.dumps(data))\n"
+                "else: raise SystemExit(f'unexpected mock gh command: {args}')\n")
+            gh.chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{fake_bin}:{os.environ['PATH']}",
+                "MOCK_GH_STATE": str(state),
+                "MOCK_GH_REMOTE": str(remote),
+                "MOCK_GH_LOG": str(log),
+                "RELEASE_TAG": "v1.2.3",
+                "RELEASE_VERSION": "1.2.3",
+                "SOURCE_SHA": "a" * 40,
+                "RELEASE_BODY": "Release notes",
+            }
+            helper = ROOT / "tools/release/publish-release.sh"
+            for attempt in range(2):
+                result = subprocess.run(["bash", str(helper)], cwd=root, env=env,
+                                        capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            state_data = json.loads(state.read_text())
+            self.assertFalse(state_data["isDraft"])
+            self.assertEqual({asset["name"] for asset in state_data["assets"]},
+                             {"first.bin", "second.bin", "SHA256SUMS.txt"})
+            uploads_before = log.read_text().count("release upload")
+            missing = packages / "new.bin"
+            missing.write_bytes(b"new artifact")
+            result = subprocess.run(["bash", str(helper)], cwd=root, env=env,
+                                    capture_output=True, text=True, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("published release is missing immutable asset: new.bin", result.stderr)
+            self.assertEqual(log.read_text().count("release upload"), uploads_before)
+            missing.unlink()
+            incomplete_state = json.loads(state.read_text())
+            incomplete_state["isDraft"] = True
+            incomplete_state["assets"].append({"name": "unexpected.bin"})
+            state.write_text(json.dumps(incomplete_state))
+            result = subprocess.run(["bash", str(helper)], cwd=root, env=env,
+                                    capture_output=True, text=True, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("existing release contains unexpected assets: unexpected.bin", result.stderr)
+            self.assertEqual(log.read_text().count("release upload"), uploads_before)
+            state.write_text(json.dumps(state_data))
+            first.write_bytes(b"replacement")
+            result = subprocess.run(["bash", str(helper)], cwd=root, env=env,
+                                    capture_output=True, text=True, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("existing immutable release asset differs: first.bin", result.stderr)
+            self.assertEqual(log.read_text().count("release upload"), uploads_before)
 
 
 if __name__ == "__main__":

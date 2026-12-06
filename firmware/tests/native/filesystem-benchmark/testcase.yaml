@@ -1,0 +1,7 @@
+tests:
+  zephyrforge.filesystem.benchmark:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - filesystem
+      - benchmark

@@ -211,6 +211,34 @@ image_file=zephyr.bin
 [[ "$board" != pico* ]] || image_file=zephyr.uf2
 mkdir -p "$build_dir"
 rm -f "$build_identity" "$build_identity.tmp"
+release_build=false
+if [[ "${ZEPHYRFORGE_RELEASE_BUILD:-0}" == 1 ||
+	"${GITHUB_REF_TYPE:-}" == tag && "${GITHUB_EVENT_NAME:-}" == push ]]; then
+	release_build=true
+fi
+if "$release_build" && "$source_dirty"; then
+	printf 'Error: tagged release builds require a clean ZephyrForge source tree.\n' >&2
+	exit 1
+fi
+python -m west manifest --freeze -o "$build_dir/west-manifest.yml"
+input_args=(--root "$root" --workspace "$workspace" --sdk "$ZEPHYR_SDK_INSTALL_DIR"
+	--toolchain "$toolchain")
+if "$release_build"; then
+	input_args+=(--strict)
+fi
+python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.initial.json"
+python -m pip list --format=json | python -c '
+import json
+import sys
+
+packages = json.load(sys.stdin)
+for package in sorted(packages, key=lambda item: item["name"].lower()):
+    print("{}=={}".format(package["name"], package["version"]))
+' > "$build_dir/python-tooling.lock"
+if ! grep -Eiq '^west==1\.5\.0$' "$build_dir/python-tooling.lock"; then
+	printf 'Error: resolved Python tooling lock does not contain west 1.5.0.\n' >&2
+	exit 1
+fi
 # Select configuration explicitly because Zephyr does not discover nested board folders.
 python -m west build --cmake-only --pristine auto --no-sysbuild -b "$target" "$root/firmware" \
   -d "$root/build/$build" -- \
@@ -235,12 +263,31 @@ for i in "${!module_names[@]}"; do
 		exit 1
 	fi
 done
+config="$build_dir/zephyr/.config"
+devicetree="$build_dir/zephyr/zephyr.dts"
+for input in "$config" "$devicetree"; do
+	if [[ ! -s "$input" ]]; then
+		printf 'Error: build did not generate required input receipt file: %s\n' "$input" >&2
+		exit 1
+	fi
+done
 if [[ -n "$benchmark_chunk_size" ]] &&
 	! grep -Fxq "CONFIG_ZF_STORAGE_BENCHMARK_CHUNK_SIZE=$benchmark_chunk_size" "$config"; then
 	printf 'Error: --benchmark-chunk-size requires the benchmark module.\n' >&2
 	exit 1
 fi
 python -m west build -d "$root/build/$build"
+python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.json"
+if ! cmp -s "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json"; then
+	printf 'Error: dependency or SDK inputs changed during the build; no identity receipt will be issued.\n' >&2
+	exit 1
+fi
+rm "$build_dir/dependency-inputs.initial.json"
+if "$release_build" && [[ "$(git -C "$root" rev-parse HEAD)" != "$source_commit" ||
+	-n "$(git -C "$root" status --porcelain)" ]]; then
+	printf 'Error: release source changed during the build; no identity receipt will be issued.\n' >&2
+	exit 1
+fi
 # Record the version CMake generated, which is the default when ZEPHYRFORGE_VERSION is unset.
 firmware_version="$(sed -n 's/^#define ZEPHYRFORGE_VERSION "\(.*\)"/\1/p' "$build_dir/zephyrforge/app/version.h")"
 [[ -n "$firmware_version" ]] || {
@@ -249,10 +296,36 @@ firmware_version="$(sed -n 's/^#define ZEPHYRFORGE_VERSION "\(.*\)"/\1/p' "$buil
 }
 image_hash="$(sha256sum "$build_dir/zephyr/$image_file" | awk '{print $1}')"
 elf_hash="$(sha256sum "$build_dir/zephyr/zephyr.elf" | awk '{print $1}')"
+config_hash="$(sha256sum "$config" | awk '{print $1}')"
+devicetree_hash="$(sha256sum "$devicetree" | awk '{print $1}')"
+manifest_hash="$(sha256sum "$build_dir/west-manifest.yml" | awk '{print $1}')"
+python_lock_hash="$(sha256sum "$build_dir/python-tooling.lock" | awk '{print $1}')"
+dependency_inputs_hash="$(sha256sum "$build_dir/dependency-inputs.json" | awk '{print $1}')"
+requirements_hash="$(sha256sum "$root/tools/firmware/requirements.lock" | awk '{print $1}')"
+patch_set_hash="$(cd "$root" && find patches/zephyr/v4.3.2 -type f -print0 |
+	sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
+compiler="$ZEPHYR_SDK_INSTALL_DIR/$toolchain/bin/$toolchain-gcc"
+compiler_version="$("$compiler" --version | sed -n '1p')"
+python_version="$(python --version 2>&1)"
+pip_version="$(python -m pip --version)"
+west_version_output="$(python -m west --version)"
+cmake_version="$(cmake --version | sed -n '1p')"
+ninja_version="$(ninja --version)"
+dtc_version="$(dtc --version | sed -n '1p')"
+sdk_version="$(<"$ZEPHYR_SDK_INSTALL_DIR/sdk_version")"
 {
 	printf 'FIRMWARE_VERSION=%s\nSOURCE_COMMIT=%s\nSOURCE_DIRTY=%s\nBOARD=%s\nTARGET=%s\nSTORAGE=%s\nIMAGE_SHA256=%s\n' \
 		"$firmware_version" "$source_commit" "$source_dirty" "$board" "$target" "$storage" "$image_hash"
 	printf 'ELF_SHA256=%s\n' "$elf_hash"
+	printf 'WEST_MANIFEST_SHA256=%s\nCONFIG_SHA256=%s\nDEVICETREE_SHA256=%s\n' \
+		"$manifest_hash" "$config_hash" "$devicetree_hash"
+	printf 'PYTHON_TOOLING_LOCK_SHA256=%s\nPATCH_SET_SHA256=%s\n' "$python_lock_hash" "$patch_set_hash"
+	printf 'DEPENDENCY_INPUTS_SHA256=%s\nREQUIREMENTS_LOCK_SHA256=%s\nRELEASE_INPUTS_VERIFIED=%s\n' \
+		"$dependency_inputs_hash" "$requirements_hash" "$release_build"
+	printf 'COMPILER=%s\nCOMPILER_VERSION=%s\nPYTHON_VERSION=%s\nPIP_VERSION=%s\n' \
+		"$compiler" "$compiler_version" "$python_version" "$pip_version"
+	printf 'WEST_VERSION=%s\nCMAKE_VERSION=%s\nNINJA_VERSION=%s\nDTC_VERSION=%s\nSDK_VERSION=%s\n' \
+		"$west_version_output" "$cmake_version" "$ninja_version" "$dtc_version" "$sdk_version"
 	if [[ -n "$radio_firmware_hash" ]]; then
 		printf 'RADIO_FIRMWARE_SHA256=%s\nRADIO_CLM_SHA256=%s\n' "$radio_firmware_hash" "$radio_clm_hash"
 	fi

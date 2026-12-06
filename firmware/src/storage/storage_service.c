@@ -39,6 +39,8 @@ static uint32_t media_generation;
 static uint32_t request_generation;
 static bool last_presence;
 static bool media_removed;
+/** Raw removal survives reinsertion while the worker is occupied; set from the GPIO callback. */
+static atomic_t removal_pending;
 static bool storage_thread_started;
 static zf_storage_exclusive_job_t exclusive_job;
 static void *exclusive_context;
@@ -48,7 +50,33 @@ static void detect_changed(const struct device *port, struct gpio_callback *call
 	ARG_UNUSED(port);
 	ARG_UNUSED(callback);
 	ARG_UNUSED(pins);
+	int present = gpio_pin_get_dt(&detect);
+
+	if (present <= 0) {
+		atomic_set(&removal_pending, 1);
+		if (present < 0) {
+			LOG_ERR("SD card-detect read failed: %d", present);
+		}
+	}
 	k_sem_give(&storage_wakeup);
+}
+
+/** Consume raw removal in worker context, invalidating ownership before replacement media is used. */
+static int read_presence(void)
+{
+	int present = gpio_pin_get_dt(&detect);
+
+	if (atomic_set(&removal_pending, 0) != 0) {
+		k_mutex_lock(&snapshot_lock, K_FOREVER);
+		media_removed = true;
+		++media_generation;
+		last_presence = false;
+		worker_busy = true;
+		snapshot.sample_valid = false;
+		k_mutex_unlock(&snapshot_lock);
+		return present < 0 ? present : 0;
+	}
+	return present;
 }
 
 /** Latch removal before an exclusive media job can touch replacement media. */
@@ -59,7 +87,7 @@ bool zf_storage_media_present(void)
 	bool available;
 
 	k_mutex_lock(&snapshot_lock, K_FOREVER);
-	if (present <= 0 && !media_removed) {
+	if ((present <= 0 || atomic_get(&removal_pending)) && !media_removed) {
 		media_removed = true;
 		++media_generation;
 		last_presence = false;
@@ -68,7 +96,7 @@ bool zf_storage_media_present(void)
 	available = !media_removed && present > 0;
 	k_mutex_unlock(&snapshot_lock);
 	if (removed_now) {
-		LOG_ERR("Exclusive media job lost card: card detection %d", present);
+		LOG_ERR("Exclusive media job lost its original card: card detection %d", present);
 	}
 	return available;
 }
@@ -217,7 +245,8 @@ bool zf_storage_export_ready(uint32_t *blocks)
 		return false;
 	}
 	k_mutex_lock(&snapshot_lock, K_FOREVER);
-	ready = present && snapshot.msc_enabled && !worker_busy && snapshot.block_count != 0;
+	ready = present && !atomic_get(&removal_pending) && snapshot.msc_enabled &&
+		!worker_busy && snapshot.block_count != 0;
 	if (blocks != NULL) {
 		*blocks = snapshot.block_count;
 	}
@@ -269,7 +298,7 @@ static void storage_worker(void *a, void *b, void *c)
 	ARG_UNUSED(c);
 	(void)k_sem_take(&storage_start, K_FOREVER);
 	while (true) {
-		int present = gpio_pin_get_dt(&detect);
+		int present = read_presence();
 		zf_storage_request_t action = ZF_STORAGE_NO_REQUEST;
 		zf_storage_exclusive_job_t job = NULL;
 		void *job_context = NULL;
@@ -307,12 +336,14 @@ static void storage_worker(void *a, void *b, void *c)
 		k_mutex_lock(&media_lock, K_FOREVER);
 		if (job != NULL) {
 			job(job_context);
-			k_mutex_lock(&snapshot_lock, K_FOREVER);
-			worker_busy = false;
-			snapshot.sample_valid = false;
-			k_mutex_unlock(&snapshot_lock);
-			present = gpio_pin_get_dt(&detect);
+			int after = read_presence();
+
+			present = present > 0 ? after : present;
 			now = k_uptime_get();
+			if (present >= 0 && present != last_sample) {
+				debounce_until = now + ZF_STORAGE_DEBOUNCE_MS;
+				last_sample = present;
+			}
 			action = ZF_STORAGE_NO_REQUEST;
 		}
 		zf_storage_policy_poll(present, now, action);

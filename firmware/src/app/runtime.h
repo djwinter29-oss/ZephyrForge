@@ -24,4 +24,18 @@ void zf_app_wakeup(void);
  */
 void zf_app_wait(int64_t timeout_ms);
 
+#if defined(CONFIG_ZF_LOCK_TIMING)
+/** @brief Application-mutex timing peaks since boot, in milliseconds. */
+typedef struct {
+	int64_t hold_ms; /**< Longest outermost locked section, excluding acquisition wait. */
+	int64_t wait_ms; /**< Longest acquisition wait, including scheduler delay. */
+} zf_app_lock_timing_t;
+
+/**
+ * @brief Copy timing peaks without counting the diagnostic read itself.
+ * @param out Non-NULL destination.
+ */
+void zf_app_lock_timing_snapshot(zf_app_lock_timing_t *out);
+#endif
+
 #endif

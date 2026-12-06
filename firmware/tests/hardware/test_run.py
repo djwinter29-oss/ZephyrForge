@@ -4,7 +4,10 @@
 """Software-only checks for target-test safety, freshness, thresholds, and result attribution."""
 
 from contextlib import redirect_stderr
+from hashlib import sha256
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -25,6 +28,37 @@ def status(state="passed", **values):
 
 
 class HardwareCheckTests(unittest.TestCase):
+    def test_image_attribution_validates_before_hardware_access_and_excludes_receipt_paths(self):
+        with TemporaryDirectory() as temporary:
+            image = Path(temporary) / "zephyr.bin"
+            receipt = Path(temporary) / "BUILD-RECEIPT.txt"
+            image.write_bytes(b"firmware")
+            receipt.write_text(f"SOURCE_COMMIT={'a' * 40}\nFIRMWARE_VERSION=0.1.0\n"
+                               f"IMAGE_SHA256={sha256(image.read_bytes()).hexdigest()}\n"
+                               "COMPILER=/private/path/compiler\n")
+            args = hardware.arguments(["--serial", "board", "--image", str(image), "--build-info", str(receipt)])
+            actual = hardware.image_attribution(args)
+            self.assertEqual(actual["image_sha256"], sha256(image.read_bytes()).hexdigest())
+            self.assertEqual(actual["confirmation"], "operator-supplied")
+            self.assertNotIn("COMPILER", actual)
+            image.write_bytes(b"changed")
+            with patch.object(hardware, "ZephyrForgeHid") as open_hid, self.assertRaisesRegex(ValueError, "match"):
+                hardware.run(args)
+            open_hid.assert_not_called()
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                hardware.arguments(["--serial", "board", "--image", str(image)])
+
+    def test_attributed_version_mismatch_closes_the_handle_without_sending_commands(self):
+        args = hardware.arguments(["--serial", "board"])
+        client = MagicMock()
+        client.read_info.return_value = {"supported": True, "firmware_version": "0.2.0"}
+        with patch.object(hardware, "image_attribution", return_value={"firmware_version": "0.1.0"}), \
+                patch.object(hardware, "ZephyrForgeHid", return_value=client), \
+                self.assertRaisesRegex(RuntimeError, "version"):
+            hardware.run(args)
+        client.close.assert_called_once()
+        client.benchmark.assert_not_called()
+
     def test_opt_in_and_numeric_validation_happen_before_opening_hardware(self):
         for options in (
             [], ["--wifi-scans", "1"], ["--benchmark-mib", "32", "--allow-state-changes"],

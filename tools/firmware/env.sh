@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 toolchain="${toolchain:-xtensa-espressif_esp32s3_zephyr-elf}"
+west_version=1.5.0
 base="${PYTHON:-python3}"
 packages=()
 for pair in python3:python3 git:git cmake:cmake ninja:ninja-build gperf:gperf dtc:device-tree-compiler \
@@ -103,7 +104,15 @@ fi
 source "$bin/activate"
 cd "$workspace"
 unset ZEPHYR_BASE
-python -m pip install --disable-pip-version-check --no-input west
+python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary=:all: \
+	-r "$root/tools/firmware/bootstrap.lock"
+python -m pip install --disable-pip-version-check --no-input --require-hashes --no-build-isolation \
+	-r "$root/tools/firmware/requirements.lock"
+west_version_output="$(python -m west --version)"
+if [[ "$west_version_output" != *"v$west_version"* ]]; then
+	printf 'Error: expected west %s, got %s.\n' "$west_version" "$west_version_output" >&2
+	exit 1
+fi
 if [[ ! -f "$workspace/.west/config" ]]; then
 	printf 'Initializing Zephyr workspace at %s.\n' "$workspace"
 	python -m west init -l "$root"
@@ -150,8 +159,13 @@ for requirements in "$zephyr/scripts/requirements-base.txt" "$espressif/zephyr/r
 		exit 1
 	fi
 done
-python -m pip install --disable-pip-version-check --no-input \
-	-r "$zephyr/scripts/requirements-base.txt" -r "$espressif/zephyr/requirements.txt"
+python -m pip check
+west_version_output="$(python -m west --version)"
+if [[ "$west_version_output" != *"v$west_version"* ]]; then
+	printf 'Error: Python requirements changed west from pinned version %s: %s.\n' \
+		"$west_version" "$west_version_output" >&2
+	exit 1
+fi
 export ZEPHYR_BASE="$zephyr"
 bash "$root/tools/firmware/apply-zephyr-patches.sh" "$zephyr"
 if [[ "$toolchain" == xtensa-* || "${board:-}" == esp32c6 ]]; then

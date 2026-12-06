@@ -1,0 +1,5 @@
+/ {
+	zephyr,user {
+		sd-detect-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+	};
+};
