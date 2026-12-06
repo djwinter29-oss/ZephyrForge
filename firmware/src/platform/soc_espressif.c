@@ -5,6 +5,7 @@
 
 #include <errno.h>
 #include <esp_flash.h>
+#include <esp_private/esp_clk.h>
 #if CONFIG_ESP_SPIRAM
 #include <esp_psram.h>
 #endif
@@ -42,14 +43,7 @@ int zf_sysclk_apply(uint16_t mhz)
 
 uint32_t zf_sysclk_hz(void)
 {
-	const struct device *clock = DEVICE_DT_GET(DT_NODELABEL(clock));
-	uint32_t rate = 0;
-
-	if (!device_is_ready(clock) ||
-	    clock_control_get_rate(clock, (clock_control_subsys_t)ESP32_CLOCK_CONTROL_SUBSYS_CPU, &rate) != 0) {
-		return DT_PROP(DT_NODELABEL(cpu0), clock_frequency);
-	}
-	return rate;
+	return esp_clk_cpu_freq();
 }
 
 void zf_soc_memory_inventory(zf_memory_inventory_t *out)

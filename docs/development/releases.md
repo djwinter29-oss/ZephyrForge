@@ -18,7 +18,8 @@ stable-tag checklist below.
    Creating the tag is a separate step.
 2. Inspect the artifacts, component inventory and dependency license notices, and [hardware qualification limits](../validation/README.md).
    Review radio and regulatory requirements before distributing radio-enabled binaries. Confirm preflight and
-   PR checks passed on the exact commit you plan to tag.
+   PR checks passed on the exact commit you plan to tag. For a production-qualified claim, confirm the approved
+   deployment scope and independent qualification/distribution review in the run record before tagging.
 3. Check out that commit, then create and push the tag. Use `vMAJOR.MINOR.PATCH` with components from 0 to 255
    and no leading zeros, as enforced by the [version helper](../../tools/firmware/release-version.sh).
    Treat release tags as immutable. The workflow checks the tag commit against the triggering commit and binds the

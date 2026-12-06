@@ -51,7 +51,7 @@ static inline zf_sysclk_profile_t zf_sysclk_profile_from_mhz(uint16_t mhz)
  * @return Zero on success or no change, otherwise a negative errno.
  */
 int zf_sysclk_apply(uint16_t mhz);
-/** Running CPU clock in Hz, or the devicetree default when the clock driver cannot report it. */
+/** Running CPU clock in Hz; fixed-clock platforms report their build clock. */
 uint32_t zf_sysclk_hz(void);
 
 #endif

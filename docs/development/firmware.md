@@ -157,8 +157,9 @@ west build -b native_sim/native/64 firmware/tests/native/usb-msc -d build/native
 build/native-usb-msc/zephyr/zephyr.exe
 ```
 
-The runtime suite exercises real application synchronization, asynchronous settings with simulated flash, storage
-ownership with controlled media, recursive-lock timing, and the production SD stack's no-write-replay policy.
+The runtime suite exercises current CPU-clock reporting when the clock driver is unavailable, real application
+synchronization, asynchronous settings with simulated flash, storage ownership with controlled media,
+recursive-lock timing, and the production SD stack's no-write-replay policy.
 USB tests exercise publication, descriptors, Feature callbacks and delayed completion with controlled stack boundaries.
 BLE tests exercise advertising, connection/session reset and long-read snapshots; they require no radio adapter.
 The filesystem suite runs the actual benchmark engine and FatFs adapter on a RAM disk, including short I/O and cleanup

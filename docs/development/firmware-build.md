@@ -145,9 +145,39 @@ pip-compile --generate-hashes --allow-unsafe --no-header --no-annotate --no-emit
 pip-compile --generate-hashes --allow-unsafe --no-header --no-annotate --no-emit-index-url --no-emit-trusted-host --output-file tools/firmware/requirements.lock tools/firmware/requirements.in
 ```
 
-Validate installation in two fresh environments and compare image hashes from the same source/configuration.
+Validate installation in two fresh environments, using fresh build directories and the same source, configuration,
+firmware version and `SOURCE_DATE_EPOCH`. Incremental caches can retain old compile-time strings after the epoch changes.
+Compare image hashes and retain host architecture, distribution and tool versions with the results. Two environments
+on one host establish only local reproducibility; compare selected targets on another clean supported host before
+claiming cross-host reproducibility. The input checks do not hash-lock the host OS and its build tools.
 Receipts may differ in environment paths and inventories; do not infer bit-identical firmware from normalized archive
 timestamps. SDK checksum changes must be reviewed against the official distribution, not accepted from a local cache.
+
+### Cross-host image comparison
+
+Use two fresh, clean checkouts of the same authorized candidate commit in separately initialized supported Linux
+workspaces. No build directory may come from an earlier candidate. The release-input gate intentionally refuses an
+uncommitted worktree; obtain integration authorization rather than bypassing it.
+
+From each checkout, select the same firmware version (the following uses `0.1.0` as an example) and run:
+
+```sh
+export ZEPHYRFORGE_VERSION=0.1.0
+export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+export VENV_DIR="$PWD/build/repro-venv"
+export ZEPHYRFORGE_RELEASE_BUILD=1
+bash tools/firmware/build.sh --board esp32s3 --storage sdmmc
+bash tools/firmware/build.sh --board esp32c6 --storage none
+sha256sum build/firmware/zephyr/zephyr.bin build/firmware-esp32c6-no-storage/zephyr/zephyr.bin
+```
+
+Retain both hosts' image hashes, receipts, dependency inputs, frozen manifests, generated configuration/DTS and
+host/tool identities. Compare each target independently. If hashes differ, preserve both outputs and compare
+source/version/epoch, configuration, resolved dependencies, SDK/compiler identity and host tools before concluding
+that the firmware is reproducible. Do not normalize a differing image or replace an existing release asset.
+Equal images establish only the tested target/configuration/host combinations, not every supported target or OS.
+
+## Firmware version
 
 `ZEPHYRFORGE_VERSION=MAJOR.MINOR.PATCH` sets the release firmware version; unset, builds use the development default
 in `firmware/CMakeLists.txt`. Each component must be from 0 to 255 to fit the firmware identity report, and invalid

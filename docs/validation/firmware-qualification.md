@@ -6,8 +6,8 @@
 - **Qualify an ESP32-S3-DevKitC-1 N16R8 image:** follow the [test stages](#test-stages), including the software gate
   and manual matrices. Add results to the dated [validation records](README.md#validation-records).
 
-C6 and Pico do not yet have complete board-specific procedures. Their images need separate test plans; see
-[adapting checks](#adapting-checks-to-other-boards).
+For C6 and Pico, start with the bounded [board-specific procedures](#adapting-checks-to-other-boards).
+Approve their scope and budgets separately; the S3 procedure and results do not qualify those targets.
 
 ## Test stages
 
@@ -59,6 +59,10 @@ Record enough information to reproduce and attribute the result:
   filesystem.
 - **Host:** OS, USB topology, browser and client versions, UART logs, and host USB logs.
 - **Run:** selected checks, thresholds, counts, and duration.
+- **Approval:** qualification owner, claimed board/profile/card/host combinations and enabled features,
+  approved [deployment requirements](../reference/security.md#deployment-requirements) and budgets, authorized
+  test actions, and the independent reviewer required for a production-qualified release. Unapproved scope or
+  incomplete matrix coverage remains pending, not passed.
 
 Retain each image's identity with its results. A configured SD clock ceiling is not a measured bus clock or throughput.
 For attributed runner results, supply `--image path/to/zephyr.bin --build-info path/to/BUILD-RECEIPT.txt`
@@ -115,6 +119,9 @@ the installed firmware and can run with the card slot empty.
 
 From the repository root, run the default check. It reads reports and reopens the HID handle without
 sending state-changing commands.
+
+The runner requires the storage module's periodic reports even when the card slot is empty. For a no-storage image,
+use manual dashboard identity, configuration and fresh-telemetry checks instead.
 
 ```sh
 mkdir -p build
@@ -203,7 +210,7 @@ The single-copy settings save is not power-loss atomic.
 
 | Check | Procedure and proposed minimum | Acceptance |
 | --- | --- | --- |
-| Settings-save responsiveness | Save known recoverable settings while measuring save response and concurrent diagnostic-read delay; repeat over each supported management transport | Record timings and compare them with a separately approved product limit; no numeric response-time limit is established here |
+| Settings-save responsiveness | Save known recoverable settings while measuring save response and concurrent diagnostic-read delay; repeat over each supported management transport | Meet the applicable approved [resource and responsiveness budgets](#resource-and-responsiveness-budgets); record both admission and terminal-result timing |
 | Physical USB reconnect | 50 USB data-cable disconnect and reconnect cycles at idle, retaining UART logs | Same identity; no unexpected board reset; HID reports return within 15 s and remain responsive |
 | BLE reconnect and authentication | With Direct, 50 connect, unlock, read, and disconnect cycles; test MTU 23 and a larger negotiated MTU where the central allows it | Advertising resumes; each new connection is locked; old session proofs are unusable; long reads have consistent report layouts |
 | BLE and USB coexistence | Read diagnostics through both transports for 30 minutes; designate only one state-changing client | No mixed or stale long-read snapshots, unexpected resets or ownership changes; recorded management latencies remain within the selected limits |
@@ -248,9 +255,9 @@ Build commands do not authorize installation, debugging, or physical fault tests
 
 Settings saves erase, program, and verify flash on a dedicated work queue outside the application mutex. USB and
 BLE report Pending while the write runs; BLE clients poll for a terminal result. The main loop wakes on module
-events and deadlines, with a one-second maximum idle wait; this is not a response-time guarantee. Capture the
-[flash-operation timing entry](../reference/boot-settings.md#saving) with host measurements; it excludes lock wait
-and full transport-response time.
+events and the earliest armed deadline, waiting indefinitely when none is armed; this is not a response-time guarantee.
+Capture the [flash-operation timing entry](../reference/boot-settings.md#saving) with host measurements; it excludes
+lock wait and full transport-response time.
 
 Use UART logs and Direct for manual BLE observations. The USB runner is not a BLE central; it cannot qualify MTU
 handling, RF, physical USB re-enumeration, or DHCP renewal. Longer soaks, temperature and power variation, flash
@@ -258,14 +265,89 @@ endurance, and RF, EMC, and regulatory qualification remain separate product wor
 
 ## Adapting checks to other boards
 
-These are prerequisites for a future board-specific procedure, not evidence that S3 results carry over.
-Select that board's image, pin allocation, and available commands before adapting the matrices.
+Use the shared [action approvals](#agree-on-the-test-actions), [run record](#prepare-the-run-record) and
+[stop conditions](#stop-conditions). Approve target-specific resource and response budgets before testing; the
+[S3 budgets](#resource-and-responsiveness-budgets) are a starting proposal, not inherited target approval.
+Run portable, native and tooling checks from the [firmware development guide](../development/firmware.md), then build
+the exact target/profile. A passed row qualifies only the recorded image, features, board, card and hosts.
 
-**ESP32-C6:** run [initial physical commissioning](../guides/esp32c6-commissioning.md) separately and record
-its verified outcome before management testing. The USB runner cannot manage C6; BLE checks need a separate
-procedure. Keep keys out of logs and records, and follow the commissioning utility's no-replay rules.
+For resource measurements, use the selected target's [manual build command](../development/firmware-build.md#manual-workspace-setup)
+in a fresh build directory, preserving its board, configuration and overlays and adding
+`-DEXTRA_CONF_FILE=qualification.conf`. Capture analyzer/heap/lock evidence as described in the
+[resource procedure](#resource-and-responsiveness-budgets), then repeat acceptance on the uninstrumented image.
 
-**Pico:** qualify the selected UF2 image and storage bus separately. The PIO SD host retries reads, not uncertain writes.
-Include a controlled transfer-error case where a write may have partially reached the card, then verify the affected
-data and filesystem on a computer. Do not infer safety from a successful retry or replay a higher-level command
-whose outcome is uncertain.
+### ESP32-C6 BLE-only candidate
+
+Start with the N8 board's BLE-only, no-storage profile to separate commissioning and management from Wi-Fi and card
+qualification. In an initialized workspace, build from the repository root:
+
+```sh
+bash tools/firmware/build.sh --board esp32c6 --storage none --without wifi --without temperature
+```
+
+Confirm the generated configuration retains BLE management, disables Wi-Fi and storage, and describes 8 MB flash.
+After separately authorized [flashing](../guides/flashing.md#from-a-source-build), perform
+[initial commissioning](../guides/esp32c6-commissioning.md). Retain image attribution and the verified commissioning
+outcome without keys or settings readbacks. The USB runner cannot manage C6.
+
+Use Direct as the BLE central, closing other state-changing clients. Record its OS/browser, connection parameters,
+negotiated MTU and UART logs. Execute the BLE reconnect/authentication minimums in the
+[lifecycle matrix](#usb-ble-and-wi-fi-lifecycle-stress), validate against the
+[BLE contract](../reference/bluetooth-le.md), and execute the following target-specific checks:
+
+| Check | Procedure | Acceptance |
+| --- | --- | --- |
+| Commissioning and identity | Cold boot before commissioning, commission once with the approved utility, then boot and connect through Direct | No advertising before a key is saved; verified commissioning enables management; MCU, board, flash and firmware identity match the retained image |
+| BLE session and long reads | Connect, unlock and read each available report at MTU 23 and a larger negotiated MTU; reconnect and retry an old session proof | New sessions are locked; old proofs are rejected; long reads preserve one snapshot and correct report layouts |
+| Clock and save | Save each supported clock profile, observe admission and terminal result, then permit its reboot and read running-clock telemetry | Approved response budgets met; saved policy and reported running clock agree after boot; unsupported profiles are refused without changing settings |
+| Feature admission | Attempt storage, benchmark and Wi-Fi operations omitted from this image | Unsupported operations are refused; no false success or unavailable-feature state transition |
+| Event-driven responsiveness | After an idle period, read diagnostics and issue an admitted command; repeat during settings save and reconnect work | Event-to-response latency meets the approved budget without depending on periodic polling; diagnostic reads remain available |
+| Settings interruption | With separate approval, interrupt an expendable settings save during erase/program; retain UART and connection observations | Valid saved settings or complete defaults, never partially accepted policy; defaults leave BLE off until explicit recovery; an uncertain save is not replayed |
+| Resource and soak | Run repeated BLE reads, reconnects and permitted saves for the approved soak interval; measure stacks, allocators and lock peaks | Target-approved resource/latency limits met with no unexpected reset or persistent outage; final uninstrumented image checked separately |
+
+If interruption prevents management or commissioning, stop for maintainer-approved recovery. Do not erase a settings
+sector or rerun provisioning to manufacture a passing result.
+
+An SD-over-SPI extension requires a separately built `--storage sd-spi` image with the
+[C6 wiring](../hardware/sd-card-wiring.md#esp32-c6-devkitc-1-n8) and its own boot/card/mount matrix. C6 has neither
+HID benchmark control nor USB MSC; write/endurance qualification needs an approved exerciser and is not established
+by read-only card reports. Wi-Fi qualification also needs an approved configuration/provisioning workflow and its
+own recovery/coexistence tests. Neither extension is included in the BLE-only claim.
+
+### Pico-family USB candidate
+
+Select one exact board (`pico`, `pico_w`, `pico2` or `pico2_w`) and qualify each claimed storage profile separately.
+For example, build the non-wireless Pico's PIO storage image:
+
+```sh
+bash tools/firmware/build.sh --board pico --storage sdmmc
+```
+
+Use `--storage sd-spi` or `--storage none` for a distinct image, and retain each image's receipt and configuration.
+Verify the MCU/board identity, configured flash and fixed CPU clock, USB HID, and selected storage driver. Settings
+save is absent from default Pico images; enabling it creates another claim requiring flash/persistence qualification.
+For W boards, retain the [vendor distribution gate](../development/releases.md#component-distribution-decisions).
+Do not distribute a test image merely because it compiled.
+
+After separately authorized [UF2 flashing](../guides/flashing.md#from-a-source-build), connect the selected board's
+native USB data port. Use the [Pico wiring](../hardware/sd-card-wiring.md#raspberry-pi-pico-family), including driven
+active-high card detection and the native bus pull-ups. Do not inherit S3 pin or pad-drive assumptions.
+
+| Check | Procedure | Acceptance |
+| --- | --- | --- |
+| USB and identity | Run the applicable read-only USB checks, using manual dashboard checks for a no-storage image, then the physical USB reconnect minimums in the lifecycle matrix | Stable UID/board/image attribution; fresh valid reports; no unexpected reset; approved response and reconnect limits met |
+| Boot and storage profiles | For each claimed board/bus/card combination, execute the boot/card-change rows of the SD matrix; check no-storage separately | Correct bus and mount state; no formatting; absent storage capabilities refused; no automatic export on replacement |
+| PIO or SPI I/O and MSC | Execute the applicable sustained-I/O, handoff, OS-copy/hash and busy/no-medium rows of the SD matrix | Exact verification and cleanup; no firmware/host ownership overlap; no persistent USB reset loop |
+| Removal and uncertain write | With separate fault approval, interrupt write/read/handoff phases, including a transfer error where a write may have partially reached the card; inspect the original card on a computer | Failure visible; no uncertain write replay; replacement never used for cleanup; retained file and recovery steps recorded |
+| Feature admission and settings | Check omitted radio/settings capabilities; if settings save was explicitly enabled, execute its approved save/interruption matrix | Unsupported commands refused without false success; optional persistence behavior qualified independently |
+| Resource and idle responsiveness | Measure stack/allocator/lock peaks under USB reads and permitted storage work, and read after idle with no polling-cap assumption | Target-approved budgets met; no allocation failure or unexpected reset; repeat on the final uninstrumented image |
+| W-board Wi-Fi extension | On an approved network and separately identified W image, exercise scan, temporary join/cancel/expiry, lease and repeated-operation soak checks while monitoring USB | Correct generations and explicit recovery; expected join expiry distinguished from outage; no credential disclosure or persistent USB/radio outage; non-W results are not inherited |
+
+Use the [SD matrix](#sd-card-and-usb-msc-matrix) and [lifecycle matrix](#usb-ble-and-wi-fi-lifecycle-stress) for their
+procedures and proposed minimums, omitting only features explicitly outside the approved claim. The PIO and SPI
+images, RP2040 and RP2350 boards, and W/non-W boards each need separate recorded results. Inspect or recover a
+damaged volume on a computer; firmware must not repair it or replay an uncertain higher-level command.
+
+For W radio checks, follow the [temporary-join workflow](../guides/wireless.md#wi-fi) and use an image configured
+for the approved [regulatory region](../development/firmware-build.md#raspberry-pi-pico-family). Saved-network and
+reboot-persistence tests apply only if settings save was explicitly enabled and separately qualified.

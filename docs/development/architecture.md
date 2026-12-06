@@ -123,8 +123,8 @@ Keep this order when adding cross-service calls.
 - **Settings saves** are owned by the settings service. It prepares the record under the application mutex, then
   erases, writes, and verifies flash on a dedicated low-priority work queue without it. USB reports Pending until
   completion and holds the final result until read. The BLE write response acknowledges admission; clients poll its
-  result until terminal. Wi-Fi events wake the main loop, which services the earliest module deadline and uses a
-  one-second maximum idle wait. This is not a response-time guarantee. The
+  result until terminal. Module events wake the main loop, which services the earliest armed deadline and waits
+  indefinitely when none is armed. This is not a response-time guarantee. The
   [flash-operation timing log](../reference/boot-settings.md#saving) excludes lock wait and full callback latency;
   save responsiveness and contention have not been hardware-qualified.
 - **Wi-Fi events** are queued and wake the main loop; module state is guarded by its own mutex. Connect, disconnect,
