@@ -25,14 +25,14 @@ keep hardware configuration and reported allocation consistent; validate the new
 
 ## Driver and filesystem configuration
 
-| Layer | ESP32-S3-DevKitC-1 N16R8 | ESP32-C6-DevKitC-1 N8 | Raspberry Pi Pico boards |
-| --- | --- | --- | --- |
-| Native image controller | Espressif SDHC slot 0, compatible `espressif,esp32-sdhc-slot`, four-bit bus | Not supported | ZephyrForge PIO SD host on PIO1, compatible `zephyrforge,rpi-pico-pio-sdhc`, four-bit bus |
-| SPI image controller | SPI3, compatible `zephyr,sdhc-spi-slot` | SPI2, compatible `zephyr,sdhc-spi-slot` | SPI0, compatible `zephyr,sdhc-spi-slot` |
-| Native Kconfig driver | `CONFIG_SDHC_ESP32` | Not supported | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
-| Requested native ceiling | 40 MHz | Not supported | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
-| Requested SPI ceiling | 25 MHz | 25 MHz | 25 MHz |
-| Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Not supported | Default drive; Schmitt-trigger inputs |
+| Layer | ESP32-S3-DevKitC-1 N16R8 | Raspberry Pi Pico boards |
+| --- | --- | --- |
+| Native image controller | Espressif SDHC slot 0, compatible `espressif,esp32-sdhc-slot`, four-bit bus | ZephyrForge PIO SD host on PIO1, compatible `zephyrforge,rpi-pico-pio-sdhc`, four-bit bus |
+| SPI image controller | SPI3, compatible `zephyr,sdhc-spi-slot` | SPI0, compatible `zephyr,sdhc-spi-slot` |
+| Native Kconfig driver | `CONFIG_SDHC_ESP32` | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
+| Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
+| Requested SPI ceiling | 25 MHz | 25 MHz |
+| Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Default drive; Schmitt-trigger inputs |
 
 Requested ceilings are not measured runtime clocks or throughput. Non-STM32 native images and all SPI images use the `zephyr,sdmmc-disk` disk
 layer with disk name `SD` and FatFs mounted at `/SD:`, and enables GPIO/pinctrl, disk access, the SDMMC disk driver,

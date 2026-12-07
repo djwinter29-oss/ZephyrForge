@@ -49,7 +49,7 @@
 #define ZF_MCU_RP2040 1u /**< Raspberry Pi RP2040. */
 #define ZF_MCU_RP2350 2u /**< Raspberry Pi RP2350. */
 #define ZF_MCU_ESP32S3 3u /**< Espressif ESP32-S3. */
-#define ZF_MCU_ESP32C6 4u /**< Espressif ESP32-C6. */
+/* MCU ID 4 and board ID 6 are retired and must not be reused. */
 #define ZF_MCU_STM32F411 5u /**< STMicroelectronics STM32F411. */
 #define ZF_MCU_STM32H753 6u /**< STMicroelectronics STM32H753. */
 /** Report 1 board model enum values. */
@@ -58,7 +58,6 @@
 #define ZF_BOARD_PICO_W 3u /**< Raspberry Pi Pico W (RP2040). */
 #define ZF_BOARD_PICO2 4u /**< Raspberry Pi Pico 2 (RP2350). */
 #define ZF_BOARD_PICO2_W 5u /**< Raspberry Pi Pico 2 W (RP2350). */
-#define ZF_BOARD_ESP32C6_DEVKITC 6u /**< Espressif ESP32-C6-DevKitC-1 N8. */
 #define ZF_BOARD_BLACKPILL_F411CE 7u /**< WeAct Blackpill STM32F411CE. */
 #define ZF_BOARD_NUCLEO_H753ZI 8u /**< STMicroelectronics NUCLEO-H753ZI. */
 /** Report 1 capabilities bits. */

@@ -11,8 +11,8 @@ typically 10 kOhm; SPI modules require suitable SD pull-ups, including CS. A mod
 the required external resistors. Check the socket/module resistors meet the bus requirements; MCU internal
 pull-ups are not a substitute. Do not pull up CLK.
 
-Jump to [ESP32-S3](#esp32-s3-devkitc-1-n16r8), [ESP32-C6](#esp32-c6-devkitc-1-n8), or
-[Pico](#raspberry-pi-pico-family), or [STM32](#stm32-targets), then
+Jump to [ESP32-S3](#esp32-s3-devkitc-1-n16r8), [Pico](#raspberry-pi-pico-family), or
+[STM32](#stm32-targets), then
 [prepare and use the card](../guides/sd-card.md).
 
 Requested bus ceilings below are configuration values, not measured runtime clocks or throughput.
@@ -41,23 +41,6 @@ drives 3.3 V on insertion needs polarity adaptation. There is no card power-cont
 The SDMMC image requests a 40 MHz ceiling and uses about 10 mA pad drive on CLK, CMD and DAT0-DAT3. The SPI image
 requests 25 MHz on SPI3; SPI2 remains reserved for the onboard RGB LED. GPIO33-37 serve octal PSRAM. Leave flash,
 PSRAM and boot-strapping pins unchanged.
-
-## ESP32-C6-DevKitC-1 N8
-
-Only SD-over-SPI is supported. The image uses SPI2.
-
-| SD signal / function | Connection |
-| --- | --- |
-| SCK | GPIO6 |
-| MOSI | GPIO7 |
-| MISO | GPIO2 |
-| CS, active-low | GPIO10 |
-| Card detect | GPIO3, active-low with internal pull-up |
-| Supply / ground | 3V3 / GND |
-
-Connect the insertion switch from GPIO3 to GND. An unwired or incompatible card-detect input prevents mounting.
-GPIO6 and GPIO7 are the board's default I2C0 pins, so I2C0 is disabled in this storage variant. The image requests
-a 25 MHz ceiling. There is no card power-control GPIO.
 
 ## Raspberry Pi Pico family
 

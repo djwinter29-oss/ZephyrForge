@@ -33,9 +33,6 @@ jobs:
           - {board: esp32s3, storage: sdmmc, build: firmware, title: "ESP32-S3-DevKitC (PROCPU, sdmmc)"}
           - {board: esp32s3, storage: sd-spi, build: firmware-sd-spi, title: "ESP32-S3-DevKitC (PROCPU, sd-spi)"}
           - {board: esp32s3, storage: none, build: firmware-no-storage, title: "ESP32-S3-DevKitC (no storage)"}
-          - {board: esp32c6, storage: sd-spi, build: firmware-esp32c6-sd-spi, title: "ESP32-C6-DevKitC-1 (sd-spi)"}
-          - {board: esp32c6, storage: none, build: firmware-esp32c6-no-storage,
-             title: "ESP32-C6-DevKitC-1 (no storage)"}
           - {board: pico, storage: sdmmc, build: firmware-pico, title: "Raspberry Pi Pico (RP2040, sdmmc)"}
           - {board: pico, storage: sd-spi, build: firmware-pico-sd-spi, title: "Raspberry Pi Pico (RP2040, sd-spi)"}
           - {board: pico, storage: none, build: firmware-pico-no-storage, title: "Raspberry Pi Pico (no storage)"}
@@ -140,8 +137,6 @@ jobs:
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led
                     --without cpu-load --without temperature --without settings-save",
              title: "ESP32-S3 minimal USB HID"}
-          - {args: "--board esp32c6 --storage none --without wifi --without temperature",
-             title: "ESP32-C6 Bluetooth only"}
           - {args: "--board pico --with settings-save", title: "Pico with settings save"}
           - {args: "--board pico_w --storage none --without wifi", title: "Pico W without Wi-Fi"}
     env:

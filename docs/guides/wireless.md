@@ -7,7 +7,6 @@ Wireless features depend on the board:
 | Board | Wi-Fi setup | Bluetooth LE |
 | --- | --- | --- |
 | ESP32-S3 | Scan, test, and save over USB | Provision a Control key over USB, then connect with Direct |
-| ESP32-C6 | No dashboard Wi-Fi provisioning path | [Commission the first key physically](esp32c6-commissioning.md), then connect with Direct |
 | Pico W / Pico 2 W | USB-controlled scans and temporary joins | Not supported |
 | Pico / Pico 2 | No radio | Not supported |
 
@@ -23,7 +22,6 @@ Use a locally built image configured for your regulatory region before enabling 
 
 On ESP32-S3 or Pico W, connect over USB and open **Boot configuration** in Python/.NET or **Board configuration**
 in Direct. Choose **Configure…** beside the radio. This opens provisioning without changing the next-boot switch.
-The C6 uses the [physical commissioning procedure](esp32c6-commissioning.md) for its first BLE key.
 
 ## Wi-Fi
 
@@ -47,8 +45,7 @@ before starting another. If a scan times out without a completion result, reboot
 ## Bluetooth LE
 
 On ESP32-S3, choose **Generate key** over USB, copy the Control key to a password manager, then choose
-**Save&Reboot**. The board never returns the key. On ESP32-C6, follow
-[first-key commissioning](esp32c6-commissioning.md).
+**Save&Reboot**. The board never returns the key.
 
 Once the board is running with a saved key:
 

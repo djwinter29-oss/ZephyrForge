@@ -6,7 +6,7 @@
 - **Qualify an ESP32-S3-DevKitC-1 N16R8 image:** follow the [test stages](#test-stages), including the software gate
   and manual matrices. Add results to the dated [validation records](README.md#validation-records).
 
-For C6, Pico and STM32, start with the bounded [board-specific procedures](#adapting-checks-to-other-boards).
+For Pico and STM32, start with the bounded [board-specific procedures](#adapting-checks-to-other-boards).
 Approve their scope and budgets separately; the S3 procedure and results do not qualify those targets.
 
 ## Test stages
@@ -275,44 +275,6 @@ For resource measurements, use the selected target's [manual build command](../d
 in a fresh build directory, preserving its board, configuration and overlays and adding
 `-DEXTRA_CONF_FILE=qualification.conf`. Capture analyzer/heap/lock evidence as described in the
 [resource procedure](#resource-and-responsiveness-budgets), then repeat acceptance on the uninstrumented image.
-
-### ESP32-C6 BLE-only candidate
-
-Start with the N8 board's BLE-only, no-storage profile to separate commissioning and management from Wi-Fi and card
-qualification. In an initialized workspace, build from the repository root:
-
-```sh
-bash tools/firmware/build.sh --board esp32c6 --storage none --without wifi --without temperature
-```
-
-Confirm the generated configuration retains BLE management, disables Wi-Fi and storage, and describes 8 MB flash.
-After separately authorized [flashing](../guides/flashing.md#from-a-source-build), perform
-[initial commissioning](../guides/esp32c6-commissioning.md). Retain image attribution and the verified commissioning
-outcome without keys or settings readbacks. The USB runner cannot manage C6.
-
-Use Direct as the BLE central, closing other state-changing clients. Record its OS/browser, connection parameters,
-negotiated MTU and UART logs. Execute the BLE reconnect/authentication minimums in the
-[lifecycle matrix](#usb-ble-and-wi-fi-lifecycle-stress), validate against the
-[BLE contract](../reference/bluetooth-le.md), and execute the following target-specific checks:
-
-| Check | Procedure | Acceptance |
-| --- | --- | --- |
-| Commissioning and identity | Cold boot before commissioning, commission once with the approved utility, then boot and connect through Direct | No advertising before a key is saved; verified commissioning enables management; MCU, board, flash and firmware identity match the retained image |
-| BLE session and long reads | Connect, unlock and read each available report at MTU 23 and a larger negotiated MTU; reconnect and retry an old session proof | New sessions are locked; old proofs are rejected; long reads preserve one snapshot and correct report layouts |
-| Clock and save | Save each supported clock profile, observe admission and terminal result, then permit its reboot and read running-clock telemetry | Approved response budgets met; saved policy and reported running clock agree after boot; unsupported profiles are refused without changing settings |
-| Feature admission | Attempt storage, benchmark and Wi-Fi operations omitted from this image | Unsupported operations are refused; no false success or unavailable-feature state transition |
-| Event-driven responsiveness | After an idle period, read diagnostics and issue an admitted command; repeat during settings save and reconnect work | Event-to-response latency meets the approved budget without depending on periodic polling; diagnostic reads remain available |
-| Settings interruption | With separate approval, interrupt an expendable settings save during erase/program; retain UART and connection observations | Valid saved settings or complete defaults, never partially accepted policy; defaults leave BLE off until explicit recovery; an uncertain save is not replayed |
-| Resource and soak | Run repeated BLE reads, reconnects and permitted saves for the approved soak interval; measure stacks, allocators and lock peaks | Target-approved resource/latency limits met with no unexpected reset or persistent outage; final uninstrumented image checked separately |
-
-If interruption prevents management or commissioning, stop for maintainer-approved recovery. Do not erase a settings
-sector or rerun provisioning to manufacture a passing result.
-
-An SD-over-SPI extension requires a separately built `--storage sd-spi` image with the
-[C6 wiring](../hardware/sd-card-wiring.md#esp32-c6-devkitc-1-n8) and its own boot/card/mount matrix. C6 has neither
-HID benchmark control nor USB MSC; write/endurance qualification needs an approved exerciser and is not established
-by read-only card reports. Wi-Fi qualification also needs an approved configuration/provisioning workflow and its
-own recovery/coexistence tests. Neither extension is included in the BLE-only claim.
 
 ### Pico-family USB candidate
 

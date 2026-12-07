@@ -9,6 +9,7 @@
 - **Diagnose a failure** · [Validation order](#validation-order), [uncertain outcomes](#uncertain-outcomes),
   [ATT errors](#att-errors)
 
+BLE is an optional ESP32-S3 management link alongside USB HID, which every target provides.
 For connecting a dashboard, use [Wireless Setup](../guides/wireless.md#bluetooth-le).
 
 ## Scope and conventions
@@ -34,8 +35,8 @@ the Direct dashboard describe the current implementation, not additional wire fi
 
 ## Availability
 
-ESP32-S3 and ESP32-C6 provide BLE; Pico-family and STM32 images do not. Report `1` capability bit 7 denotes wireless support,
-not BLE specifically; bit 6 independently denotes USB mass-storage support on images that provide USB HID.
+Only the ESP32-S3 provides BLE; Pico-family and STM32 images do not. Report `1` capability bit 7 denotes
+wireless support, not BLE specifically; bit 6 independently denotes USB mass-storage support on images that provide USB HID.
 At boot the firmware loads the saved Control key and
 then starts the controller only when the Report `2` Bluetooth switch is on **and** a key is saved. Enabling the
 switch without a key logs a warning and leaves the controller off. Saving or clearing the key takes effect at the
@@ -76,11 +77,9 @@ privacy tradeoff for a local development tool.
 Pairing is not required: [session unlock](#session-unlock) and [command proofs](#command-proofs) authorize
 application access. The default firmware does not enable a pairing or bonding workflow, request link encryption,
 or persist peer keys. Pairing is not an alternative to the Control key. BLE cannot provision credentials, but its
-settings-save command can write the settings record. On USB-HID boards the Control key is provisioned through USB
-and loaded from boot settings. The ESP32-C6 has no native USB HID,
-so use [initial physical commissioning](../guides/esp32c6-commissioning.md).
-A fresh C6 image leaves Bluetooth off until a Control key is saved; this requirement is not bypassed with
-unauthenticated access.
+settings-save command can write the settings record. The Control key is provisioned through USB HID
+and loaded from boot settings; a fresh image leaves Bluetooth off until a key is saved, and this requirement is not
+bypassed with unauthenticated access.
 
 ## GATT layout
 
@@ -132,8 +131,7 @@ are rejected by the stack before the application callback, and Write Without Res
 client to inspect. The Control key is exactly 32 raw bytes (64 hexadecimal digits in the dashboard). Report `1`
 UID bytes are at payload offset 3, length 8, in report order. Clients MUST validate the ZephyrForge identity
 (`product_id = 0x0003`) and MCU/board-model consistency as described in the
-[USB identity contract](usb-hid.md#report-id-1-device-identity--capabilities). Current BLE targets report MCU `3`
-for ESP32-S3 or `4` for ESP32-C6.
+[USB identity contract](usb-hid.md#report-id-1-device-identity--capabilities). The only BLE target reports MCU `3` (ESP32-S3).
 The `0101` proof write is 16 bytes and the `0014` request is 9 bytes; both fit in the default ATT MTU of 23.
 Clients MUST use Write Requests, not Write Without Response or Prepare/Execute (long) writes.
 
@@ -408,7 +406,7 @@ Portable firmware tests and simulated browser transports do not exercise the Zep
 GATT suite executes those production callbacks and lifecycle against mocked Zephyr stack calls, covering startup
 and advertising transitions, connection recycling, session reset and long-read snapshots. These software tests do
 not qualify controller startup, over-the-air advertising, negotiated MTU or live cache behavior; those require
-ESP32-S3 or ESP32-C6 hardware. See the [qualification gaps](../validation/README.md).
+ESP32-S3 hardware. See the [qualification gaps](../validation/README.md).
 
 ## Specification history
 

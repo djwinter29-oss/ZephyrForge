@@ -12,13 +12,9 @@ with no card.
 
 ## 2. Install firmware
 
-- **ESP32-S3 or Pico family:** use a [matching release image](guides/flashing.md#flash-a-release-image) if one is
+- Use a [matching release image](guides/flashing.md#flash-a-release-image) if one is
   published. Otherwise, make a [source build](development/firmware-build.md) and follow the
   [source upload steps](guides/flashing.md#from-a-source-build).
-- **Factory-fresh ESP32-C6:** follow [first-key commissioning](guides/esp32c6-commissioning.md), which starts
-  with building and flashing the image. Keep the matching initialized build directory for the key utility.
-  If the board already has a Control key, use a matching release image if available, or
-  [build and upload from source](guides/flashing.md#from-a-source-build).
 
 ## 3. Connect with Direct
 
@@ -28,7 +24,6 @@ Close other management clients and choose the connection for your board:
 
 - **ESP32-S3 or Pico family:** connect the ESP32-S3 port labeled **USB** or the Pico's micro-USB port.
   Choose **USB**, then **Select board**, and grant browser access.
-- **ESP32-C6:** choose **Bluetooth**, enter the saved Control key, then select `ZephyrForge-<serial>`.
 
 For local, offline, or USB-bridge options, [choose a dashboard](guides/dashboards/README.md).
 

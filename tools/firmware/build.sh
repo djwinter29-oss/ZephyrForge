@@ -67,16 +67,13 @@ while (($#)); do
 				'Usage: bash tools/firmware/build.sh [--board BOARD] [--storage PROFILE]' \
 				'       [--with MODULE | --without MODULE] (repeatable)' \
 				'       [--benchmark-chunk-size BYTES]' \
-				'       Boards: esp32s3 esp32c6 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
+				'       Boards: esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
 				'       Modules: wifi bluetooth tcp-shell uart-shell cpu-load temperature' \
 				'               settings-save usb-hid usb-msc benchmark led'
 			exit 0 ;;
 		*) printf 'Error: unknown argument: %s\n' "$1" >&2; exit 1 ;;
 	esac
 done
-if [[ "$board" == esp32c6 && "$storage_selected" == false ]]; then
-	storage=none
-fi
 case "$storage" in
 	sdmmc) build=firmware; mode=sdmmc ;;
 	sd-spi) build=firmware-sd-spi; mode=sd_spi ;;
@@ -87,14 +84,6 @@ case "$board" in
 	esp32s3) target=esp32s3_devkitc/esp32s3/procpu; family=esp32s3
 		conf+=";boards/esp32s3/board.conf"
 		toolchain=xtensa-espressif_esp32s3_zephyr-elf ;;
-	esp32c6) family=esp32c6
-		[[ "$storage" != sdmmc ]] || {
-			printf 'Error: ESP32-C6 supports SD over SPI or no storage, not native SDMMC.\n' >&2
-			exit 1
-		}
-		target=esp32c6_devkitc/esp32c6/hpcore
-		build="${build/firmware/firmware-esp32c6}"
-		toolchain=riscv64-zephyr-elf ;;
 	pico) target=rpi_pico/rp2040; soc=rp2040 ;;
 	pico_w) target=rpi_pico/rp2040/w; soc=rp2040 ;;
 	pico2) target=rpi_pico2/rp2350a/m33; soc=rp2350 ;;

@@ -158,7 +158,7 @@ including heap pools, not live usage; flash capacity is not free space.
 
 ## Settings
 
-`POST /api/settings` requires integer `system_clock_mhz` (`0`, `80`, `160`, or `240`; C6 accepts at most `160`),
+`POST /api/settings` requires integer `system_clock_mhz` (`0`, `80`, `160`, or `240`),
 `sdcard_profile` (`0`), and `radios` (`0`-`3`; bit 0 Wi-Fi, bit 1 BLE). `tcp_cli_enabled:false` is accepted for
 compatibility; `true` is rejected. `confirm_data_loss` is optional and defaults to `false`; `true` is refused with
 HTTP 409 because forced saves are unavailable.

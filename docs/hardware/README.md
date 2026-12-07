@@ -8,7 +8,6 @@ every combination has passed physical tests; see [recorded coverage](../validati
 | Board | Dashboard connection | SD options |
 | --- | --- | --- |
 | [ESP32-S3-DevKitC-1 N16R8](#esp32-s3-devkitc-1-n16r8) | USB HID; authenticated BLE | Four-bit SDMMC, SPI, or none |
-| [ESP32-C6-DevKitC-1 N8](#esp32-c6-devkitc-1-n8) | Authenticated BLE after [commissioning](../guides/esp32c6-commissioning.md) | SPI or none |
 | [Pico, Pico 2](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
 | [Pico W, Pico 2 W](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
 | [Blackpill F411CE, NUCLEO-H753ZI](#stm32-targets) | USB HID | Four-bit SDMMC, SPI, or none |
@@ -54,17 +53,6 @@ GPIO48 from the LED input. Check the [board-family pinout](https://github.com/vc
 [reference photo](https://github.com/HiraAbbas/Esp32-s3-Onboard-Leds-Rgb-Blinking/blob/main/rgb_solder_jumper.jpeg),
 but verify the actual board before changing anything. Disconnect both USB cables and all external power first.
 Do not confuse **RGB** with **IN-OUT** or **USB-OTG**, which alter power connections.
-
-## ESP32-C6-DevKitC-1 N8
-
-The software target is `esp32c6_devkitc/esp32c6/hpcore`, configured for the ESP32-C6-WROOM-1U-N8 module:
-8 MB flash, no PSRAM, and a maximum CPU clock of 160 MHz. This project does not control the onboard LED.
-
-Use UART for flashing and console output. There is no native USB HID/MSC interface.
-Direct BLE management requires a saved Control key; follow [initial commissioning](../guides/esp32c6-commissioning.md).
-Fresh images do not advertise before that key exists.
-
-Storage choices are `none` and SD-over-SPI, not SDMMC. The wiring guide lists its pin allocation.
 
 ## Raspberry Pi Pico targets
 

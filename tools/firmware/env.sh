@@ -168,7 +168,7 @@ if [[ "$west_version_output" != *"v$west_version"* ]]; then
 fi
 export ZEPHYR_BASE="$zephyr"
 bash "$root/tools/firmware/apply-zephyr-patches.sh" "$zephyr"
-if [[ "$toolchain" == xtensa-* || "${board:-}" == esp32c6 ]]; then
+if [[ "$toolchain" == xtensa-* ]]; then
 	python -m west blobs fetch hal_espressif
 elif [[ "${board:-}" == *_w ]]; then
 	python -m west blobs fetch hal_infineon \

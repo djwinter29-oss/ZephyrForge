@@ -22,12 +22,5 @@ for board in esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi; d
     python3 "$release_tools/normalize-archive.py" zip "$archive"
   done
 done
-for storage in sd-spi none; do
-  archive="build/packages/zephyrforge-firmware-v$VERSION-esp32c6-devkitc-$storage.zip"
-  rm -f "$archive"
-  (cd "build/firmware-packages/zephyrforge-esp32c6-$storage-software-build" &&
-    zip -r -X "$workspace/$archive" .)
-  python3 "$release_tools/normalize-archive.py" zip "$archive"
-done
 cd build/packages
 sha256sum *.zip *.tar.gz *.whl > SHA256SUMS.txt

@@ -46,28 +46,6 @@ case "$board" in
     done
     image=zephyr.bin
     components=(zephyr modules/hal/espressif modules/crypto/mbedtls) ;;
-  esp32c6)
-    if [[ "$STORAGE" == sdmmc ]]; then
-      printf 'Error: ESP32-C6 supports SD over SPI or no storage, not native SDMMC.\n' >&2
-      exit 1
-    fi
-    target=esp32c6_devkitc/esp32c6/hpcore
-    if ! grep -Fxq "CONFIG_BOARD_TARGET=\"$target\"" "$FIRMWARE_BUILD/zephyr/.config"; then
-      printf 'Error: ESP32-C6 packaging requires board target %s.\n' "$target" >&2
-      exit 1
-    fi
-    for expected in 'CONFIG_ESP_SIMPLE_BOOT=y' 'CONFIG_FLASH_SIZE=8388608'; do
-      if ! grep -Fxq "$expected" "$FIRMWARE_BUILD/zephyr/.config"; then
-        printf 'Error: ESP32-C6 release packaging requires %s.\n' "$expected" >&2
-        exit 1
-      fi
-    done
-    for expected in --esp-app-address=0x0 --esp-flash-mode=dio \
-      --esp-flash-freq=80m --esp-flash-size=8MB; do
-      require_runner_option "$expected"
-    done
-    image=zephyr.bin
-    components=(zephyr modules/hal/espressif modules/crypto/mbedtls) ;;
   pico) target=rpi_pico/rp2040 ;;
   pico_w) target=rpi_pico/rp2040/w ;;
   pico2) target=rpi_pico2/rp2350a/m33 ;;
@@ -117,9 +95,6 @@ case "$STORAGE" in
         esp32s3) expected_driver=SDHC_ESP32 ;;
         pico|pico_w|pico2|pico2_w) expected_driver=ZF_SDHC_RPI_PICO_PIO ;;
         blackpill_f411ce|nucleo_h753zi) expected_driver=SDMMC_STM32 ;;
-        esp32c6)
-          printf 'Error: ESP32-C6 supports SD over SPI or no storage, not native SDMMC.\n' >&2
-          exit 1 ;;
       esac
       require_enabled "$expected_driver"
       if [[ "$expected_driver" != SDMMC_STM32 ]]; then
@@ -280,10 +255,6 @@ sed -n '1,/\*\//p' modules/fs/fatfs/ff.c > "$staging/licenses/fatfs-LICENSE"
     "$dependency_inputs_hash" "$requirements_hash" "$release_inputs_verified"
   if [[ "$board" == esp32s3 ]]; then
     printf 'Board: esp32s3_devkitc/esp32s3/procpu\nModule: ESP32-S3-WROOM-1-N16R8\n'
-  elif [[ "$board" == esp32c6 ]]; then
-    printf 'Board: esp32c6_devkitc/esp32c6/hpcore\nModule: ESP32-C6-WROOM-1U-N8\n'
-    printf 'Management: authenticated BLE; USB Serial/JTAG is console/flashing only.\n'
-    printf 'Provisioning: BLE requires a Control key already present in saved settings.\n'
   else
     printf 'Board: %s\n' "$target"
     if [[ "$board" == pico_w || "$board" == pico2_w ]]; then

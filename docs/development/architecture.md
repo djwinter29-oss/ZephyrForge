@@ -73,12 +73,12 @@ See [host development](host-tools.md) for these boundaries.
 
 ## Platform integration
 
-| Integration | ESP32-S3 | ESP32-C6 | Pico family |
-| --- | --- | --- | --- |
-| Application core | PROCPU only | High-performance core | Core 0 only |
-| USB device stack | Zephyr `device_next`, native OTG | No native HID/MSC | Zephyr `device_next`, native device controller |
-| Wi-Fi | Espressif network management and DHCP | Espressif network management and DHCP | AIROC/WHD and DHCP on W boards; none on non-W boards |
-| Bluetooth | Zephyr host and SoC controller | Zephyr host and SoC controller | Not included |
+| Integration | ESP32-S3 | Pico family |
+| --- | --- | --- |
+| Application core | PROCPU only | Core 0 only |
+| USB device stack | Zephyr `device_next`, native OTG | Zephyr `device_next`, native device controller |
+| Wi-Fi | Espressif network management and DHCP | AIROC/WHD and DHCP on W boards; none on non-W boards |
+| Bluetooth | Zephyr host and SoC controller | Not included |
 
 Storage uses Zephyr disk access and FatFs over the selected native or SPI host. The Pico native host implements
 the Zephyr SDHC API on PIO. The [SD reference](../reference/sd-storage.md) covers driver configuration and limits.

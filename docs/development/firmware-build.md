@@ -23,7 +23,6 @@ systems, install the prerequisites it reports with your package manager.
 | Board and default storage | Command | Primary image |
 | --- | --- | --- |
 | ESP32-S3 N16R8, SDMMC | `bash tools/firmware/build.sh` | `build/firmware/zephyr/zephyr.bin` |
-| ESP32-C6 N8, no storage | `bash tools/firmware/build.sh --board esp32c6` | `build/firmware-esp32c6-no-storage/zephyr/zephyr.bin` |
 | Pico family, SDMMC | `bash tools/firmware/build.sh --board pico` | `build/firmware-pico/zephyr/zephyr.uf2` |
 | Blackpill F411CE, SDMMC | `bash tools/firmware/build.sh --board blackpill_f411ce` | `build/firmware-blackpill_f411ce/zephyr/zephyr.bin` |
 | NUCLEO-H753ZI, SDMMC | `bash tools/firmware/build.sh --board nucleo_h753zi` | `build/firmware-nucleo_h753zi/zephyr/zephyr.bin` |
@@ -42,11 +41,11 @@ with `bash tools/firmware/build.sh --storage sd-spi`.
 | `sd-spi` | All supported boards | `-sd-spi` |
 | `none` | All supported boards | `-no-storage` |
 
-The build directory starts with `build/firmware`, followed by `-esp32c6`, the Pico or STM32 board identifier for
-those boards, then the profile suffix. The image filename is the same across profiles for each board.
+The build directory starts with `build/firmware`, followed by the Pico or STM32 board identifier for
+those boards (none for ESP32-S3), then the profile suffix. The image filename is the same across profiles for each board.
 
-Wrapper and manual builds include the storage benchmark whenever storage and USB HID control are both built, so
-ESP32-C6 storage builds omit it. Kconfig enforces that dependency.
+Wrapper and manual builds include the storage benchmark whenever storage and USB HID control are both built;
+Kconfig enforces that dependency.
 See the [SD reference](../reference/sd-storage.md) for storage behavior and the
 [benchmark safety](../guides/sd-card.md#run-a-benchmark) before running it.
 
@@ -60,13 +59,13 @@ to omit a module or `--with MODULE` to explicitly enable one (both are repeatabl
 | Module/feature | Kconfig symbol | Default | Effect when omitted |
 | --- | --- | --- | --- |
 | `wifi` | `CONFIG_ZF_WIFI` | ESP32 and W boards | No Wi-Fi stack; `tcp-shell` cannot be enabled |
-| `bluetooth` | `CONFIG_ZF_BLUETOOTH` | ESP32 boards | No BLE peripheral or Control-key authentication; rejected on ESP32-C6, whose only management link is BLE |
+| `bluetooth` | `CONFIG_ZF_BLUETOOTH` | ESP32-S3 | No BLE peripheral or Control-key authentication |
 | `tcp-shell` | `CONFIG_ZF_TCP_SHELL` | Off | No unauthenticated plaintext TCP diagnostic shell |
 | UART shell | `CONFIG_ZF_UART_SHELL` | Off | No UART diagnostic shell |
 | CPU load | `CONFIG_ZF_CPU_LOAD` | On | Runtime accounting is disabled and telemetry reports load unavailable |
 | Die temperature | `CONFIG_ZF_TEMPERATURE` | Boards with a temperature sensor node | Sampling omitted; telemetry unavailable |
 | `settings-save` | `CONFIG_ZF_SETTINGS_SAVE` | ESP32 boards; opt-in on boards with a `storage_partition` | Boot settings remain readable but cannot be changed persistently; save capability and writer are omitted |
-| `usb-hid` | `CONFIG_ZF_USB_HID` | Boards with a HID node | No native USB HID management; Bluetooth must remain enabled |
+| `usb-hid` | `CONFIG_ZF_USB_HID` | Boards with a HID node | Mandatory: the build fails without it, as USB HID is the management link on every target |
 | `usb-msc` | `CONFIG_ZF_USB_MSC` | Storage with USB HID | Keeps storage but cannot export the card over USB; card-export commands report unsupported |
 | `benchmark` | `CONFIG_ZF_STORAGE_BENCHMARK` | Storage with USB HID | No storage benchmark |
 | `led` | `CONFIG_ZF_LED` | ESP32-S3 board with LED node | No addressable LED control |
@@ -84,10 +83,10 @@ also includes the kernel shell; its `kernel thread stacks` command reports each 
 
 USB HID management (`CONFIG_ZF_USB_HID`) follows the board overlay's HID node, and SD storage
 (`CONFIG_ZF_STORAGE`) follows the storage overlay selected by `--storage`. Storage never enables FAT formatting;
-the build fails if a fragment enables it, or if neither USB HID nor Bluetooth management remains.
+the build fails if a fragment enables it, or if USB HID is disabled.
 
 Omitted radios are never started, reported as enabled, or accepted by radio-switch commands; with both omitted,
-the image does not advertise wireless management. Each explicit module choice appends `-no-MODULE` or
+the image does not advertise wireless support; USB HID management remains. Each explicit module choice appends `-no-MODULE` or
 `-with-MODULE` to the build directory, so customized images never replace the default ones used by the flashing
 and release wrappers. Suffixes are appended in the module table order.
 The benchmark chunk-size choice adds `-benchmark-BYTES`.
@@ -110,8 +109,7 @@ bash tools/firmware/build.sh --benchmark-chunk-size 8192
 
 An image without Wi-Fi still reports BLE state and saved/staged credentials when BLE is included.
 
-After building, follow the [source upload steps](../guides/flashing.md#from-a-source-build). On a fresh ESP32-C6,
-retain the build directory for [first-key commissioning](../guides/esp32c6-commissioning.md).
+After building, follow the [source upload steps](../guides/flashing.md#from-a-source-build).
 
 ## Build verification
 
@@ -172,8 +170,7 @@ export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
 export VENV_DIR="$PWD/build/repro-venv"
 export ZEPHYRFORGE_RELEASE_BUILD=1
 bash tools/firmware/build.sh --board esp32s3 --storage sdmmc
-bash tools/firmware/build.sh --board esp32c6 --storage none
-sha256sum build/firmware/zephyr/zephyr.bin build/firmware-esp32c6-no-storage/zephyr/zephyr.bin
+sha256sum build/firmware/zephyr/zephyr.bin
 ```
 
 Retain both hosts' image hashes, receipts, dependency inputs, frozen manifests, generated configuration/DTS and
@@ -207,7 +204,7 @@ checkout. A relocated build cache is cleaned only in the selected build director
 West's automatic pristine handling covers a moved application source.
 
 Use the [manual workspace setup](#manual-workspace-setup) to manage dependencies yourself. Then select
-[ESP32-S3](#esp32-s3-family), [ESP32-C6](#esp32-c6-family), [Pico](#raspberry-pi-pico-family), or
+[ESP32-S3](#esp32-s3-family), [Pico](#raspberry-pi-pico-family), or
 [STM32](#stm32-family).
 
 ## Manual workspace setup
@@ -241,7 +238,6 @@ west blobs fetch hal_espressif
 west sdk install --version 0.17.4 --toolchains xtensa-espressif_esp32s3_zephyr-elf
 ```
 
-ESP32-C6 uses the same Espressif requirements and blobs, but the `riscv64-zephyr-elf` SDK toolchain.
 Pico boards use `arm-zephyr-eabi` and do not need Espressif requirements or blobs; W boards need the
 [Infineon blobs](#raspberry-pi-pico-family). Radio blobs have their own licenses.
 If SDK discovery fails, set `ZEPHYR_SDK_INSTALL_DIR` to the installed SDK directory.
@@ -264,7 +260,6 @@ configuration, and the hardware overlays; Kconfig then enables the modules that 
 
 - **ESP32-S3:** add `boards/esp32s3/board.conf`; overlays `boards/esp32s3/board.overlay` and, for storage,
   `boards/esp32s3/storage/sdmmc.overlay` or `boards/esp32s3/storage/sd_spi.overlay`.
-- **ESP32-C6:** overlays `boards/esp32c6/board.overlay` and, for storage, `boards/esp32c6/storage/sd_spi.overlay`.
 - **Pico family:** overlays `boards/rpi_pico/board.overlay`, the matching `boards/rpi_pico/soc/rp2040.overlay` or
   `boards/rpi_pico/soc/rp2350.overlay`, and, for storage, `boards/rpi_pico/storage/sdmmc.overlay` or
   `boards/rpi_pico/storage/sd_spi.overlay`.
@@ -285,12 +280,6 @@ west build -p always -b esp32s3_devkitc/esp32s3/procpu zephyrforge/firmware \
 
 The N16R8 target uses one PROCPU application and the Xtensa toolchain. The `board.conf` selects the module's memory,
 heap, and LED configuration.
-
-## ESP32-C6 family
-
-The N8 target uses the high-performance core and RISC-V toolchain. Its only storage option is SPI2; see the
-[SD-card wiring guide](../hardware/sd-card-wiring.md). For dashboard availability and first use, see
-[Getting Started](../getting-started.md).
 
 ## Raspberry Pi Pico family
 

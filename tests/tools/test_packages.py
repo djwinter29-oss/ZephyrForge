@@ -58,8 +58,7 @@ class FirmwarePackageTests(unittest.TestCase):
         target.write_text(content)
 
     def run_package(self, board, target, storage="sdmmc", config_storage=None, identity_storage=None,
-                    package_version=None, c6_simple_boot=True, c6_flash_size=8388608,
-                    c6_app_address="0x0", replace_image_after_snapshot=False, identity_version="0.1.0",
+                    package_version=None, replace_image_after_snapshot=False, identity_version="0.1.0",
                     clear_package=True, replace_elf_after_snapshot=False, source_dirty=False,
                     release_tag=False, replace_manifest_after_snapshot=False, release_inputs_verified=True,
                     replace_dependencies_after_snapshot=False, wifi=False, stm32_usb=True,
@@ -76,11 +75,9 @@ class FirmwarePackageTests(unittest.TestCase):
             config += "\n"
             if not (board in ("blackpill_f411ce", "nucleo_h753zi") and config_storage == "sdmmc"):
                 config += "CONFIG_SDHC=y\n"
-            if board != "esp32c6":
-                config += "CONFIG_USBD_MSC_CLASS=y\n"
+            config += "CONFIG_USBD_MSC_CLASS=y\n"
             driver = {
                 "esp32s3": "SDHC_ESP32",
-                "esp32c6": "SPI_SDHC",
                 "pico": "ZF_SDHC_RPI_PICO_PIO",
                 "pico_w": "ZF_SDHC_RPI_PICO_PIO",
                 "pico2": "ZF_SDHC_RPI_PICO_PIO",
@@ -96,15 +93,6 @@ class FirmwarePackageTests(unittest.TestCase):
                        "  - --esp-flash-mode=dio\n"
                        "  - --esp-flash-freq=80m\n"
                        "  - --esp-flash-size=16MB\n")
-        elif board == "esp32c6":
-            config += ("CONFIG_ESP_SIMPLE_BOOT=y\n" if c6_simple_boot else
-                       "# CONFIG_ESP_SIMPLE_BOOT is not set\n")
-            config += f"CONFIG_FLASH_SIZE={c6_flash_size}\n"
-            self.write("firmware-build/zephyr/runners.yaml",
-                       f"  - --esp-app-address={c6_app_address}\n"
-                       "  - --esp-flash-mode=dio\n"
-                       "  - --esp-flash-freq=80m\n"
-                       "  - --esp-flash-size=8MB\n")
         elif board in ("blackpill_f411ce", "nucleo_h753zi"):
             flash_size = 512 if board == "blackpill_f411ce" else 2048
             code_size = "0x60000" if board == "blackpill_f411ce" else "0x1e0000"
@@ -177,7 +165,6 @@ class FirmwarePackageTests(unittest.TestCase):
         self.write(f"{resources}/clm/COMPONENT_43439/COMPONENT_MURATA-1YN/43439A0.clm_blob", "clm")
         boards = {
             "esp32s3": "esp32s3_devkitc/esp32s3/procpu",
-            "esp32c6": "esp32c6_devkitc/esp32c6/hpcore",
             "pico": "rpi_pico/rp2040",
             "pico_w": "rpi_pico/rp2040/w",
             "pico2": "rpi_pico2/rp2350a/m33",
@@ -186,8 +173,7 @@ class FirmwarePackageTests(unittest.TestCase):
             "nucleo_h753zi": "nucleo_h753zi/stm32h753xx",
         }
         for board, target in boards.items():
-            storage_profiles = ("sd-spi", "none") if board == "esp32c6" else ("sdmmc", "sd-spi", "none")
-            for storage in storage_profiles:
+            for storage in ("sdmmc", "sd-spi", "none"):
                 with self.subTest(board=board, storage=storage):
                     package = self.package(board, target, storage)
                     image = "zephyr.uf2" if board.startswith("pico") else "zephyr.bin"
@@ -316,20 +302,6 @@ class FirmwarePackageTests(unittest.TestCase):
         self.assertEqual({path.name for path in package.iterdir()},
                          {"zephyr.uf2", "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses", "build-inputs"})
 
-    def test_c6_package_rejects_incompatible_flash_layout(self):
-        target = "esp32c6_devkitc/esp32c6/hpcore"
-        cases = (
-            ({"c6_simple_boot": False}, "CONFIG_ESP_SIMPLE_BOOT=y"),
-            ({"c6_flash_size": 4194304}, "CONFIG_FLASH_SIZE=8388608"),
-            ({"c6_app_address": "0x10000"}, "--esp-app-address=0x0"),
-        )
-        for options, expected in cases:
-            with self.subTest(options=options):
-                result, package = self.run_package("esp32c6", target, storage="none", **options)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(expected, result.stderr)
-                self.assertFalse(package.exists())
-
     def test_w_package_includes_infineon_blob_license_and_embedded_blob_hashes(self):
         self.write("modules/hal/infineon/LICENSE", "Infineon HAL license")
         self.write("modules/hal/infineon/zephyr/blobs/license.txt", "radio firmware license")
@@ -359,9 +331,9 @@ class ReleaseArchiveTests(unittest.TestCase):
             packages = root / "build/packages"
             packages.mkdir(parents=True)
             expected = {}
-            for board in ("esp32s3", "esp32c6", "pico", "pico_w", "pico2", "pico2_w",
+            for board in ("esp32s3", "pico", "pico_w", "pico2", "pico2_w",
                           "blackpill_f411ce", "nucleo_h753zi"):
-                for storage in (("sd-spi", "none") if board == "esp32c6" else ("sdmmc", "sd-spi", "none")):
+                for storage in ("sdmmc", "sd-spi", "none"):
                     artifact = root / f"build/firmware-packages/zephyrforge-{board}-{storage}-software-build"
                     image = "zephyr.uf2" if board.startswith("pico") else "zephyr.bin"
                     contents = {

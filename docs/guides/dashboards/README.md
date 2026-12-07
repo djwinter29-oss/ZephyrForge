@@ -10,7 +10,7 @@
 
 Use Direct for Bluetooth or a no-install hosted page. Use Python or .NET for a local USB bridge; they serve the
 same dashboard. Direct is independent. Check [board connections](../../hardware/README.md) before choosing a
-transport; the ESP32-C6 uses BLE and needs [first-key commissioning](../esp32c6-commissioning.md).
+transport.
 
 Launch instructions are in each dashboard's guide. Once it is running, use the shared
 [connection, controls, and recovery guide](../dashboard-use.md).

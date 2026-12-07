@@ -3,8 +3,9 @@
 [Documentation](../README.md) / Validation
 
 This page summarizes recorded hardware results and the checks still needed. ESP32-S3 N16R8 has limited functional
-checks and measurements for selected setups. Pico-family, ESP32-C6 and STM32 images have software checks only; none of
-these targets has production qualification.
+checks and measurements for selected setups. Pico-family and STM32 images have software checks only; none of
+these targets has production qualification. ESP32-C6 support was retired; its history remains in the dated
+[validation records](#validation-records).
 
 - [Board coverage](#board-coverage) and [open S3 checks](#esp32-s3-checks-still-needed)
 - [Run and record qualification](firmware-qualification.md)
@@ -22,7 +23,6 @@ Support claims use three evidence levels:
 | Target | Hardware evidence |
 | --- | --- |
 | ESP32-S3-DevKitC-1 N16R8 | Flashing and boot reported working in the [2026-11-14 report](records/2026-11-14-hardware-tests.md). That report lacks firmware revision, image hashes, and PSRAM memory-test output. The later [native SDMMC record](records/2026-11-20-sdmmc-performance.md) identifies its flashed image by hash. |
-| ESP32-C6-DevKitC-1 N8 | No recorded flashing, boot, BLE, Wi-Fi, or card checks on hardware. [First-key commissioning](../guides/esp32c6-commissioning.md) has software tests only. |
 | Pico, Pico W, Pico 2, Pico 2 W | No recorded UF2 flashing, boot, USB HID/MSC, UART, PIO SD, SPI storage, or W-board Wi-Fi checks on hardware. |
 | Blackpill F411CE, NUCLEO-H753ZI | No recorded SWD flashing, boot, USB HID/MSC, UART, native SDMMC, SPI storage, or settings-save checks on hardware. |
 

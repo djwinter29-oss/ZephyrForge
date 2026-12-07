@@ -21,14 +21,14 @@ Capitalized requirement words follow the [protocol convention](usb-hid.md#scope-
 
 | Setting | Values | Default | Applied when |
 | --- | --- | --- | --- |
-| CPU clock (`zf_sysclk_profile_t`) | Default (S3 240 MHz, C6 160 MHz), 80, 160 or 240 MHz on S3; at most 160 MHz on C6 | Default | Early boot, before storage and radios |
+| CPU clock (`zf_sysclk_profile_t`) | Default (240 MHz), 80, 160 or 240 MHz on S3 | Default | Early boot, before storage and radios |
 | Wi-Fi / Bluetooth switches | Enabled or disabled | Enabled | Radio initialization at boot |
 | Wi-Fi SSID and passphrase | See [record format](#record-format) | None | Saved-network connect at boot |
 | Control key | 32 raw bytes, see [record format](#record-format) | None | [BLE control](bluetooth-le.md) authentication; BLE does not start without a key |
 
 An erased, missing or invalid record uses these defaults.
 
-The selectable clock values apply to ESP32-S3 and ESP32-C6; C6 rejects profiles above 160 MHz.
+The selectable clock values apply to the ESP32-S3.
 Default Raspberry Pi Pico images load the record at boot but cannot save it: Report `1` advertises no settings
 save, so opcode `5` returns Unsupported (error `4`). Building with `--with settings-save` opts in to saving through
 the same record format; that writer has not been qualified on Pico hardware. Pico images
@@ -92,10 +92,7 @@ key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NO
 
 ## Saving
 
-`zf_settings_save_async()` is the only runtime firmware settings writer. Initial physical C6 commissioning writes a
-key-only record before application boot; the procedure is in the
-[first-key commissioning guide](../guides/esp32c6-commissioning.md).
-
+`zf_settings_save_async()` is the only runtime firmware settings writer.
 For a changed record, settings encodes the fields and CRC into a retained buffer, erases the first settings sector
 (4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
 writes the 148-byte record, and verifies it in 32-byte readback chunks. The completion callback commits the saved
@@ -185,9 +182,6 @@ target, the N16R8 partition layout reserves 192 KiB at `0xFB0000`. Only the firs
   erase, or a different partition table, clears them.
 A board or partition table without `storage_partition` does not build.
 
-On the ESP32-C6 N8 target, the 8 MB partition table places `storage_partition` at `0x7B0000`; its
-first 4 KiB sector contains settings. Erasing that sector clears the saved clock, radio switches and credentials.
-
 On the Raspberry Pi Pico boards, `storage_partition` starts at `0x100000`, directly after the 1 MiB code partition,
 and fills the rest of the flash. Default images never erase or program it; a `settings-save` image rewrites only
 its first 4 KiB sector. UF2 flashing writes only the image's blocks.
@@ -198,11 +192,10 @@ NUCLEO reserves `0x1E0000`-`0x1FFFFF` and limits code to 1920 KiB. Each reserved
 the record occupies its first 148 bytes. A settings-save image erases that full sector, not an assumed 4 KiB page.
 Program only image sectors and avoid mass erase to retain settings.
 
-To clear ESP32 settings, erase only the first settings sector from an initialized workspace:
+To clear ESP32-S3 settings, erase only the first settings sector from an initialized workspace:
 
 ```sh
 python -m esptool --chip esp32s3 --port PORT erase-region 0xFB0000 0x1000
-python -m esptool --chip esp32c6 --port PORT erase-region 0x7B0000 0x1000
 ```
 
 This removes all saved settings, including wireless credentials. Do not erase the full chip.
@@ -212,7 +205,7 @@ This removes all saved settings, including wireless credentials. Do not erase th
 The saved profile is applied during early boot, after the settings load and before the radios, SD mount and
 USB start. It never writes flash.
 
-Default (`0` MHz), or a request equal to the build clock, keeps the build clock: 240 MHz on S3 and 160 MHz on C6.
+Default (`0` MHz), or a request equal to the build clock, keeps the build clock: 240 MHz on S3.
 Other accepted profiles are applied through the platform clock driver.
 
 - Kernel ticks come from the ESP32-S3 SYSTIMER (16 MHz from the 40 MHz crystal), not the CPU clock, so Zephyr
@@ -226,7 +219,7 @@ Other accepted profiles are applied through the platform clock driver.
 `cpu0 clock-frequency` in devicetree describes the **build** clock, not the runtime speed. Select another clock
 through the saved profile on ESP32. Pico and STM32 expose only the build-default profile.
 
-**Clock safety.** The supported profiles are within the ESP32-S3 and ESP32-C6 frequency limits. Lower clocks reduce
+**Clock safety.** The supported profiles are within the ESP32-S3 frequency limits. Lower clocks reduce
 throughput and can increase radio latency.
 
 ## Using the API
