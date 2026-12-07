@@ -230,9 +230,9 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .wireless-countdown[hidden] { display: none; }
 .wireless-progress { margin: 4px 0 0; color: var(--muted); font: 12px var(--mono); }
 .wireless-progress[hidden] { display: none; }
-.wireless-dialog label { display: grid; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 13px; }
-.wireless-dialog label[hidden] { display: none; }
-.wireless-dialog input { min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid var(--control-border);
+.wireless-dialog label, .wireless-panel label { display: grid; gap: 6px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+.wireless-dialog label[hidden], .wireless-panel label[hidden] { display: none; }
+.wireless-dialog input, .wireless-panel input { min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid var(--control-border);
   border-radius: 7px; color: var(--ink); background: var(--paper); font: 14px var(--mono); }
 .wifi-networks { display: grid; max-height: 240px; overflow-y: auto; margin: 8px 0; border: 1px solid var(--line);
   border-radius: 7px; }
@@ -245,7 +245,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .wifi-network:disabled { opacity: .55; cursor: not-allowed; }
 .wifi-network > span { min-width: 0; overflow-wrap: anywhere; }
 .wifi-network small { color: var(--muted); font: 12px var(--mono); }
-.wireless-dialog input:focus-visible {
+.wireless-dialog input:focus-visible, .wireless-panel input:focus-visible {
   outline: 3px solid var(--focus); outline-offset: 2px;
 }
 .button-cancel { background: var(--paper); border-color: var(--control-border); color: var(--ink); }
@@ -378,3 +378,59 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .settings-dialog .settings-controls label:has(select:disabled) { min-height: 0; padding: 0; background: none; }
 .settings-dialog .radio-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .settings-dialog .radio-setting .button { width: auto; }
+
+.wireless-panel { margin-top: 16px; }
+.wireless-panel[hidden] { display: none; }
+.wireless-panel h3 { margin: 0 0 4px; font-size: 15px; }
+
+/* Two-column configuration layout: board settings on the left, Wi-Fi onboarding on the right. */
+.settings-dialog[open] { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 28px;
+  align-items: start; width: min(1040px, calc(100% - 32px)); }
+.settings-dialog > * { grid-column: 1 / -1; }
+.settings-dialog > h2 { margin-bottom: 16px; }
+.settings-dialog > .settings-main { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 16px; }
+.settings-dialog > #wifi-panel { grid-column: 2; grid-row: 2; }
+.settings-dialog > #wifi-panel[hidden] { display: none; }
+.settings-dialog > .settings-main:has(~ #wifi-panel[hidden]) { grid-column: 1 / -1; }
+.settings-main .settings-controls { margin: 0; }
+.settings-dialog .wireless-panel { margin: 0; padding: 16px; background: #f6faf9; border: 1px solid var(--line);
+  border-radius: 10px; }
+.settings-dialog .wifi-networks { max-height: 300px; background: var(--paper); }
+.settings-dialog > .dialog-actions { padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 860px) {
+  .settings-dialog[open] { display: block; }
+  .settings-dialog > .settings-main { margin-bottom: 16px; }
+}
+
+/* Each radio card carries its own enable switch; a disabled radio dims the card body but stays usable, because a
+   successful Wi-Fi test or a generated key is what enables the radio. */
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 8px; }
+.panel-head h3 { margin: 0; }
+.settings-dialog .panel-head > div { margin: 0; }
+.settings-dialog .panel-head label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.settings-dialog .panel-head select { width: auto; min-width: 110px; }
+.wireless-panel > :not(.panel-head) { transition: opacity .15s; }
+.wireless-panel:has(.panel-head select option[value="0"]:checked) > :not(.panel-head) { opacity: .5; }
+
+/* Visual polish for the configuration dialog. */
+.settings-dialog > h2 { margin-bottom: 20px; font-size: 20px; }
+.settings-dialog .wireless-panel { padding: 20px; background: #f7fbfa; box-shadow: 0 2px 10px #17332e0a; }
+.settings-dialog .panel-head { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.settings-dialog .panel-head h3 { color: var(--teal-dark); font-size: 16px; }
+.settings-dialog .panel-head label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.settings-dialog .panel-head select { min-height: 34px; padding: 0 28px 0 10px;
+  color: var(--ink); background-color: var(--paper);
+  border: 1px solid var(--control-border); border-radius: 8px; font: 600 13px var(--mono); }
+.settings-dialog .wireless-panel > p { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.settings-dialog .wireless-panel > p[role="status"]:empty { display: none; }
+.settings-dialog .wireless-panel .dialog-actions { margin-top: 16px; justify-content: flex-start; }
+.settings-dialog #wifi-panel .dialog-actions { justify-content: flex-end; }
+.settings-dialog .settings-main .settings-controls { padding: 16px 20px; background: #f7fbfa;
+  border: 1px solid var(--line); border-radius: 10px; }
+.settings-dialog .settings-controls label { color: var(--teal-dark); font-size: 13px; font-weight: 600; }
+.settings-dialog .wifi-networks { border-radius: 8px; }
+.settings-dialog #wifi-panel > .button { margin: 0 8px 8px 0; }
+.settings-dialog #wireless-summary, .settings-dialog #settings-save-help {
+  margin-top: 16px; color: var(--muted); font-size: 13px; }

@@ -84,7 +84,6 @@ test("switching boards requires confirmation before discarding settings and gene
   await handlers.get("#ble-generate:click")();
   const key = elements.get("#ble-secret").value;
   assert.ok(key);
-  await handlers.get("#ble-cancel:click")();
 
   elements.get("#board-select").value = "board-b";
   await handlers.get("#board-select:change")();
@@ -173,12 +172,9 @@ test("Configure after a focused remote radio refresh never creates a credential 
   connected.hardware.capabilities |= 128;
   connected.settings.radios = 1;
   await state.tick();
-  elements.get("#ble-configure").focus();
   connected.settings.radios = 3;
   state.wirelessStatus = { ble_enabled: true, ble_key_configured: true };
   await state.tick();
-  await handlers.get("#ble-configure:click")();
-  await handlers.get("#ble-cancel:click")();
   assert.equal(elements.get("#settings-ble").value, "1");
   assert.equal(elements.get("#settings-save").disabled, true, "Configure is not a configuration edit");
   elements.get("#settings-clock").value = "80";
@@ -301,7 +297,6 @@ test("malformed diagnostics preserve a key draft and valid command capabilities"
   assert.equal(elements.get("#ble-secret").value, key);
   assert.match(elements.get("#status-message").textContent, /Unavailable diagnostic fields/);
   assert.equal(elements.get("#reboot-control").disabled, false);
-  await handlers.get("#ble-cancel:click")();
   await saveAndConfirm();
   assert.equal(wirelessSettings.length, 1);
   assert.equal(wirelessSettings[0].ble_key, key);
@@ -316,7 +311,6 @@ test("Save confirmation identity includes credential replacements but ignores re
       await state.tick();
       configureRadio("ble");
       await handlers.get("#ble-generate:click")();
-      await handlers.get("#ble-cancel:click")();
       await handlers.get("#settings-save:click")();
       if (replace) await handlers.get("#ble-generate:click")();
       else for (let poll = 0; poll < 3; poll++) await state.tick();
@@ -345,7 +339,6 @@ test("local wireless discard waits for cleanup and fresh status without losing c
       } else {
         configureRadio("ble");
         await handlers.get("#ble-generate:click")();
-        await handlers.get("#ble-cancel:click")();
       }
       state.wirelessStatus = { ...state.wirelessStatus, ble_key_configured: true };
       await state.tick();
@@ -388,7 +381,6 @@ test("a status read started before wireless discard cannot initialize the replac
   await state.tick();
   configureRadio("ble");
   await handlers.get("#ble-generate:click")();
-  await handlers.get("#ble-cancel:click")();
   state.wirelessStatus = { ble_key_configured: true };
   await state.tick();
   const pending = deferred();
@@ -663,7 +655,6 @@ test("invalid status cannot discard drafts or settle unknown reboot delivery", a
       state.responses.set("/api/status", () => reply(invalid));
       await state.tick();
       assert.equal(elements.get("#ble-secret").value, key);
-      assert.equal(elements.get("#ble-dialog").open, true);
       assert.match(elements.get("#status-message").textContent, /Status unavailable: Invalid status/);
       assert.equal(elements.get("#reboot-control").disabled, true);
       state.responses.delete("/api/status");
@@ -975,7 +966,6 @@ test("clean-host Re-sync releases a lost cancellation for explicit retry, withou
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/wireless/cancel?")).length, 1);
   state.responses.set("/api/wireless/cancel", () => reply({ cancelled: true }));
   await handlers.get("#wifi-cancel:click")();
-  assert.equal(elements.get("#wifi-dialog").open, false);
   assert.equal(elements.get("#wireless-summary").hidden, true);
   assert.equal(elements.get("#reboot-control").disabled, false);
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/wireless/cancel?")).length, 2);

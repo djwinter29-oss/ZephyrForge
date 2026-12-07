@@ -24,6 +24,11 @@ from zephyrforge.dashboard.boards import DashboardBoards
 from zephyrforge.dashboard.server import create_app
 
 CHECKS = Path(__file__).with_name("checks.mjs").read_text()
+WIFI_IDLE = """() => {
+    const cancel = document.querySelector('#wifi-cancel');
+    return cancel.textContent === 'Cancel' && !cancel.disabled
+        && document.querySelector('#wifi-connect').textContent === 'Test connection';
+}"""
 MOCK = re.search(r"const mock = `<script>\n(.*?)</script>", CHECKS, re.DOTALL).group(1)
 
 
@@ -106,15 +111,8 @@ def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
             page.wait_for_function(
                 "({radio, value}) => document.querySelector('#settings-' + radio).value === value",
                 arg={"radio": radio, "value": value})
-            configure = page.locator(f"#{radio}-configure")
-            configure.focus()
-            configure.click()
-            assert page.locator(f"#{radio}-dialog").evaluate("(dialog) => dialog.open")
-            page.keyboard.press("Escape")
-            page.wait_for_function("(radio) => !document.querySelector('#' + radio + '-dialog').open", arg=radio)
-            assert configure.evaluate("(button) => button === document.activeElement")
             assert page.locator(f"#settings-{radio}").input_value() == value
-            assert page.locator("#settings-save").is_disabled(), "Configure manufactured an edit"
+            assert page.locator("#settings-save").is_disabled(), "Remote status manufactured an edit"
             page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
             page.wait_for_timeout(30)
             assert page.locator("#settings-save").is_disabled(), "Repeated status manufactured an edit"
@@ -172,14 +170,11 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
         open_dashboard(page, origin)
         page.wait_for_function("!document.querySelector('#settings-wifi').disabled")
         page.select_option("#settings-clock", "80")
-        page.locator("#wifi-configure").click()
         page.locator("#wifi-ssid").fill("temporary-network")
         page.locator("#wifi-connect").click()
-        page.wait_for_function("!document.querySelector('#wifi-dialog').open")
+        page.wait_for_function(WIFI_IDLE)
         if conflicting:
-            page.locator("#ble-configure").click()
             page.locator("#ble-generate").click()
-            page.locator("#ble-cancel").click()
             page.evaluate("""() => {
                 const state = window.sharedBrowserState;
                 state.connected.wireless.ble_key_configured = true;
@@ -190,15 +185,13 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
             assert page.locator("#settings-save").is_disabled()
             page.locator("#wireless-discard").click()
         else:
-            page.locator("#wifi-configure").click()
             page.locator("#wifi-cancel").click()
         page.wait_for_function("document.querySelector('#wifi-cancel').textContent === 'Retry clearing test'")
-        assert page.locator("#wifi-dialog").evaluate("(dialog) => dialog.open")
         assert page.locator("#settings-save").is_disabled()
         if conflicting:
             assert page.locator("#ble-secret").input_value(), "failed cleanup lost the replacement key"
         page.locator("#wifi-cancel").click()
-        page.wait_for_function("!document.querySelector('#wifi-dialog').open")
+        page.wait_for_function(WIFI_IDLE)
         if conflicting:
             page.locator("#wireless-discard").click()
             page.wait_for_function("document.querySelector('#wireless-discard').hidden")
@@ -340,8 +333,6 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
     page.evaluate("document.documentElement.style.zoom = ''")
     page.set_viewport_size({"width": 320, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-    tab_to("#ble-configure")
-    page.keyboard.press("Enter")
     tab_to("#ble-generate")
     page.keyboard.press("Enter")
     page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {configurable: true,
@@ -350,11 +341,9 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
     page.keyboard.press("Enter")
     expect(page.locator("#ble-status")).to_contain_text("Could not copy key")
     assert "Key copied" not in page.locator("#ble-status").inner_text()
-    assert page.get_by_role("dialog", name="Bluetooth control key").is_visible()
-    assert page.evaluate("document.querySelector('#ble-dialog').scrollWidth <= "
-                         "document.querySelector('#ble-dialog').clientWidth")
-    page.keyboard.press("Escape")
-    assert page.locator("#ble-configure").evaluate("(button) => button === document.activeElement")
+    assert page.get_by_role("region", name="Bluetooth control key").is_visible()
+    assert page.evaluate("document.querySelector('#ble-panel').scrollWidth <= "
+                         "document.querySelector('#ble-panel').clientWidth")
     check_focus()
     print(f"{host_name}: PASS 200-percent zoom, 320-pixel reflow and clipboard refusal feedback")
 
@@ -476,7 +465,6 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
     assert dirty, "unsaved configuration must prevent an unconfirmed unload"
     open_dashboard(page, origin)
     page.wait_for_function("() => !document.querySelector('#settings-wifi').disabled")
-    page.locator("#wifi-configure").click()
     page.locator("#wifi-ssid").fill("untested-network")
     page.locator("#wifi-password").fill("not-tested")
     expect(page.locator("#settings-dirty-indicator")).to_be_visible()
@@ -500,7 +488,6 @@ def check_status_error_survives_local_edit(page: Page, origin: str, host_name: s
     """Keep fetch failures visible across local renders and clear them only after a successful status read."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.locator("#wifi-configure").click()
     page.locator("#wifi-status").evaluate("(status) => { status.textContent = 'Current dialog progress'; }")
     page.evaluate("""() => {
         window.sharedBrowserState.statusFails = true;
@@ -532,7 +519,6 @@ def check_wireless_readiness_guidance(page: Page, origin: str, host_name: str) -
     """Keep local Bluetooth keys recoverable and actionable when board status is unavailable."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.locator("#ble-configure").click()
     page.locator("#ble-generate").click()
     key = page.locator("#ble-secret").input_value()
     page.evaluate("""() => {
@@ -554,7 +540,6 @@ def check_wireless_readiness_guidance(page: Page, origin: str, host_name: str) -
     }""")
     expect(page.locator("#ble-readiness")).to_be_hidden()
     expect(page.locator("#ble-secret")).to_have_value(key)
-    page.locator("#ble-cancel").click()
     print(f"{host_name}: PASS local Bluetooth key remains copyable through status failure")
 
 
@@ -573,7 +558,6 @@ def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
             });
         };
     }""")
-    page.locator("#wifi-configure").click()
     page.locator("#wifi-ssid").fill("progress-network")
     page.locator("#wifi-connect").click()
     page.wait_for_function("() => document.querySelector('#wifi-status').textContent.includes('Testing')")
@@ -598,7 +582,7 @@ def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
     assert page.locator("#wifi-progress").get_attribute("aria-live") == "off"
     expect(page.locator("#wifi-readiness")).to_be_hidden()
     page.evaluate("window.resumeWirelessTest()")
-    expect(page.locator("#wifi-dialog")).not_to_be_visible()
+    expect(page.locator("#wifi-connect")).to_have_text("Test connection")
     print(f"{host_name}: PASS active Wi-Fi progress does not repeatedly announce")
 
 
@@ -627,14 +611,12 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     """Verify hidden optional controls stay hidden and confirmations remain reachable on narrow displays."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    hidden = page.evaluate("""() => ['#msc-controls', '#wifi-manual-label',
-        '#configuration-wireless-row'].map(selector => {
+    hidden = page.evaluate("""() => ['#msc-controls', '#configuration-wireless-row'].map(selector => {
         const element = document.querySelector(selector);
         return element.hidden && getComputedStyle(element).display === 'none';
     })""")
     assert all(hidden), f"{host_name}: a hidden optional control still occupies layout"
 
-    page.locator("#wifi-configure").click()
     boundary = page.locator("#wifi-password").evaluate("""node => {
         const values = getComputedStyle(node).borderTopColor.match(/[\\d.]+/g).slice(0, 3).map(Number);
         const luminance = values.map(value => {
@@ -652,10 +634,8 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     radio_controls = page.evaluate("""() => ['wifi', 'ble'].map(radio => {
         const setting = document.querySelector('#' + radio + '-settings');
         const select = setting.querySelector('select').getBoundingClientRect();
-        const button = setting.querySelector('button').getBoundingClientRect();
         const bounds = setting.getBoundingClientRect();
-        return {height: bounds.height, right: button.right, viewport: innerWidth,
-            aligned: Math.abs(select.bottom - button.bottom) <= 1};
+        return {height: bounds.height, right: select.right, viewport: innerWidth, aligned: true};
     })""")
     assert all(row["height"] < 100 and row["right"] <= row["viewport"] and row["aligned"]
                for row in radio_controls), radio_controls
@@ -680,12 +660,11 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
 
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.locator("#wifi-configure").click()
     page.locator("#wifi-other").click()
     page.locator("#wifi-ssid").fill("review-network")
     page.locator("#wifi-password").fill("review-passphrase")
     page.locator("#wifi-connect").click()
-    expect(page.locator("#wifi-dialog")).not_to_be_visible()
+    expect(page.locator("#wifi-connect")).to_have_text("Test connection")
     page.locator("#settings-save").click()
     description = confirmation_description(page)
     assert "review-network" in description and "not encrypted" in description, description

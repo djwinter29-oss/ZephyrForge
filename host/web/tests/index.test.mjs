@@ -9,7 +9,7 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
   for (const path of ["../src/index.html"]) {
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
     const section = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
-    const settings = dashboard.split('id="settings-dialog"')[1].split("</dialog>")[0];
+    const settings = dashboard.split('id="settings-dialog"')[1].split('id="configuration-dialog"')[0];
     assert.match(section, /id="settings-open"[^>]*>Configure Board/);
     assert.doesNotMatch(section, /id="settings-save"|settings-controls/);
     assert.match(settings, /id="settings-save"/);
@@ -18,19 +18,21 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
     for (const radio of ["wifi", "ble"]) {
       assert.match(settings, new RegExp(`id="settings-${radio}"[^>]*>[\\s\\S]*?value="0">Disabled`));
-      assert.match(settings, new RegExp(`id="${radio}-configure"[^>]*>Configure ${radio === "wifi" ? "Wi-Fi" : "Bluetooth"}`));
     }
-    const board = settings.split('<div class="settings-controls">')[1].split('<p id="wireless-summary"')[0];
-    assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
-      ["settings-clock", "settings-wifi", "settings-ble"]);
-    assert.match(board, /id="wifi-settings" hidden>[\s\S]*id="ble-settings" hidden>/);
+    const board = settings.split('<div class="settings-controls">')[1]
+      .split('<section class="wireless-panel"')[0];
+    assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]), ["settings-clock"]);
+    for (const radio of ["wifi", "ble"]) {
+      assert.match(settings, new RegExp(`<header class="panel-head">[\\s\\S]*?id="${radio}-settings" hidden>`));
+    }
     assert.doesNotMatch(board, /settings-storage|settings-tcp-cli|High-Speed/);
     assert.doesNotMatch(board, /type="checkbox"/);
-    assert.doesNotMatch(settings, /id="wifi-ssid"|id="wifi-password"|id="ble-secret"/);
+    assert.doesNotMatch(board, /id="wifi-ssid"|id="wifi-password"|id="ble-secret"/);
+    assert.match(settings, /id="ble-secret"[\s\S]*id="wifi-ssid"/);
     assert.match(settings, /id="wireless-discard"[^>]*hidden disabled/);
-    assert.match(dashboard, /<dialog[^>]*id="wifi-dialog"/);
+    assert.match(settings, /<section[^>]*id="wifi-panel"/);
     assert.match(dashboard, /id="wifi-resync"[^>]*hidden>Re-sync<\/button>/);
-    assert.match(dashboard, /<dialog[^>]*id="ble-dialog"/);
+    assert.match(settings, /<section[^>]*id="ble-panel"/);
     assert.match(dashboard, /id="wifi-networks"[^>]*role="group"/);
     assert.doesNotMatch(dashboard, /role="listbox"|role="option"/);
     assert.doesNotMatch(dashboard, /id="wireless-save"/);

@@ -9,7 +9,7 @@ import { createSettingsWorkflow } from "../../src/js/dashboard/settings-workflow
 function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } = {}) {
   const closeListeners = [];
   const attributes = {};
-  const dialog = { open: false, attributes, showModal() { this.open = true; },
+  const dialog = { open: false, attributes, showModal() { this.open = true; }, show() { this.open = true; },
     close() { this.open = false; closeListeners.forEach(listener => listener()); },
     setAttribute(name, value) { attributes[name] = String(value); },
     addEventListener: (type, listener) => { if (type === "close") closeListeners.push(listener); } };

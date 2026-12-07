@@ -72,7 +72,7 @@ export function domFixture() {
         return Promise.all(results);
       },
       focus() { document.activeElement = this; this.dispatchEvent({ type: "focus" }); },
-      showModal() { this.open = true; },
+      showModal() { this.open = true; }, show() { this.open = true; },
       close() { if (this.open) { this.open = false; this.dispatchEvent({ type: "close" }); } },
     };
     element.label = { hidden: false, toggleAttribute(name, value) { this[name] = value; } };
