@@ -44,8 +44,7 @@ with `bash tools/firmware/build.sh --storage sd-spi`.
 The build directory starts with `build/firmware`, followed by the Pico or STM32 board identifier for
 those boards (none for ESP32-S3), then the profile suffix. The image filename is the same across profiles for each board.
 
-Wrapper and manual builds include the storage benchmark whenever storage and USB HID control are both built;
-Kconfig enforces that dependency.
+Wrapper and manual builds include the storage benchmark whenever storage is built.
 See the [SD reference](../reference/sd-storage.md) for storage behavior and the
 [benchmark safety](../guides/sd-card.md#run-a-benchmark) before running it.
 
@@ -65,9 +64,8 @@ to omit a module or `--with MODULE` to explicitly enable one (both are repeatabl
 | CPU load | `CONFIG_ZF_CPU_LOAD` | On | Runtime accounting is disabled and telemetry reports load unavailable |
 | Die temperature | `CONFIG_ZF_TEMPERATURE` | Boards with a temperature sensor node | Sampling omitted; telemetry unavailable |
 | `settings-save` | `CONFIG_ZF_SETTINGS_SAVE` | ESP32 boards; opt-in on boards with a `storage_partition` | Boot settings remain readable but cannot be changed persistently; save capability and writer are omitted |
-| `usb-hid` | `CONFIG_ZF_USB_HID` | Boards with a HID node | Mandatory: the build fails without it, as USB HID is the management link on every target |
-| `usb-msc` | `CONFIG_ZF_USB_MSC` | Storage with USB HID | Keeps storage but cannot export the card over USB; card-export commands report unsupported |
-| `benchmark` | `CONFIG_ZF_STORAGE_BENCHMARK` | Storage with USB HID | No storage benchmark |
+| `usb-msc` | `CONFIG_ZF_USB_MSC` | Storage | Keeps storage but cannot export the card over USB; card-export commands report unsupported |
+| `benchmark` | `CONFIG_ZF_STORAGE_BENCHMARK` | Storage | No storage benchmark |
 | `led` | `CONFIG_ZF_LED` | ESP32-S3 board with LED node | No addressable LED control |
 
 Use `--benchmark-chunk-size BYTES` to set the benchmark's aligned transfer buffer from 4 to 32 KiB
@@ -81,13 +79,13 @@ Diagnostic shells are disabled by default. `--with uart-shell` and `--with tcp-s
 requires Wi-Fi and is unauthenticated plaintext for trusted networks only. A UART-shell build without the TCP shell
 also includes the kernel shell; its `kernel thread stacks` command reports each thread's unused stack.
 
-USB HID management (`CONFIG_ZF_USB_HID`) follows the board overlay's HID node, and SD storage
+USB HID management is always built and needs the board overlay's HID node; the build fails without it. SD storage
 (`CONFIG_ZF_STORAGE`) follows the storage overlay selected by `--storage`. Storage never enables FAT formatting;
-the build fails if a fragment enables it, or if USB HID is disabled.
+the build fails if a fragment enables it.
 
 Omitted radios are never started, reported as enabled, or accepted by radio-switch commands; with both omitted,
-the image does not advertise wireless support; USB HID management remains. Each explicit module choice appends `-no-MODULE` or
-`-with-MODULE` to the build directory, so customized images never replace the default ones used by the flashing
+the image does not advertise wireless support; USB HID management remains. Each explicit module choice appends
+`-no-MODULE` or `-with-MODULE` to the build directory, so customized images never replace the default ones used by the flashing
 and release wrappers. Suffixes are appended in the module table order.
 The benchmark chunk-size choice adds `-benchmark-BYTES`.
 

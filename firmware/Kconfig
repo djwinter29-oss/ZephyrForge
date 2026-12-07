@@ -7,13 +7,13 @@ menu "ZephyrForge modules"
 # -DCONFIG_ZF_<MODULE>=n or menuconfig; the module selects the Zephyr subsystems it needs.
 
 config ZF_USB_HID
-	bool "USB HID management"
-	default y
+	def_bool y
 	depends on DT_HAS_ZEPHYR_HID_DEVICE_ENABLED
 	select USB_DEVICE_STACK_NEXT
 	select USBD_HID_SUPPORT
 	help
-	  Vendor HID management interface on the native USB device, without CDC.
+	  Vendor HID management interface on the native USB device, without CDC. Always built; a board without
+	  a HID devicetree node fails the build.
 
 config ZF_LED
 	bool "Addressable RGB LED"
@@ -39,7 +39,7 @@ config ZF_STORAGE
 config ZF_USB_MSC
 	bool "USB mass storage"
 	default y
-	depends on ZF_STORAGE && ZF_USB_HID
+	depends on ZF_STORAGE
 	select USBD_MSC_CLASS
 	help
 	  Exports the mounted SD card over USB on request. Without it, card-export commands report unsupported.
@@ -47,10 +47,9 @@ config ZF_USB_MSC
 config ZF_STORAGE_BENCHMARK
 	bool "Storage benchmark"
 	default y
-	depends on ZF_STORAGE && ZF_USB_HID
+	depends on ZF_STORAGE
 	help
-	  Temporary-file verification and throughput measurement on the mounted card. Starting a run needs native
-	  USB HID control, so boards without it never include the benchmark.
+	  Temporary-file verification and throughput measurement on the mounted card, started through USB HID control.
 
 config ZF_STORAGE_BENCHMARK_CHUNK_SIZE
 	int "Storage benchmark transfer size"

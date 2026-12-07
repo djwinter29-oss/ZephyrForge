@@ -411,13 +411,6 @@ esac
         self.assertIn("-DCONFIG_ZF_SETTINGS_SAVE=n", commands)
         self.assertIn("-d " + str(self.root / "build/firmware-no-settings-save"), commands)
 
-    def test_build_can_disable_usb_hid_when_ble_remains_available(self):
-        result = self.run_script("build.sh", "--without", "usb-hid")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.commands()
-        self.assertIn("-DCONFIG_ZF_USB_HID=n", commands)
-        self.assertIn("-d " + str(self.root / "build/firmware-no-usb-hid"), commands)
-
     def test_build_can_enable_and_disable_modules_and_select_benchmark_buffer(self):
         result = self.run_script("build.sh", "--with", "uart-shell", "--without", "cpu-load",
                                  "--benchmark-chunk-size", "8192")

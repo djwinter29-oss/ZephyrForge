@@ -7,10 +7,10 @@ conf=prj.conf
 disabled=()
 enabled=()
 benchmark_chunk_size=""
-module_names=(wifi bluetooth tcp-shell uart-shell cpu-load temperature settings-save usb-hid usb-msc benchmark led)
+module_names=(wifi bluetooth tcp-shell uart-shell cpu-load temperature settings-save usb-msc benchmark led)
 module_symbols=(
 	WIFI BLUETOOTH TCP_SHELL UART_SHELL CPU_LOAD TEMPERATURE SETTINGS_SAVE
-	USB_HID USB_MSC STORAGE_BENCHMARK LED
+	USB_MSC STORAGE_BENCHMARK LED
 )
 
 module_symbol()
@@ -69,7 +69,7 @@ while (($#)); do
 				'       [--benchmark-chunk-size BYTES]' \
 				'       Boards: esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
 				'       Modules: wifi bluetooth tcp-shell uart-shell cpu-load temperature' \
-				'               settings-save usb-hid usb-msc benchmark led'
+				'               settings-save usb-msc benchmark led'
 			exit 0 ;;
 		*) printf 'Error: unknown argument: %s\n' "$1" >&2; exit 1 ;;
 	esac

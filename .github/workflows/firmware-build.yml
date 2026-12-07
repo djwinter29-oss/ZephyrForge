@@ -126,7 +126,6 @@ jobs:
         include:
           - {args: "--board esp32s3 --without wifi", title: "ESP32-S3 without Wi-Fi"}
           - {args: "--board esp32s3 --without bluetooth", title: "ESP32-S3 without Bluetooth"}
-          - {args: "--board esp32s3 --without usb-hid", title: "ESP32-S3 without USB HID"}
           - {args: "--board esp32s3 --without usb-msc", title: "ESP32-S3 without USB MSC"}
           - {args: "--board esp32s3 --without benchmark", title: "ESP32-S3 without benchmark"}
           - {args: "--board esp32s3 --without settings-save", title: "ESP32-S3 without settings save"}

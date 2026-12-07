@@ -102,10 +102,10 @@ target_sources(app PRIVATE
   src/management/report_builder.c
   src/settings/settings.c
   src/settings/settings_flash_read.c
-  src/management/telemetry.c)
+  src/management/telemetry.c
+  src/transport/usb_device.c)
 target_sources_ifdef(CONFIG_ZF_SETTINGS_SAVE app PRIVATE src/settings/settings_flash_write.c)
 target_sources_ifdef(CONFIG_ZF_LED app PRIVATE src/platform/led.c)
-target_sources_ifdef(CONFIG_ZF_USB_HID app PRIVATE src/transport/usb_device.c)
 target_include_directories(app PRIVATE src)
 # The pinned ESP32-S3 HAL leaves the PHY library's weak sensor-power hooks linked. They power the die-temperature
 # sensor off during Wi-Fi modem sleep, and the next telemetry read then spins with interrupts locked. The HAL
