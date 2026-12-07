@@ -213,7 +213,6 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   }
   for (const invalidation of [
     { connected: false },
-    { ...connected, storage_stale: true },
     { ...connected, memory: { configured: true, sample_valid: true, presence_known: true, present: false } },
     { ...connected, memory: { configured: true, sample_valid: true, present: true, initialized: false } },
   ]) {

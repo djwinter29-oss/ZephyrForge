@@ -180,7 +180,7 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
   }
 }));
 
-test("server dashboard retains storage visibility through stale reports without showing cached readings", () =>
+test("server dashboard retains storage visibility through stale reports without claiming readiness", () =>
   withDocument(el => {
     for (const render of [renderServerStatus]) {
       render({ connected: false });
@@ -209,6 +209,53 @@ test("server dashboard retains storage visibility through stale reports without 
       assert.equal(el('[aria-labelledby="memory-title"]').hidden, true, "Disconnect must clear confirmed presence");
     }
   }));
+
+test("card details survive stale benchmark admission without enabling storage operations", () => withDocument(el => {
+  renderServerStatus({ connected: false });
+  const state = snapshot();
+  state.hardware.capabilities |= 32;
+  state.board_configuration = { board_flags: 64 };
+  state.self_test_stale = false;
+  state.self_test = { active: false, state: "idle" };
+  state.memory = { ...state.memory, bus_clock_hz: 40000000, capacity_bytes: 64 * 1024 ** 3,
+    manufacturer: { id: 3, product_name: "SD64G", product_revision: "1.0",
+      manufacture_year: 2026, manufacture_month: 11, serial_number: 0x12345678 } };
+  renderServerStatus(state);
+  assert.equal(el("#benchmark-start").disabled, false);
+  assert.equal(el("#msc-enable").disabled, false);
+  const ids = ["#memory-speed", "#memory-size", "#memory-filesystem",
+    "#memory-manufacturer", "#memory-product", "#memory-serial"];
+  const details = ids.map(id => el(id).textContent);
+  const stale = { ...state, storage_stale: true, memory: null, msc: null, filesystem_format: null };
+  renderServerStatus(stale);
+  assert.deepEqual(ids.map(id => el(id).textContent), details);
+  assert.notEqual(el("#memory-state").textContent, "Ready");
+  assert.match(el("#memory-note").textContent, /last-known.*fresh storage status/);
+  assert.equal(el("#benchmark-start").disabled, true);
+  assert.equal(el("#msc-enable").disabled, true);
+  const busy = { ...state, memory: { configured: true, sample_valid: false },
+    self_test: { active: true, state: "writing" } };
+  renderServerStatus(busy);
+  assert.deepEqual(ids.map(id => el(id).textContent), details);
+  assert.equal(el("#memory-state").textContent, "Busy (benchmarking)");
+  assert.equal(el("#benchmark-start").disabled, true);
+  assert.equal(el("#msc-enable").disabled, true);
+  for (const invalidation of [
+    { connected: false },
+    { ...state, memory: { configured: true, sample_valid: true, presence_known: true, present: false } },
+    { ...state, memory: { configured: true, sample_valid: true, present: true, initialized: false } },
+  ]) {
+    renderServerStatus(state);
+    renderServerStatus(invalidation);
+    renderServerStatus(busy);
+    assert.equal(el("#memory-size").textContent, "--");
+    assert.equal(el("#memory-product").textContent, "--");
+  }
+  renderServerStatus({ ...state, memory: { ...state.memory, capacity_bytes: 2 * 1024 ** 3,
+    manufacturer: { ...state.memory.manufacturer, product_name: "NEWSD" } } });
+  assert.equal(el("#memory-size").textContent, "2.00 GiB");
+  assert.match(el("#memory-product").textContent, /NEWSD/);
+}));
 
 test("storage stays hidden until detected but keeps detected initialization failures visible", () => withDocument(el => {
   const section = el('[aria-labelledby="memory-title"]');

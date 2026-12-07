@@ -84,6 +84,12 @@ suite checks the failure result and confirms that no files were opened or delete
 ceedling test:test_benchmark_engine
 ```
 
+Also exercise the SPI driver's one-byte minimum alignment; the buffer must retain its element alignment:
+
+```sh
+ceedling --mixin '={project: {build_root: build/ceedling-benchmark-spi}, defines: {test: [ZF_BENCHMARK_BUFFER_ALIGNMENT=1]}}' test:test_benchmark_engine
+```
+
 Images include this module when `CONFIG_ZF_STORAGE_BENCHMARK` is set, its default when storage and USB HID are
 built; the build wrapper can omit it with `--without benchmark`. In a disabled build, the `test_control` suite
 checks that the command returns unsupported, and `test_report_builder` checks that the capability is not advertised.

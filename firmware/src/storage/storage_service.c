@@ -256,6 +256,10 @@ bool zf_storage_export_ready(uint32_t *blocks)
 
 bool zf_storage_export_lock(uint32_t *blocks)
 {
+	/* A busy worker owns the medium for long jobs; fail fast instead of stalling the USB stack on the lock. */
+	if (!zf_storage_export_ready(blocks)) {
+		return false;
+	}
 	if (k_mutex_lock(&media_lock, K_MSEC(USB_LOCK_WAIT_MS)) != 0) {
 		return false;
 	}

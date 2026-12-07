@@ -134,7 +134,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   element("#uptime").textContent = runtime
     ? uptimeLabel(runtime.uptime_milliseconds ?? runtime.uptime_ms) : "--";
   renderWirelessStatus(snapshot);
-  const memory = snapshot.storage_stale ? null : snapshot.memory;
+  const memory = !connected || snapshot.storage_stale ? null : snapshot.memory;
   if (connected && memory && memory.sample_valid !== false)
     cardDetected = memory.presence_known === true ? memory.present === true : memory.initialized === true;
   element('[aria-labelledby="memory-title"]').hidden = !(cardDetected || memory?.msc?.enabled
@@ -156,6 +156,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   button("#benchmark-start").disabled = !operations.canStartBenchmark;
   button("#benchmark-cancel").disabled = !operations.canCancelBenchmark;
   const benchmark = snapshot.self_test_stale ? null : snapshot.self_test;
+  if (connected && benchmark?.active) element("#memory-state").textContent = "Busy (benchmarking)";
   const benchmarkHelp = element("#benchmark-help");
   const benchmarkReason = operations.canStartBenchmark
     ? operations.benchmarkCancelBlockReason ?? "" : operations.benchmarkStartBlockReason ?? "";
@@ -408,19 +409,21 @@ function renderMemory(memory, filesystemFormat, stale, cardDetectGpio) {
   const busy = !stale && memory?.configured && memory.sample_valid === false;
   if (!stale && memory?.sample_valid && memory.initialized) {
     lastStorageDetails = { memory, filesystemFormat };
-  } else if (!busy) {
+  } else if (!stale && !busy) {
     lastStorageDetails = null;
   }
-  if (stale) {
+  if (stale && !lastStorageDetails) {
     set("#memory-note", "Storage status is stale; waiting for a fresh report.");
     for (const id of ["#memory-state", "#memory-speed", "#memory-size",
       "#memory-filesystem", "#memory-manufacturer", "#memory-product", "#memory-serial"]) set(id, "--");
     return;
   }
-  set("#memory-state", memory?.configured && memory.sample_valid === false ? "Busy"
+  set("#memory-state", stale ? "Waiting for storage status"
+    : memory?.configured && memory.sample_valid === false ? "Busy"
     : memory?.initialized ? filesystemFormat && filesystemFormat !== "unknown" ? "Ready" : "Not mounted"
       : memory?.configured ? "Not initialized" : "Unavailable");
-  set("#memory-note", !memory?.configured ? "No SD-card transport configured"
+  set("#memory-note", stale ? "Showing last-known card details; waiting for fresh storage status."
+    : !memory?.configured ? "No SD-card transport configured"
     : memory && !memory.sample_valid ? ""
     : memory.presence_known && !memory.present
       ? `No card detected. Check card insertion${
@@ -432,7 +435,7 @@ function renderMemory(memory, filesystemFormat, stale, cardDetectGpio) {
           ? filesystemFormat && filesystemFormat !== "unknown" ? ""
             : "Card initialized but filesystem not mounted; check UART logs."
           : "Card not mounted; check card insertion, UART logs and SD wiring.");
-  if (busy && lastStorageDetails) {
+  if ((busy || stale) && lastStorageDetails) {
     ({ memory, filesystemFormat } = lastStorageDetails);
   }
   const manufacturer = memory?.manufacturer;

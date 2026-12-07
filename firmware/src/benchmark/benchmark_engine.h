@@ -12,7 +12,7 @@
 #define ZF_BENCHMARK_CHUNK_SIZE 32768u
 #endif
 
-/** Required media-buffer address alignment in bytes. */
+/** Minimum required media-buffer address alignment in bytes. */
 #ifndef ZF_BENCHMARK_BUFFER_ALIGNMENT
 #define ZF_BENCHMARK_BUFFER_ALIGNMENT 16u
 #endif

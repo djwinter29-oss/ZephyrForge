@@ -5,7 +5,9 @@
 #include <string.h>
 
 /* Unaligned SD transfers fall back to sector-sized bounce buffers. */
-_Alignas(ZF_BENCHMARK_BUFFER_ALIGNMENT) static uint32_t buffer[ZF_BENCHMARK_CHUNK_SIZE / sizeof(uint32_t)];
+_Alignas(ZF_BENCHMARK_BUFFER_ALIGNMENT > _Alignof(uint32_t)
+	 ? ZF_BENCHMARK_BUFFER_ALIGNMENT : _Alignof(uint32_t))
+static uint32_t buffer[ZF_BENCHMARK_CHUNK_SIZE / sizeof(uint32_t)];
 
 _Static_assert(ZF_BENCHMARK_CHUNK_SIZE >= 4096u && ZF_BENCHMARK_CHUNK_SIZE <= 32768u &&
 	       ZF_BENCHMARK_CHUNK_SIZE % sizeof(uint32_t) == 0,

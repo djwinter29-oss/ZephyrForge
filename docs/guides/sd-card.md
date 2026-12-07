@@ -18,6 +18,11 @@ Insert the card and wait for fresh Storage status in the dashboard. Firmware mou
 after insertion. If mounting fails, check the [UART log](console.md#uart); card identity and capacity can still be
 available. Capacity is the whole volume, not free space.
 
+Known card details remain visible during benchmarks and temporary status gaps. The dashboard labels an active run
+as **Busy (benchmarking)** and identifies retained details when storage status is stale; neither implies readiness
+for another operation. Disconnecting or receiving fresh status without an initialized card clears those details;
+successful initialization refreshes them for the current card.
+
 ## Export or return a card
 
 This needs a [USB dashboard connection](dashboard-use.md#connect-over-usb) and firmware with USB mass storage
