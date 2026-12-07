@@ -74,9 +74,16 @@ privacy tradeoff for a local development tool.
 
 ## Pairing and bonding
 
-Pairing is not required: [session unlock](#session-unlock) and [command proofs](#command-proofs) authorize
-application access. The default firmware does not enable a pairing or bonding workflow, request link encryption,
-or persist peer keys. Pairing is not an alternative to the Control key. BLE cannot provision credentials, but its
+Encryption is mandatory on every BLE-capable target, including future board ports; there is no unencrypted
+management mode.
+
+The management service requires an encrypted link: every ZephyrForge characteristic uses encrypted read/write
+permissions, and the board requests encryption as soon as a central connects. Pairing is LE Secure Connections
+Just Works, so it needs no user interaction, and it is not bondable: keys stay in RAM and no peer keys are persisted.
+Just Works does not authenticate the peer, so it protects against passive observation but not an active
+man-in-the-middle during pairing. [Session unlock](#session-unlock) and [command proofs](#command-proofs) still
+authorize application access; pairing is not an alternative to the Control key. The Device Information service is
+readable without encryption. BLE cannot provision credentials, but its
 settings-save command can write the settings record. The Control key is provisioned through USB HID
 and loaded from boot settings; a fresh image leaves Bluetooth off until a key is saved, and this requirement is not
 bypassed with unauthenticated access.
@@ -364,7 +371,8 @@ the reset.
 | `0x0E` | Unlikely Error | `0014` write while a BLE settings save is pending; checked after the envelope and before the proof. |
 
 These ATT errors apply to requests that receive an ATT response. Standard GAP/GATT attributes, including CCCD
-validation and caching, are handled by the Bluetooth stack and can return stack-defined ATT errors. The server's
+validation, caching and Insufficient Encryption (`0x0f`) before the link is encrypted, are handled by the
+Bluetooth stack and can return stack-defined ATT errors. The server's
 application authorization callbacks use `0x80`, not Insufficient Authentication (`0x05`). A rejected Control-key
 proof is not an instruction to pair through the operating system.
 
@@ -372,7 +380,7 @@ proof is not an instruction to pair through the operating system.
 
 | Threat | Existing controls | Residual risk |
 | --- | --- | --- |
-| Passive traffic observation | The Control key never crosses the link. | The default link is not encrypted; observers within radio range can read unlocked status (including SSID and IPv4 address) and command traffic. |
+| Passive traffic observation | The Control key never crosses the link, and the link is encrypted. | The link is encrypted without peer authentication (Just Works), so an active man-in-the-middle present during pairing can still read status (including SSID and IPv4 address) and command traffic. |
 | Cross-session result disclosure | Session unlock is required to read `0014`. The result slot is shared across connections and survives disconnects. | A later authorized central can read the previous central's last admitted command result. Successful opcode `5` results include the saved clock, SD-card profile and switch mask; transaction IDs do not identify the originating connection. |
 | Proof replay or alteration | One-use challenges, a cryptographically secure random source and HMAC request binding prevent reuse of a proof for a different request. | Repeated or compromised nonces weaken replay protection; the application does not detect repeats. See [session unlock](#session-unlock). |
 | Cross-board or cross-protocol proof reuse | The proof binds the board UID and uses the fixed `PFBLECTL1` domain. | The proof does not authenticate the board; the client SHOULD verify the selected UID before trusting status. The domain is not a unique project identity; another protocol using the same key, UID and proof inputs is not isolated by it. |

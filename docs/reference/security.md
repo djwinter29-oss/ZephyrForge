@@ -26,7 +26,9 @@ The release owner also approves the [qualification envelope and budgets](../vali
 ## Management links
 
 USB HID is the management link on every target and uses physical access. On the ESP32-S3, BLE additionally
-authenticates commands with the Control key, but the default BLE link is not encrypted. Unlocked BLE status can expose the saved SSID and IP address to a nearby radio observer. See the
+authenticates commands with the Control key, and the link is encrypted with unauthenticated Just Works pairing.
+That stops passive observers but not an active man-in-the-middle during pairing, who could read the saved SSID and
+IP address. See the
 [Bluetooth security properties](bluetooth-le.md#security-properties).
 
 Optional UART and ESP32-S3 raw TCP diagnostic shells are unauthenticated. They are disabled by default; enabling

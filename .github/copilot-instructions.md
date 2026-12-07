@@ -18,6 +18,8 @@
 - Load boot settings before consumers start; serialize later shared settings, control and wireless access.
 - Python and .NET share the bridge dashboard; Direct is independent and owns its WebHID/Web Bluetooth frontend.
 - Coordinate wire changes across firmware and all affected hosts, including BLE report mirrors and validation.
+- Require LE Secure Connections encryption for BLE management on every current and future BLE-capable target.
+  Keep pairing non-bondable and without application passkey/confirmation prompts; retain Control-key authorization.
 - Never replay uncertain state-changing commands or invent successful fallback data. Preserve explicit recovery.
 - Keep local bridge hosts on loopback. Do not expose credentials in reports, logs or pending-operation journals.
 - Do not describe Control-key authentication as BLE encryption or the single-copy settings save as power-loss atomic.

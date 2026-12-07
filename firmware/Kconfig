@@ -136,8 +136,11 @@ config ZF_BLUETOOTH
 	select BT_DEVICE_NAME_DYNAMIC
 	select BT_GATT_SERVICE_CHANGED
 	select BT_GATT_CACHING
+	select BT_SMP
+	select BT_SMP_SC_PAIR_ONLY
 	help
-	  Authenticated BLE management peripheral.
+	  Authenticated BLE management peripheral. Every BLE target requires LE Secure Connections encryption;
+	  unencrypted management is not supported.
 
 config ZF_SDHC_RPI_PICO_PIO
 	bool "Native four-bit SD host on an RP2040/RP2350 PIO block"
@@ -275,6 +278,10 @@ config BT_DEVICE_NAME_MAX
 	default 28
 config BT_DEVICE_APPEARANCE
 	default 0
+# LE Secure Connections Just Works: the peripheral requests encryption on connect, needing no user interaction.
+# Pairing is not bondable and keys stay in RAM, so no peer keys reach flash.
+config BT_BONDABLE
+	default n
 config BT_RX_STACK_SIZE
 	default 4096
 # The authenticated BLE service owns Bluetooth control; keep it off every shell.

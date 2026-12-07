@@ -43,6 +43,9 @@ static unsigned int bt_set_name_calls;
 static unsigned int adv_start_calls;
 static unsigned int adv_stop_calls;
 static unsigned int conn_ref_calls;
+static unsigned int conn_secure_calls;
+static int conn_secure_result;
+static struct bt_conn *last_conn_secure;
 static unsigned int conn_unref_calls;
 static unsigned int cancel_calls;
 static unsigned int reschedule_calls;
@@ -109,6 +112,13 @@ void zf_ble_test_conn_unref(struct bt_conn *conn)
 {
 	++conn_unref_calls;
 	last_conn_unref = conn;
+}
+
+int zf_ble_test_conn_secure(struct bt_conn *conn)
+{
+	++conn_secure_calls;
+	last_conn_secure = conn;
+	return conn_secure_result;
 }
 
 int zf_ble_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay)
@@ -292,6 +302,9 @@ static void reset_test_state(void *fixture)
 	adv_start_calls = 0;
 	adv_stop_calls = 0;
 	conn_ref_calls = 0;
+	conn_secure_calls = 0;
+	conn_secure_result = 0;
+	last_conn_secure = NULL;
 	conn_unref_calls = 0;
 	cancel_calls = 0;
 	reschedule_calls = 0;
@@ -361,6 +374,8 @@ ZTEST(ble_gatt, test_startup_advertising_retry_and_connection_lifecycle)
 	zassert_equal(cancel_calls, 1);
 	zassert_equal(conn_ref_calls, 1);
 	zassert_equal(last_conn_ref, conn);
+	zassert_equal(conn_secure_calls, 1);
+	zassert_equal(last_conn_secure, conn);
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_CONNECTED);
 	zassert_equal(wakeup_calls, 1);
 
