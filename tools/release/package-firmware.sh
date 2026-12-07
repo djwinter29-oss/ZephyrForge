@@ -33,7 +33,7 @@ require_runner_option() {
 case "$board" in
   esp32s3)
     target=esp32s3_devkitc/esp32s3/procpu
-    for expected in 'CONFIG_ESP_SIMPLE_BOOT=y' 'CONFIG_FLASH_SIZE=16777216' \
+    for expected in 'CONFIG_ESP_SIMPLE_BOOT=y' 'CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y' \
       "CONFIG_BOARD_TARGET=\"$target\""; do
       if ! grep -Fxq "$expected" "$FIRMWARE_BUILD/zephyr/.config"; then
         printf 'Error: N16R8 simple-boot packaging requires %s.\n' "$expected" >&2
@@ -48,8 +48,8 @@ case "$board" in
     components=(zephyr modules/hal/espressif modules/crypto/mbedtls) ;;
   pico) target=rpi_pico/rp2040 ;;
   pico_w) target=rpi_pico/rp2040/w ;;
-  pico2) target=rpi_pico2/rp2350a/m33_0 ;;
-  pico2_w) target=rpi_pico2/rp2350a/m33_0/w ;;
+  pico2) target=rpi_pico2/rp2350a/m33 ;;
+  pico2_w) target=rpi_pico2/rp2350a/m33/w ;;
   blackpill_f411ce) target=blackpill_f411ce/stm32f411xe; flash_size=512; code_size=0x60000 ;;
   nucleo_h753zi) target=nucleo_h753zi/stm32h753xx; flash_size=2048; code_size=0x1e0000 ;;
   *) printf 'Error: unsupported BOARD: %s.\n' "$board" >&2; exit 1 ;;
@@ -70,7 +70,8 @@ if [[ "$board" == blackpill_f411ce || "$board" == nucleo_h753zi ]]; then
   components=(zephyr modules/hal/stm32 modules/hal/cmsis_6)
 fi
 if [[ "$board" == pico* ]]; then
-  if ! grep -Fxq "CONFIG_BOARD_TARGET=\"$target\"" "$FIRMWARE_BUILD/zephyr/.config"; then
+  # Zephyr resolves the requested m33 cluster to its m33_0 name in the generated configuration.
+  if ! grep -Fxq "CONFIG_BOARD_TARGET=\"${target/m33/m33_0}\"" "$FIRMWARE_BUILD/zephyr/.config"; then
     printf 'Error: %s packaging requires board target %s.\n' "$board" "$target" >&2
     exit 1
   fi

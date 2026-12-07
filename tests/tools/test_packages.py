@@ -69,7 +69,7 @@ class FirmwarePackageTests(unittest.TestCase):
         package = self.repo / "build/firmware-package"
         if clear_package and package.exists():
             shutil.rmtree(package)
-        config = f'CONFIG_BOARD_TARGET="{target}"\n'
+        config = f'CONFIG_BOARD_TARGET="{target.replace("m33", "m33_0")}"\n'
         config_storage = storage if config_storage is None else config_storage
         if config_storage != "none":
             config += "\n".join(f"CONFIG_{symbol}=y" for symbol in (
@@ -90,7 +90,7 @@ class FirmwarePackageTests(unittest.TestCase):
             }[board] if config_storage == "sdmmc" else "SPI_SDHC"
             config += f"CONFIG_{driver}=y\n"
         if board == "esp32s3":
-            config += "CONFIG_ESP_SIMPLE_BOOT=y\nCONFIG_FLASH_SIZE=16777216\n"
+            config += "CONFIG_ESP_SIMPLE_BOOT=y\nCONFIG_ESPTOOLPY_FLASHSIZE_16MB=y\n"
             self.write("firmware-build/zephyr/runners.yaml",
                        "  - --esp-app-address=0x0\n"
                        "  - --esp-flash-mode=dio\n"
@@ -170,8 +170,8 @@ class FirmwarePackageTests(unittest.TestCase):
             "esp32s3": "esp32s3_devkitc/esp32s3/procpu",
             "pico": "rpi_pico/rp2040",
             "pico_w": "rpi_pico/rp2040/w",
-            "pico2": "rpi_pico2/rp2350a/m33_0",
-            "pico2_w": "rpi_pico2/rp2350a/m33_0/w",
+            "pico2": "rpi_pico2/rp2350a/m33",
+            "pico2_w": "rpi_pico2/rp2350a/m33/w",
             "blackpill_f411ce": "blackpill_f411ce/stm32f411xe",
             "nucleo_h753zi": "nucleo_h753zi/stm32h753xx",
         }
@@ -214,7 +214,7 @@ class FirmwarePackageTests(unittest.TestCase):
         image = b"built firmware image"
         self.write("firmware-build/zephyr/zephyr.uf2", image.decode())
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", package_version="9.8.7")
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", package_version="9.8.7")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((package / "zephyr.uf2").read_bytes(), image)
         info = (package / "BUILD-INFO.txt").read_text()
@@ -224,14 +224,14 @@ class FirmwarePackageTests(unittest.TestCase):
 
     def test_package_rejects_storage_profile_mismatch(self):
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", config_storage="sdmmc")
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", config_storage="sdmmc")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("pico2 none packaging must not include CONFIG_", result.stderr)
         self.assertFalse(package.exists())
 
     def test_package_rejects_build_identity_profile_mismatch(self):
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none",
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none",
             config_storage="none", identity_storage="sdmmc")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("build identity does not match BOARD=pico2 STORAGE=none", result.stderr)
@@ -239,14 +239,14 @@ class FirmwarePackageTests(unittest.TestCase):
 
     def test_package_rejects_firmware_version_outside_identity_field_range(self):
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", identity_version="0.1.256")
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", identity_version="0.1.256")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unsupported firmware version in build identity snapshot", result.stderr)
         self.assertFalse(package.exists())
 
     def test_package_rejects_image_replaced_after_build_snapshot(self):
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", replace_image_after_snapshot=True)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_image_after_snapshot=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("firmware image does not match build identity snapshot", result.stderr)
         self.assertFalse(package.exists())
@@ -260,28 +260,28 @@ class FirmwarePackageTests(unittest.TestCase):
 
     def test_package_rejects_build_inputs_changed_after_snapshot(self):
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", replace_manifest_after_snapshot=True)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_manifest_after_snapshot=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("build input does not match build identity snapshot", result.stderr)
         self.assertFalse(package.exists())
 
     def test_dirty_development_package_is_allowed_but_tagged_release_is_rejected(self):
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", source_dirty=True)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", source_dirty=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Source tree dirty: true", (package / "BUILD-INFO.txt").read_text())
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", source_dirty=True, release_tag=True)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", source_dirty=True, release_tag=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("require clean matching source and verified release inputs", result.stderr)
 
     def test_release_rejects_unverified_inputs_and_changed_dependency_receipt(self):
         result, _ = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", release_inputs_verified=False, release_tag=True)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", release_inputs_verified=False, release_tag=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verified release inputs", result.stderr)
         result, _ = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", replace_dependencies_after_snapshot=True)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_dependencies_after_snapshot=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("build input does not match", result.stderr)
 
@@ -300,7 +300,7 @@ class FirmwarePackageTests(unittest.TestCase):
         self.assertTrue((package / "zephyr.bin").is_file())
 
         result, package = self.run_package(
-            "pico2", "rpi_pico2/rp2350a/m33_0", storage="none", clear_package=False)
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", clear_package=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual({path.name for path in package.iterdir()},
                          {"zephyr.uf2", "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses", "build-inputs"})
@@ -312,7 +312,7 @@ class FirmwarePackageTests(unittest.TestCase):
                  "clm/COMPONENT_43439/COMPONENT_MURATA-1YN/43439A0.clm_blob")
         for blob in blobs:
             self.write(f"modules/hal/infineon/zephyr/blobs/img/whd/resources/{blob}", blob)
-        package = self.package("pico2_w", "rpi_pico2/rp2350a/m33_0/w")
+        package = self.package("pico2_w", "rpi_pico2/rp2350a/m33/w")
         self.assertEqual((package / "licenses/modules/hal/infineon/zephyr/blobs/license.txt").read_text(),
                          "radio firmware license")
         info = (package / "BUILD-INFO.txt").read_text()
