@@ -700,7 +700,7 @@ static int zf_sdhc_get_host_props(const struct device *dev, struct sdhc_host_pro
 	props->f_min = DT_INST_PROP(0, min_bus_freq);
 	props->power_delay = DT_INST_PROP(0, power_delay_ms);
 	props->host_caps.vol_330_support = true;
-	props->host_caps.bus_4_bit_support = true;
+	props->bus_4_bit_support = true;
 	/* Zephyr widens the bus to four bits only after switching the card to High Speed. */
 	props->host_caps.high_spd_support = data->hs_capable;
 	return 0;

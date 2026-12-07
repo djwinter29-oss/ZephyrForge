@@ -261,7 +261,6 @@ function renderStatus(snapshot) {
     ...snapshot,
     error: snapshot.error ?? recoveryMessage ?? commands.commandFailure?.message ?? session.scanWarning,
     no_board_selected: !session.selectedBoard,
-    console_url: session.selectedBoard && session.statusError === null ? boardSession.boardUrl("/console") : null,
     ...settingsEditState(),
     wireless_dirty: wirelessForm.dirty(),
     wireless_draft_dirty: wirelessForm.hasDraftEdits(),

@@ -594,7 +594,7 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 Credential staging, test and scan are USB-only; BLE has its restricted control form.
 Wireless capability does not imply that either radio is currently enabled or connected.
-The separate [diagnostic TCP shell](../guides/console.md) has no HID switch or USB proof-signing operation.
+The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` stage values in RAM; they do not write flash or reboot.
 Opcode `5` flag bit 1 commits staged wireless values with board settings in one verified flash save.

@@ -1,42 +1,52 @@
 {
   "zephyr": {
-    "revision": "28af05ca658cbacf745fd5b099566311c58ccb1d",
+    "revision": "41d10b59730406bbab4ca9f1fbbe9e96aafb4966",
     "notice": "LICENSE",
     "decision": "preserve-upstream-notices"
   },
   "cmsis_6": {
-    "revision": "30a859f44ef8ab4dc8f84b03ed586fd16ccf9d74",
+    "revision": "1c1840af7a7e757d6e2fec3ddb0e5ce0dfcc93c8",
     "notice": "LICENSE",
     "decision": "preserve-upstream-notices"
   },
   "fatfs": {
-    "revision": "f4ead3bf4a6dab3a07d7b5f5315795c073db568d",
+    "revision": "4f60a12c58c3de4246857ad87c40239ecd93349b",
     "notice": "ff.c",
     "decision": "preserve-upstream-notices"
   },
   "hal_espressif": {
-    "revision": "af6cfa2e3e7098b596062ab516b80a48a7ba7332",
+    "revision": "cc81db00233af6020f2fea9fbb0d0098fb3d0d86",
     "notice": "LICENSE",
     "decision": "preserve-upstream-notices"
   },
   "hal_infineon": {
-    "revision": "f3c571f772209b5970bdd1806da641244b5c4c38",
+    "revision": "eae914ed1ad0b54af28191d13da9b8e98fb5cb2b",
     "notice": "zephyr/LICENSE.txt",
     "decision": "vendor-binary-distribution-review-required"
   },
   "hal_rpi_pico": {
-    "revision": "09e957522da60581cf7958b31f8e625d969c69a5",
+    "revision": "2e9dbf14fa56e5907aefb07e8e75010ec5210946",
     "notice": "LICENSE.TXT",
     "decision": "preserve-upstream-notices"
   },
   "hal_stm32": {
-    "revision": "286dd285b5bb4fddafdfff27b5405264e5a61bfe",
+    "revision": "c9550199186236d610092f4005f8c9bae2a6bfcf",
     "notice": "LICENSE",
     "decision": "preserve-upstream-notices"
   },
   "mbedtls": {
-    "revision": "98f8d6e60414eddaf0d3f5b1320478bc66748668",
+    "revision": "c43f34b93797e81fd0257c30004dcd0ae332ae51",
     "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  },
+  "tf-psa-crypto": {
+    "revision": "765af96a20a2b408474dcd950372ba9af4d26b62",
+    "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  },
+  "tf-psa-crypto-drivers": {
+    "revision": "edb74a92e602cd21a218836aff41a0600229978c",
+    "notice": "license.rst",
     "decision": "preserve-upstream-notices"
   }
 }

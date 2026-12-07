@@ -71,7 +71,7 @@ become available merely because the physical board has that peripheral.
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
 - **Set RGB color:** the Device information dropdown sends a volatile, low-intensity color request on supported
   boards. It needs a working reported driver and does not save a setting.
-- **Open the Wi-Fi shell:** follow [diagnostic shells](console.md#in-browser-terminal).
+- **Network diagnostics:** use an external client for optional [SSH diagnostics](console.md#ssh).
 
 Save confirmation identifies the board and summarizes boot/radio changes and whether credentials are unchanged,
 replaced, or erased. It may name the tested network but never displays passwords or Control keys. Return an

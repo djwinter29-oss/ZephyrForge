@@ -31,8 +31,10 @@ class FirmwarePackageTests(unittest.TestCase):
         self.write("bin/git", '#!/bin/sh\ncase "$*" in *rev-parse*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;; esac\n')
         (self.workspace / "bin/git").chmod(0o755)
         for component in ("zephyr", "modules/hal/rpi_pico", "modules/hal/cmsis_6",
-                          "modules/hal/espressif", "modules/hal/stm32", "modules/crypto/mbedtls"):
+                          "modules/hal/espressif", "modules/hal/stm32", "modules/crypto/mbedtls",
+                          "modules/crypto/tf-psa-crypto"):
             self.write(f"{component}/LICENSE", f"{component} license")
+        self.write("modules/crypto/tf-psa-crypto-drivers/license.rst", "crypto drivers license")
         self.write("modules/fs/fatfs/ff.c", "/* FatFs license */\n")
         for name in ("zephyr.bin", "zephyr.uf2", "zephyr.elf", "zephyr.dts", "runners.yaml"):
             self.write(f"firmware-build/zephyr/{name}", "fixture")
@@ -41,12 +43,13 @@ class FirmwarePackageTests(unittest.TestCase):
         self.write("firmware-build/python-tooling.lock", "west==1.5.0\n")
         self.write("zephyrforge/tools/firmware/requirements.lock", "west==1.5.0\n")
         self.write("modules/hal/infineon/zephyr/LICENSE.txt", "radio source license")
-        self.write("sdk/fixture/share/licenses/gcc/COPYING.RUNTIME", "runtime exception")
+        self.write("sdk/gnu/fixture/share/licenses/gcc/COPYING.RUNTIME", "runtime exception")
         policy = json.loads((ROOT / "tools/release/components.json").read_text())
         paths = {"zephyr": "zephyr", "cmsis_6": "modules/hal/cmsis_6", "fatfs": "modules/fs/fatfs",
                  "hal_espressif": "modules/hal/espressif", "hal_infineon": "modules/hal/infineon",
                  "hal_rpi_pico": "modules/hal/rpi_pico", "hal_stm32": "modules/hal/stm32",
-                 "mbedtls": "modules/crypto/mbedtls"}
+                 "mbedtls": "modules/crypto/mbedtls", "tf-psa-crypto": "modules/crypto/tf-psa-crypto",
+                 "tf-psa-crypto-drivers": "modules/crypto/tf-psa-crypto-drivers"}
         self.write("firmware-build/dependency-inputs.json", json.dumps({
             "conformant": True, "sdk": {"archives_verified": True}, "dependencies": [
                 {"name": name, "path": paths[name], "revision": value["revision"], "blobs": []}
@@ -123,7 +126,7 @@ class FirmwarePackageTests(unittest.TestCase):
             f"REQUIREMENTS_LOCK_SHA256={hashlib.sha256((self.repo / 'tools/firmware/requirements.lock').read_bytes()).hexdigest()}\n"
             f"RELEASE_INPUTS_VERIFIED={str(release_inputs_verified).lower()}\n"
             f"COMPILER={self.workspace / 'sdk/fixture/bin/fixture-gcc'}\n"
-            "COMPILER_VERSION=fixture gcc 1.0\nWEST_VERSION=West version: v1.5.0\nSDK_VERSION=0.17.4\n"
+            "COMPILER_VERSION=fixture gcc 1.0\nWEST_VERSION=West version: v1.5.0\nSDK_VERSION=1.0.1\n"
         )
         if board in ("pico_w", "pico2_w"):
             resources = "modules/hal/infineon/zephyr/blobs/img/whd/resources"

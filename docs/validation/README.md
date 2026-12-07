@@ -39,7 +39,7 @@ an independently measured stress test. Linked follow-up records identify their o
 | Boot settings | Save and reboot reported working | Interrupted erase/program, endurance, and individual CPU-clock profiles |
 | SD card | Native SDMMC, SPI, detection, and replacement reported working; [write failures and the 10 mA pad-drive fix](records/2026-11-20-sd-write-reliability.md) recorded on one card | Card/wiring matrix, sustained I/O, and fault recovery |
 | USB MSC | Handoff and return reported working | OS/card matrix, repeated cycles, data integrity, and interrupted handoff |
-| Diagnostic shells | UART and Wi-Fi TCP shells reported working | Admission/reconnect stress and concurrent HID/BLE responsiveness |
+| Diagnostic shells | UART and the previous plaintext TCP shell reported working | SSH hardware qualification, reconnect stress and concurrent HID/BLE responsiveness |
 | Storage benchmark | [Installed-image](records/2026-11-20-firmware-qualification.md) and [40 MHz image](records/2026-11-20-sdmmc-performance.md) checks recorded on one card | Removal/fault cleanup and additional cards |
 | Onboard RGB LED | LED controls reported working | Exact board revision/pin, waveform timing, and optical measurements |
 | Module memory inventory | Live diagnostics reported working | Raw PSRAM/flash values, reservations, and memory-accounting checks |

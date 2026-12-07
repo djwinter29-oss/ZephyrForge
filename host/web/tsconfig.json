@@ -13,9 +13,6 @@
     ]
   },
   "files": [
-    "src/js/console/terminal.mjs",
-    "src/js/console/session.mjs",
-    "src/js/console/app.mjs",
     "src/js/dashboard/api.mjs",
     "src/js/dashboard/operation-state.mjs",
     "src/js/dashboard/wireless-policy.mjs",

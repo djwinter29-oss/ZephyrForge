@@ -40,7 +40,7 @@ wireless support, not BLE specifically; bit 6 independently denotes USB mass-sto
 At boot the firmware loads the saved Control key and
 then starts the controller only when the Report `2` Bluetooth switch is on **and** a key is saved. Enabling the
 switch without a key logs a warning and leaves the controller off. Saving or clearing the key takes effect at the
-next boot. The separate [diagnostic TCP shell](../guides/console.md) is not protected by the BLE Control key.
+next boot. The separate [SSH diagnostic shell](../guides/console.md) uses its own public-key authentication.
 
 Report `12` byte 3 (`ble_state`) publishes the controller state:
 

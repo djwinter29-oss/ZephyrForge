@@ -87,10 +87,7 @@ test("Direct UI preserves unsaved profiles, and separates confirmed reboot", asy
   globalThis.window = { confirm() { assert.fail("Use styled dialogs, not browser confirmations"); },
     addEventListener(type, handler) { windowHandlers.set(type, handler); } };
   globalThis.location = { hostname: "localhost" };
-  context.mock.method(globalThis, "fetch", async url => {
-    assert.equal(url, "/api/console/capabilities");
-    return { ok: true, status: 200, json: async () => ({ available: true }) };
-  });
+  context.mock.method(globalThis, "fetch", async url => assert.fail(`Direct makes no network request: ${url}`));
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { hid: new EventTarget() } });
   Object.defineProperty(globalThis, "isSecureContext", { configurable: true, value: true });
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: memorySessionStorage() });
@@ -220,13 +217,7 @@ test("Direct UI preserves unsaved profiles, and separates confirmed reboot", asy
     client.pollWireless();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(el("#direct-wifi-state").textContent, "HomeDev (192.168.1.9)");
-    const shell = el("#direct-wifi-state").children[0];
-    assert.ok(shell, "local relay discovery and fresh Report 12 must enable the shell link");
-    const shellUrl = new URL(shell.href, "http://localhost");
-    assert.equal(shellUrl.pathname, "/console.html");
-    assert.equal(shellUrl.searchParams.get("serial"), client.state.hardware.serial_number);
-    assert.equal(shellUrl.searchParams.get("ipv4"), "192.168.1.9");
-    assert.ok(shellUrl.searchParams.get("source"));
+    assert.equal(el("#direct-wifi-state").children.length, 0);
     assert.equal(reads, 1);
     wifiState = 1;
     client.pollWireless();
@@ -402,7 +393,7 @@ test("Bluetooth dialog takes the control key, then scans, and preserves transpor
     await sync({ reboot_pending: false });
     await sync({ wireless: { wifi_enabled: true, wifi_state: "connected", ssid: "HomeDev", ipv4: "192.168.66.87" } });
     assert.equal(el("#direct-wifi-state").textContent, "HomeDev (192.168.66.87)");
-    assert.equal(el("#direct-wifi-state").children.length, 0, "ZephyrForge has no TCP console link");
+    assert.equal(el("#direct-wifi-state").children.length, 0, "the Wi-Fi status is plain text");
     await sync({ pending_request: { opcode: 2, transaction_id: 1 }, outcome_uncertain: true });
     assert.equal(el("#usb-open").disabled, true);
     await fire("#bluetooth-open", "click"); await null;

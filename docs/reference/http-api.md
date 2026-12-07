@@ -11,7 +11,6 @@ devices without this management API. For dashboard operation, use the
 - [Settings](#settings) and [wireless](#wireless)
 - [Errors and recovery](#errors-and-recovery)
 - [USB storage](#usb-storage), [benchmark](#storage-benchmark), and [RGB LED](#rgb-led-control)
-- [Browser shell](#browser-shell)
 
 ## Routes
 
@@ -23,10 +22,6 @@ blocks further writes until [explicit reconciliation](#errors-and-recovery).
 | Route | Purpose |
 | --- | --- |
 | `GET /`, `/favicon.svg`, `/css/<path>`, `/js/<path>` | Static dashboard assets |
-| `GET /console?board=ID` | Browser terminal for the selected board's raw TCP shell |
-| `POST /api/console?board=ID` | Open a console using fresh reported Wi-Fi status |
-| `GET`, `DELETE /api/console` | Read and close a console session |
-| `POST /api/console/input` | Send one non-idempotent shell input packet |
 | `GET /api/boards` | Discover boards and obtain IDs for board-scoped requests |
 | `GET /api/status` | Identity, telemetry, storage, boot configuration and wireless status |
 | `POST /api/settings` | Save clock and radio switches, then reboot |
@@ -251,20 +246,3 @@ Do not replay an uncertain start or cancel request. Read the
 | Request | `POST /api/led` accepts only `{"colour":0..7}`; the integer mask is red=1, green=2, blue=4, zero=Off. |
 | Admission | Requires LED capability and fresh telemetry showing an available driver; storage activity does not block it. |
 | Response | `{"accepted":true}` means queued transmission, not physical verification or persistence. |
-
-## Browser shell
-
-For the operator workflow, see [Diagnostic Shells](../guides/console.md#in-browser-terminal). The relay
-does not add authentication; see [security boundaries](security.md#management-links).
-
-| Route | Request / response | Limits and behavior |
-| --- | --- | --- |
-| `POST /api/console?board=ID` | Accepts `{}`; returns `{"session":"TOKEN","ipv4":"ADDRESS"}` | Host uses the selected board's current address, clears unfinished input from a previous client, then enables shell echo. Token is sent only in `X-Console-Session`, never in a URL or persistent storage. |
-| `GET /api/console` | Returns `{"data":"BASE64","closed":false}` or `{"data":"BASE64","closed":true}` | Long-polls for up to 2 seconds and returns at most 4096 decoded bytes. `closed:true` means TCP EOF. |
-| `POST /api/console/input` | Accepts `{"data":"BASE64"}`; returns `{"written":N}` | Decoded input is 1–1024 bytes. Short or failed writes are uncertain; close the session and do not resend. |
-| `DELETE /api/console` | Returns `{}` | Closes the session; HTTP 409 means it is already unavailable. |
-
-Only one console is admitted per host. Sessions expire after 15 seconds without requests and close on host shutdown.
-Subsequent requests require `X-Console-Session` and fail if the board changes, disconnects, loses fresh Wi-Fi status,
-or changes address.
-Invalid bodies return HTTP 400, conflicts 409, TCP failures 503, and bodies beyond the existing limit 413.

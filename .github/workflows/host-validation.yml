@@ -199,6 +199,9 @@ jobs:
           west build -b native_sim/native/64 zephyrforge/firmware/tests/native/ble-gatt \
             -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ble-gatt/zephyr/zephyr.exe
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/ssh-shell \
+            -d build/native-ssh-shell -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+          build/native-ssh-shell/zephyr/zephyr.exe --flash_in_ram
           west build -b native_sim/native/64 zephyrforge/firmware/tests/native/filesystem-benchmark \
             -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-filesystem-benchmark/zephyr/zephyr.exe

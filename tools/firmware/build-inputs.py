@@ -116,10 +116,10 @@ def verify_archive(archive, sdk, prefix=""):
 
 def sdk_identity(sdk, toolchain, checksums, cache, strict):
     content = hashlib.sha256()
-    directories = [sdk / toolchain, sdk / "cmake"]
-    host_tools = (sdk / "sysroots").is_dir()
+    directories = [sdk / "gnu" / toolchain, sdk / "cmake"]
+    host_tools = (sdk / "hosttools" / "sysroots").is_dir()
     if host_tools:
-        directories.append(sdk / "sysroots")
+        directories.append(sdk / "hosttools")
     elif strict:
         raise ValueError("Release SDK host-tool directory is missing")
     else:
@@ -140,8 +140,8 @@ def sdk_identity(sdk, toolchain, checksums, cache, strict):
     archives = []
     if strict:
         architecture = platform.machine()
-        names = [f"zephyr-sdk-0.17.4_linux-{architecture}_minimal.tar.xz",
-                 f"toolchain_linux-{architecture}_{toolchain}.tar.xz"]
+        names = [f"zephyr-sdk-1.0.1_linux-{architecture}_minimal.tar.xz",
+                 f"toolchain_gnu_linux-{architecture}_{toolchain}.tar.xz"]
         allowed = {name: value for value, name in (line.split() for line in checksums.read_text().splitlines())}
         cache.mkdir(parents=True, exist_ok=True)
         for name in names:
@@ -152,7 +152,7 @@ def sdk_identity(sdk, toolchain, checksums, cache, strict):
                 with tempfile.NamedTemporaryFile(dir=cache, delete=False) as temporary:
                     temporary_path = Path(temporary.name)
                 try:
-                    url = f"https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v0.17.4/{name}"
+                    url = f"https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/{name}"
                     with urllib.request.urlopen(url, timeout=60) as source, temporary_path.open("wb") as destination:
                         shutil.copyfileobj(source, destination)
                     if digest(temporary_path) != allowed[name]:
@@ -162,7 +162,8 @@ def sdk_identity(sdk, toolchain, checksums, cache, strict):
                     temporary_path.unlink(missing_ok=True)
             if digest(archive) != allowed[name]:
                 raise ValueError(f"Cached SDK archive checksum mismatch: {name}")
-            verify_archive(archive, sdk, "zephyr-sdk-0.17.4" if name.startswith("zephyr-sdk") else "")
+            destination = sdk / "gnu" if name.startswith("toolchain_gnu_") else sdk
+            verify_archive(archive, destination, "zephyr-sdk-1.0.1" if name.startswith("zephyr-sdk") else "")
             archives.append({"name": name, "sha256": allowed[name]})
     return {"content_sha256": content.hexdigest(), "host_tools_present": host_tools,
             "archives_verified": strict, "archives": archives}
@@ -213,6 +214,7 @@ def main():
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--sdk", type=Path, required=True)
     parser.add_argument("--toolchain", required=True)
+    parser.add_argument("--ssh-authorized-key", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
@@ -221,7 +223,7 @@ def main():
     for project in manifest.projects:
         if project.name == "manifest":
             continue
-        patches = sorted((args.root / "patches/zephyr/v4.3.2").glob("*.patch")) if project.name == "zephyr" else []
+        patches = sorted((args.root / "patches/zephyr/v4.5.0").glob("*.patch")) if project.name == "zephyr" else []
         entry = dependency(Path(project.abspath), project.name, project.revision, patches)
         entry["path"] = project.path
         entry["url"] = project.url
@@ -235,10 +237,12 @@ def main():
             print(f"{'Error' if args.strict else 'Warning'}: {issue}", file=sys.stderr)
         if args.strict:
             raise ValueError("Release dependencies/tooling do not match approved inputs")
-    identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/sdk-0.17.4.sha256",
+    identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/sdk-1.0.1.sha256",
                             args.root / "build/sdk-cache", args.strict)
     receipt = {"schema_version": 1, "conformant": not issues, "dependencies": dependencies,
                "sdk": identity, "tooling": tooling, "issues": issues}
+    if args.ssh_authorized_key is not None:
+        receipt["ssh_authorized_key_sha256"] = digest(args.ssh_authorized_key)
     args.output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 

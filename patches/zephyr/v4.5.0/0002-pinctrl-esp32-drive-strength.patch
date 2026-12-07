@@ -1,0 +1,106 @@
+diff --git a/drivers/pinctrl/pinctrl_esp32.c b/drivers/pinctrl/pinctrl_esp32.c
+index b6a940daf..28cf2121f 100644
+--- a/drivers/pinctrl/pinctrl_esp32.c
++++ b/drivers/pinctrl/pinctrl_esp32.c
+@@ -76,7 +76,7 @@ static inline bool esp32_pin_is_output_capable(uint32_t pin)
+ 	return ((BIT64(pin) & SOC_GPIO_VALID_OUTPUT_GPIO_MASK) != 0);
+ }
+ 
+-static int esp32_pin_apply_config(uint32_t pin, uint32_t flags)
++static int esp32_pin_apply_config(uint32_t pin, uint32_t flags, uint32_t drive)
+ {
+ 	gpio_dev_t *const gpio_base = (gpio_dev_t *)DT_REG_ADDR(DT_NODELABEL(gpio0));
+ 	int ret = 0;
+@@ -124,6 +124,19 @@ static int esp32_pin_apply_config(uint32_t pin, uint32_t flags)
+ 			gpio_ll_od_disable(gpio_base, pin);
+ 		}
+ 
++		if (drive != 0) {
++			gpio_drive_cap_t cap = (gpio_drive_cap_t)(drive - 1);
++
++			/* Only ESP32 shares digital and RTC pad drive-strength registers. */
++			if (!rtc_gpio_is_valid_gpio(pin) || !IS_ENABLED(CONFIG_SOC_SERIES_ESP32)) {
++				gpio_ll_set_drive_capability(&GPIO, pin, cap);
++			} else {
++#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
++				rtcio_hal_set_drive_capability(rtc_io_num_map[pin], cap);
++#endif
++			}
++		}
++
+ 		/* Set output pin initial value */
+ 		if (flags & ESP32_PIN_OUT_HIGH_FLAG) {
+ 			gpio_ll_set_level(gpio_base, pin, 1);
+@@ -250,7 +263,7 @@ static int esp32_pin_configure(const uint32_t pin_mux, const uint32_t pin_cfg)
+ 		}
+ 	}
+ 
+-	esp32_pin_apply_config(pin_num, flags);
++	esp32_pin_apply_config(pin_num, flags, ESP32_PIN_DS(pin_cfg));
+ 
+ 	if (flags & ESP32_DIR_OUT_FLAG) {
+ 		esp_rom_gpio_matrix_out(pin_num, sig_out, 0, 0);
+diff --git a/dts/bindings/pinctrl/espressif,esp32-pinctrl.yaml b/dts/bindings/pinctrl/espressif,esp32-pinctrl.yaml
+index 601e88e2d..e54cf177e 100644
+--- a/dts/bindings/pinctrl/espressif,esp32-pinctrl.yaml
++++ b/dts/bindings/pinctrl/espressif,esp32-pinctrl.yaml
+@@ -152,6 +152,7 @@ child-binding:
+           - bias-pull-up
+           - drive-push-pull
+           - drive-open-drain
++          - drive-strength
+           - input-enable
+           - output-enable
+           - output-high
+@@ -167,6 +168,12 @@ child-binding:
+           pin. The array elements are pre-declared macros taken from Espressif's
+           HAL.
+ 
++      drive-strength:
++        enum: [5, 10, 20, 40]
++        description: |
++          Approximate pad drive capability in mA for pins routed as outputs.
++          When omitted, the pad keeps its current drive capability.
++
+       sleep-hold-en:
+         type: boolean
+         description: |
+diff --git a/include/zephyr/drivers/pinctrl/pinctrl_esp32_common.h b/include/zephyr/drivers/pinctrl/pinctrl_esp32_common.h
+index 938de5f96..65dbade11 100644
+--- a/include/zephyr/drivers/pinctrl/pinctrl_esp32_common.h
++++ b/include/zephyr/drivers/pinctrl/pinctrl_esp32_common.h
+@@ -34,6 +34,9 @@
+ #define ESP32_PIN_SLEEP_HOLD(_cfg)                                                                 \
+ 	(((_cfg) >> ESP32_PIN_SLEEP_HOLD_SHIFT) & ESP32_PIN_SLEEP_HOLD_MASK)
+ 
++/** @brief Extract optional drive capability (enum index plus one) */
++#define ESP32_PIN_DS(_cfg) (((_cfg) >> ESP32_PIN_DS_SHIFT) & ESP32_PIN_DS_MASK)
++
+ /** @endcond */
+ 
+ #endif /* ZEPHYR_INCLUDE_DRIVERS_PINCTRL_PINCTRL_ESP32_COMMON_H_ */
+diff --git a/include/zephyr/dt-bindings/pinctrl/esp-pinctrl-common.h b/include/zephyr/dt-bindings/pinctrl/esp-pinctrl-common.h
+index 4fb4191b1..25a5ea5af 100644
+--- a/include/zephyr/dt-bindings/pinctrl/esp-pinctrl-common.h
++++ b/include/zephyr/dt-bindings/pinctrl/esp-pinctrl-common.h
+@@ -106,6 +106,8 @@
+ #define ESP32_PIN_EN_DIR_MASK      0x3U
+ #define ESP32_PIN_SLEEP_HOLD_SHIFT 8U   /**< Sleep hold bit */
+ #define ESP32_PIN_SLEEP_HOLD_MASK  0x1U /**< Sleep hold mask */
++#define ESP32_PIN_DS_SHIFT       10U  /**< Optional drive capability offset */
++#define ESP32_PIN_DS_MASK        0x7U /**< Enum index plus one; zero preserves pad capability */
+ /** @} */
+ 
+ /**
+diff --git a/soc/espressif/common/include/pinctrl_soc.h b/soc/espressif/common/include/pinctrl_soc.h
+index f45a99b40..b3dc3c3ed 100644
+--- a/soc/espressif/common/include/pinctrl_soc.h
++++ b/soc/espressif/common/include/pinctrl_soc.h
+@@ -49,6 +49,7 @@ typedef struct pinctrl_soc_pin {
+ 	 ((ESP32_PIN_OUT_LOW * DT_PROP(node_id, output_low)) << ESP32_PIN_OUT_SHIFT) |             \
+ 	 ((ESP32_PIN_OUT_EN * DT_PROP(node_id, output_enable)) << ESP32_PIN_EN_DIR_SHIFT) |        \
+ 	 ((ESP32_PIN_IN_EN * DT_PROP(node_id, input_enable)) << ESP32_PIN_EN_DIR_SHIFT) |          \
++	 ((DT_ENUM_IDX_OR(node_id, drive_strength, -1) + 1) << ESP32_PIN_DS_SHIFT) |              \
+ 	 ((ESP32_PIN_SLEEP_HOLD_EN * DT_PROP(node_id, sleep_hold_en))                              \
+ 	  << ESP32_PIN_SLEEP_HOLD_SHIFT))
+ 

@@ -79,7 +79,7 @@ case "$*" in
     "-m west --version")
         printf 'West version: v1.5.0\n' ;;
     "-m west manifest --freeze -o "*)
-        printf 'manifest:\n  projects:\n    - name: zephyr\n      revision: 28af05ca658cbacf745fd5b099566311c58ccb1d\n' > "$6" ;;
+        printf 'manifest:\n  projects:\n    - name: zephyr\n      revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966\n' > "$6" ;;
     "-m west init "*)
         mkdir -p .west
         printf '[manifest]\npath = %s\nfile = west.yml\n' "$(basename "$MOCK_ROOT")" > .west/config ;;
@@ -106,21 +106,21 @@ case "$*" in
         fi
         exit "${MOCK_BLOB_STATUS:-0}" ;;
     "-m west sdk list")
-        printf '0.17.4:\n  path: %s\n' "${MOCK_SDK_PATH:-$HOME/zephyr-sdk-0.17.4}"
+        printf '1.0.1:\n  path: %s\n' "${MOCK_SDK_PATH:-$HOME/zephyr-sdk-1.0.1}"
         # Output larger than a pipe buffer fails under pipefail if the reader stops early.
         printf '0.18.0:\n'
         printf '  toolchain: %s\n' $(seq 20000) ;;
     "-m west sdk install "*)
-        sdk="${MOCK_SDK_PATH:-$HOME/zephyr-sdk-0.17.4}"
+        sdk="${MOCK_SDK_PATH:-$HOME/zephyr-sdk-1.0.1}"
         toolchain=arm-zephyr-eabi
         while (($#)); do
-            if [[ "$1" == --toolchains ]]; then toolchain="$2"; shift; fi
+            if [[ "$1" == --gnu-toolchains ]]; then toolchain="$2"; shift; fi
             shift
         done
-        mkdir -p "$sdk/$toolchain/bin"
-        printf '0.17.4\n' > "$sdk/sdk_version"
-        printf '#!/usr/bin/env bash\necho "gcc (Zephyr SDK) 13.2.0"\n' > "$sdk/$toolchain/bin/$toolchain-gcc"
-        chmod +x "$sdk/$toolchain/bin/$toolchain-gcc" ;;
+        mkdir -p "$sdk/gnu/$toolchain/bin"
+        printf '1.0.1\n' > "$sdk/sdk_version"
+        printf '#!/usr/bin/env bash\necho "gcc (Zephyr SDK) 14.3.0"\n' > "$sdk/gnu/$toolchain/bin/$toolchain-gcc"
+        chmod +x "$sdk/gnu/$toolchain/bin/$toolchain-gcc" ;;
     "-m west build -d "*)
         # Compile phase after --cmake-only; configure already produced the artifacts.
         [[ -f "$5/zephyr/.config" ]] || { printf 'Build directory was not configured\n' >&2; exit 19; } ;;
@@ -218,7 +218,7 @@ exec /bin/bash "$@"
             path = self.bin / tool
             path.write_text("#!/usr/bin/env bash\n"
                             'if [[ "$*" == *"rev-parse HEAD"* ]]; then '
-                            "echo 28af05ca658cbacf745fd5b099566311c58ccb1d; fi\n"
+                            "echo 41d10b59730406bbab4ca9f1fbbe9e96aafb4966; fi\n"
                             'if [[ "$*" == *"status --porcelain"* ]]; then printf "%s" "${MOCK_GIT_STATUS:-}"; fi\n'
                             'case "$(basename "$0"):$1" in\n'
                             "  cmake:--version) echo 'cmake version 3.30.0' ;;\n"
@@ -330,7 +330,7 @@ fi
         git.write_text("""#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$MOCK_LOG"
 case "$*" in
-    *"rev-parse HEAD"*) echo 28af05ca658cbacf745fd5b099566311c58ccb1d ;;
+    *"rev-parse HEAD"*) echo 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 ;;
     *"apply --reverse --check"*) [[ "$PATCH_STATE" == applied ]] ;;
     *"apply --check"*) [[ "$PATCH_STATE" == fresh ]] ;;
     *"apply "*) exit 0 ;;
@@ -381,7 +381,7 @@ esac
             "\tcmd.timeout_ms = CONFIG_SD_CMD_TIMEOUT;\n\n"
             "\tdata.block_addr = start_block;\n"
         )
-        patch = TOOLS.parents[1] / "patches/zephyr/v4.3.2/0003-sd-do-not-replay-writes.patch"
+        patch = TOOLS.parents[1] / "patches/zephyr/v4.5.0/0003-sd-do-not-replay-writes.patch"
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / "subsys/sd/sd_ops.c"
@@ -446,9 +446,12 @@ esac
                 self.assertEqual("", self.commands())
 
     def test_build_rejects_module_choices_kconfig_cannot_honor_before_compiling(self):
+        public_key = self.workspace / "authorized.pem"
+        public_key.write_text("public key fixture\n")
         for unavailable, args in (
             ("WIFI", ("--board", "pico", "--with", "wifi")),
-            ("TCP_SHELL", ("--with", "tcp-shell", "--without", "wifi")),
+            ("SSH_SHELL", ("--with", "ssh-shell", "--without", "wifi",
+                           "--ssh-authorized-key", str(public_key))),
             ("STORAGE_BENCHMARK", ("--storage", "none", "--with", "benchmark")),
             ("STORAGE_BENCHMARK_CHUNK_SIZE", ("--without", "benchmark", "--benchmark-chunk-size", "8192")),
         ):
@@ -460,6 +463,29 @@ esac
                 self.assertIn("Error:", result.stderr)
                 self.assertIn("--cmake-only", self.commands())
                 self.assertNotIn("-m west build -d ", self.commands())
+
+    def test_build_requires_ssh_module_and_authorized_key_together(self):
+        public_key = self.workspace / "authorized.pem"
+        public_key.write_text("public key fixture\n")
+        for args in (
+            ("--with", "ssh-shell"),
+            ("--ssh-authorized-key", str(public_key)),
+            ("--with", "ssh-shell", "--ssh-authorized-key", str(public_key) + ".missing"),
+            ("--with", "tcp-shell"),
+        ):
+            with self.subTest(args=args):
+                result = self.run_script("build.sh", *args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Error:", result.stderr)
+                self.assertEqual("", self.commands())
+
+    def test_build_passes_ssh_authorized_key_to_configuration(self):
+        public_key = self.workspace / "authorized.pem"
+        public_key.write_text("public key fixture\n")
+        result = self.run_script("build.sh", "--with", "ssh-shell", "--ssh-authorized-key", str(public_key))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("-DCONFIG_ZF_SSH_SHELL=y", self.commands())
+        self.assertIn(f'-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE="{public_key}"', self.commands())
 
     def test_build_without_pico_wifi_disables_the_wifi_module(self):
         result = self.run_script("build.sh", "--board", "pico_w", "--without", "wifi")
@@ -580,8 +606,8 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = self.commands()
-        pinned_sdk = self.workspace / "zephyr-sdk-0.17.4"
-        self.assertIn("-m west sdk install --version 0.17.4 --toolchains arm-zephyr-eabi "
+        pinned_sdk = self.workspace / "zephyr-sdk-1.0.1"
+        self.assertIn("-m west sdk install --version 1.0.1 --gnu-toolchains arm-zephyr-eabi "
                       "--personal-access-token mock-token", commands)
         self.assertIn(f"ZEPHYR_SDK_INSTALL_DIR={pinned_sdk}", commands)
         self.assertIn(f"-DZEPHYR_SDK_INSTALL_DIR={pinned_sdk}", commands)
@@ -620,12 +646,12 @@ esac
         self.assertNotIn("-m west flash ", self.commands())
 
     def test_build_cleans_cache_when_cached_sdk_or_toolchain_changes(self):
-        sdk = self.workspace / "sdk-0.17.4"
-        compiler = sdk / "arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc"
+        sdk = self.workspace / "sdk-1.0.1"
+        compiler = sdk / "gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc"
         compiler.parent.mkdir(parents=True)
         compiler.touch()
         compiler.chmod(0o755)
-        (sdk / "sdk_version").write_text("0.17.4\n")
+        (sdk / "sdk_version").write_text("1.0.1\n")
         self.env["ZEPHYR_SDK_INSTALL_DIR"] = str(sdk)
         build_dir = self.root / "build/firmware-pico2-no-storage"
         build_dir.mkdir(parents=True)
@@ -673,7 +699,7 @@ esac
         wrong_sdk = self.workspace / "zephyr-sdk-0.18.0"
         wrong_sdk.mkdir()
         (wrong_sdk / "sdk_version").write_text("0.18.0\n")
-        registered_sdk = self.workspace / "registered" / "zephyr-sdk-0.17.4"
+        registered_sdk = self.workspace / "registered" / "zephyr-sdk-1.0.1"
         self.env["ZEPHYR_SDK_INSTALL_DIR"] = str(wrong_sdk)
         self.env["MOCK_SDK_PATH"] = str(registered_sdk)
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
@@ -722,7 +748,7 @@ esac
         self.assertIn("-DDTC_OVERLAY_FILE=boards/rpi_pico/board.overlay;"
                       "boards/rpi_pico/soc/rp2350.overlay;boards/rpi_pico/storage/sd_spi.overlay ", commands)
         self.assertIn("-DCONF_FILE=prj.conf ", commands)
-        self.assertIn("-m west sdk install --version 0.17.4 --toolchains arm-zephyr-eabi", commands)
+        self.assertIn("-m west sdk install --version 1.0.1 --gnu-toolchains arm-zephyr-eabi", commands)
         self.assertIn("-m west blobs fetch hal_infineon --allow-regex", commands)
         self.assertNotIn("-m west blobs fetch hal_espressif", commands)
         self.assertFalse((self.root / "build/firmware").exists())

@@ -1,0 +1,7 @@
+tests:
+  zephyrforge.ssh_shell:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - ssh
+      - storage

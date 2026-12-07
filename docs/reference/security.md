@@ -31,9 +31,10 @@ That stops passive observers but not an active man-in-the-middle during pairing,
 IP address. See the
 [Bluetooth security properties](bluetooth-le.md#security-properties).
 
-Optional UART and ESP32-S3 raw TCP diagnostic shells are unauthenticated. They are disabled by default; enabling
-the TCP shell exposes plaintext access on port 2323. Use diagnostic shells only in trusted environments, never
-port-forward the TCP shell, and do not enter secrets. See [diagnostic shells](../guides/console.md).
+Optional diagnostic shells are disabled by default. UART requires trusted physical access; network diagnostics
+use SSH encryption and public-key authentication, not the BLE Control key. The plaintext TCP shell and browser
+relays are not supported. SSH host keys remain unencrypted in flash; protect physical access and retain client
+host-key checking. See [diagnostic shells](../guides/console.md) for provisioning, trust and recovery.
 
 Python and .NET bridge hosts bind to loopback. Do not expose or reverse-proxy them to a network without a separate
 authentication design. See the [host API](http-api.md#routes).

@@ -176,9 +176,9 @@ elif [[ "${board:-}" == *_w ]]; then
 fi
 
 sdk=""
-for candidate in "${ZEPHYR_SDK_INSTALL_DIR:-}" "$HOME/zephyr-sdk-0.17.4" /opt/zephyr-sdk-0.17.4; do
-	if [[ -f "$candidate/sdk_version" ]] && [[ "$(<"$candidate/sdk_version")" == 0.17.4 ]] &&
-		[[ -x "$candidate/$toolchain/bin/$toolchain-gcc" ]]; then
+for candidate in "${ZEPHYR_SDK_INSTALL_DIR:-}" "$HOME/zephyr-sdk-1.0.1" /opt/zephyr-sdk-1.0.1; do
+	if [[ -f "$candidate/sdk_version" ]] && [[ "$(<"$candidate/sdk_version")" == 1.0.1 ]] &&
+		[[ -x "$candidate/gnu/$toolchain/bin/$toolchain-gcc" ]]; then
 		sdk="$candidate"
 		break
 	fi
@@ -187,21 +187,21 @@ if [[ -n "$sdk" ]]; then
 	export ZEPHYR_SDK_INSTALL_DIR="$sdk"
 else
 	unset ZEPHYR_SDK_INSTALL_DIR
-	sdk_args=(--version 0.17.4 --toolchains "$toolchain")
+	sdk_args=(--version 1.0.1 --gnu-toolchains "$toolchain")
 	[[ -z "${GH_TOKEN:-}" ]] || sdk_args+=(--personal-access-token "$GH_TOKEN")
 	python -m west sdk install "${sdk_args[@]}"
 	# Read all output: exiting awk early breaks the pipe and pipefail reports west's BrokenPipeError.
 	sdk="$(python -m west sdk list | awk '
-		$0 == "0.17.4:" { selected=1; next }
+		$0 == "1.0.1:" { selected=1; next }
 		selected && /^[^[:space:]]/ { selected=0 }
 		selected && /^[[:space:]]+path:/ {
 			sub(/^[[:space:]]*path:[[:space:]]*/, "")
 			print
 			selected=0
 		}')"
-	if [[ ! -f "$sdk/sdk_version" || "$(<"$sdk/sdk_version")" != 0.17.4 ||
-		! -x "$sdk/$toolchain/bin/$toolchain-gcc" ]]; then
-		printf 'Error: west did not register Zephyr SDK 0.17.4 with %s at a usable path.\n' "$toolchain" >&2
+	if [[ ! -f "$sdk/sdk_version" || "$(<"$sdk/sdk_version")" != 1.0.1 ||
+		! -x "$sdk/gnu/$toolchain/bin/$toolchain-gcc" ]]; then
+		printf 'Error: west did not register Zephyr SDK 1.0.1 with %s at a usable path.\n' "$toolchain" >&2
 		exit 1
 	fi
 	export ZEPHYR_SDK_INSTALL_DIR="$sdk"

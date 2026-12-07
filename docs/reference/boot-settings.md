@@ -142,7 +142,7 @@ incorrect size or CRC mismatch and load complete defaults.
 The record stores profile IDs, not MHz; host protocols carry MHz. Service bits are stored as *disabled* flags:
 zero enables both radios. An erased flash record is invalid; `0xFF` is not itself a valid switch field. Bit 2 and
 other unknown service bits are invalid; the
-[diagnostic TCP shell](../guides/console.md) has no saved switch.
+[SSH diagnostic shell](../guides/console.md) has no saved switch.
 The storage API accepts an empty passphrase or 8-63 non-NUL bytes and requires zero padding.
 USB staging is stricter: its specification requires printable ASCII.
 Any 32-byte key value is representable, including all zero; clearing it removes the presence flag and zeros
@@ -173,8 +173,9 @@ default-reset behavior; it MUST NOT silently reinterpret a previous record.
 ## Flash reservation
 
 The record lives at offset `0` of the devicetree `storage_partition`. On the `esp32s3_devkitc/esp32s3/procpu`
-target, the N16R8 partition layout reserves 192 KiB at `0xFB0000`. Only the first
-4 KiB sector is used. The offset comes from board configuration, not a fixed application address.
+target, the N16R8 partition layout reserves one 4 KiB sector at `0xFB0000`.
+The separate SSH key partition is described in the [diagnostic shell guide](../guides/console.md#key-storage-and-recovery).
+The offset comes from board configuration, not a fixed application address.
 
 - The build uses ESP simple boot, so the image is flashed at `CONFIG_FLASH_LOAD_OFFSET` (`0x0`).
   Build validation rejects a firmware image that would reach `storage_partition`.

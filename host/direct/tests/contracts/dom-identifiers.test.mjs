@@ -7,7 +7,7 @@ import test from "node:test";
 
 test("HTML IDs are unique and static JavaScript selectors resolve to a page element", () => {
   const root = new URL("../../", import.meta.url);
-  const pages = ["web/index.html", "web/console.html"];
+  const pages = ["web/index.html"];
   const ids = new Set();
   for (const page of pages) {
     const html = readFileSync(new URL(page, root), "utf8");

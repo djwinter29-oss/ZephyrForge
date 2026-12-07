@@ -715,60 +715,6 @@ def check_live_region_updates_are_stable(page: Page, origin: str, host_name: str
     print(f"{host_name}: PASS unchanged live regions are not rewritten during polling")
 
 
-def check_shell_link_focus_survives_poll(page: Page, origin: str, host_name: str) -> None:
-    """Keep keyboard focus on the Wi-Fi shell link when its status is refreshed."""
-    page.goto(origin)
-    page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.evaluate("""() => {
-        const board = window.sharedBrowserState.connected;
-        board.board_configuration.radios = 1;
-        Object.assign(board.wireless, { ssid: 'focus-network', wifi_enabled: true,
-            wifi_state: 'connected', ipv4: '192.0.2.2' });
-        document.dispatchEvent(new Event('visibilitychange'));
-    }""")
-    page.wait_for_selector("#wifi-shell-action")
-    page.wait_for_timeout(50)
-    link = page.locator("#wifi-shell-action")
-    expect(link).to_have_text("Open Wi-Fi shell")
-    assert link.get_attribute("target") == "_blank"
-    assert link.get_attribute("rel") == "noopener noreferrer"
-    assert link.get_attribute("aria-label") == "Open Wi-Fi shell through focus-network (192.0.2.2)"
-    expect(page.locator("#wifi-state")).to_have_text("focus-network (192.0.2.2)")
-    page.locator("#wifi-shell-action").focus()
-    before = page.evaluate("""() => {
-        window.focusedShellLink = document.querySelector('#wifi-shell-action');
-        const reads = window.sharedBrowserState.statusReads;
-        document.dispatchEvent(new Event('visibilitychange'));
-        return reads;
-    }""")
-    page.wait_for_function("(reads) => window.sharedBrowserState.statusReads > reads", arg=before)
-    focused = page.evaluate("() => document.activeElement === window.focusedShellLink")
-    assert focused, "a status poll must not move keyboard focus away from the unchanged shell link"
-    print(f"{host_name}: PASS Wi-Fi shell-link focus survives a status poll")
-
-
-def check_console_brand_keyboard_focus(page: Page, origin: str, host_name: str) -> None:
-    """Keep the linked shell-page brand visibly focused against the dark header."""
-    page.goto(f"{origin}/console?board=browser-board")
-    page.keyboard.press("Tab")
-    brand = page.locator("a.brand")
-    assert brand.evaluate("(node) => node === document.activeElement")
-    contrast = brand.evaluate("""node => {
-        const parse = colour => colour.match(/[\\d.]+/g).slice(0, 3).map(Number);
-        const luminance = colour => parse(colour).map(value => {
-            value /= 255;
-            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-        }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-        const style = getComputedStyle(node);
-        const foreground = luminance(style.outlineColor);
-        const background = luminance(getComputedStyle(node.parentElement).backgroundColor);
-        return {width: style.outlineWidth, ratio: (Math.max(foreground, background) + 0.05)
-            / (Math.min(foreground, background) + 0.05)};
-    }""")
-    assert contrast["width"] == "3px" and contrast["ratio"] >= 3, contrast
-    print(f"{host_name}: PASS linked shell brand has a high-contrast keyboard focus indicator")
-
-
 def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
     """Prove optional diagnostic failures do not invent observed states or discard the settings draft."""
     page.goto(origin)
@@ -970,12 +916,8 @@ def main() -> None:
                         check_active_wifi_progress(page, origin, label)
                         check_hidden_display_and_responsive_confirmation(page, origin, label)
                         check_live_region_updates_are_stable(page, origin, label)
-                        check_shell_link_focus_survives_poll(page, origin, label)
                         check_recovery_presentation(page, origin, label)
-                        console = page.request.get(f"{origin}/console")
-                        assert console.status == 200
-                        assert "<h1>Wi-Fi shell</h1>" in console.text()
-                        check_console_brand_keyboard_focus(page, origin, label)
+                        assert page.request.get(f"{origin}/console").status == 404
                         assert not errors, errors
             finally:
                 browser.close()

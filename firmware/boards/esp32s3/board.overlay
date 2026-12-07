@@ -11,6 +11,20 @@
 
 #include <espressif/partitions_0x0_amp_16M.dtsi>
 
+&storage_partition {
+	reg = <0xfb0000 0x1000>;
+};
+
+&flash0 {
+	partitions {
+		ssh_partition: partition@fb1000 {
+			compatible = "zephyr,mapped-partition";
+			label = "ssh-keys";
+			reg = <0xfb1000 0x3000>;
+		};
+	};
+};
+
 &psram0 {
 	size = <DT_SIZE_M(8)>;
 };

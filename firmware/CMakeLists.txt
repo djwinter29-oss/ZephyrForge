@@ -14,6 +14,36 @@ endif()
 if(NOT CONFIG_ZF_USB_HID)
   message(FATAL_ERROR "Firmware needs the USB HID management link: enable CONFIG_ZF_USB_HID")
 endif()
+if(CONFIG_SHELL_BACKEND_TELNET)
+  message(FATAL_ERROR "Plaintext network shells are not supported; use CONFIG_ZF_SSH_SHELL")
+endif()
+if(CONFIG_ZF_SSH_SHELL)
+  if(CONFIG_NVS_INIT_BAD_MEMORY_REGION)
+    message(FATAL_ERROR "SSH host-key storage must not automatically format corrupt NVS regions")
+  endif()
+  if(CONFIG_TEST_RANDOM_GENERATOR OR
+     (CONFIG_WIFI_ESP32 AND NOT CONFIG_ESP32_WIFI_STA_POWER_SAVE_NONE))
+    message(FATAL_ERROR "SSH requires production entropy and ESP32 Wi-Fi modem sleep disabled")
+  endif()
+  if(NOT IS_ABSOLUTE "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}" OR
+     NOT EXISTS "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}")
+    message(FATAL_ERROR "SSH requires an absolute CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE path to a PEM public key")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}")
+  file(SIZE "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}" zf_ssh_public_key_size)
+  if(zf_ssh_public_key_size GREATER 1024)
+    message(FATAL_ERROR "SSH authorized public key exceeds 1024 bytes")
+  endif()
+  file(READ "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}" zf_ssh_public_key)
+  if(NOT zf_ssh_public_key MATCHES "^-----BEGIN (RSA )?PUBLIC KEY-----" OR
+     zf_ssh_public_key MATCHES "PRIVATE KEY")
+    message(FATAL_ERROR "SSH authorized key must be a PEM public key, never a private key")
+  endif()
+  generate_inc_file_for_target(app "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}"
+    "${PROJECT_BINARY_DIR}/include/generated/zf_ssh_authorized_key.inc")
+  target_include_directories(app PRIVATE "${PROJECT_BINARY_DIR}/include/generated")
+  target_sources(app PRIVATE src/transport/ssh_shell.c)
+endif()
 # Kconfig symbols are the only firmware module switches.
 if(CONFIG_ZF_STORAGE_BENCHMARK)
   target_compile_definitions(app PRIVATE
@@ -36,7 +66,7 @@ if(CONFIG_SOC_FAMILY_RPI_PICO)
   else()
     set(zf_board ZF_BOARD_PICO)
   endif()
-  if(CONFIG_ZF_WIFI)
+  if(CONFIG_ZF_PICO_NETWORK_RANDOM)
     set(zf_pico_rand ${ZEPHYR_HAL_RPI_PICO_MODULE_DIR}/src/rp2_common/pico_rand)
     target_sources(app PRIVATE src/drivers/random_rpi_pico.c ${zf_pico_rand}/rand.c)
     target_include_directories(app PRIVATE ${zf_pico_rand}/include
@@ -107,12 +137,6 @@ target_sources(app PRIVATE
 target_sources_ifdef(CONFIG_ZF_SETTINGS_SAVE app PRIVATE src/settings/settings_flash_write.c)
 target_sources_ifdef(CONFIG_ZF_LED app PRIVATE src/platform/led.c)
 target_include_directories(app PRIVATE src)
-# The pinned ESP32-S3 HAL leaves the PHY library's weak sensor-power hooks linked. They power the die-temperature
-# sensor off during Wi-Fi modem sleep, and the next telemetry read then spins with interrupts locked. The HAL
-# override reference-counts that power instead.
-if(CONFIG_ESP32_TEMP AND CONFIG_SOC_ESP32S3)
-  target_sources(app PRIVATE ${ZEPHYR_HAL_ESPRESSIF_MODULE_DIR}/components/esp_phy/src/phy_override.c)
-endif()
 # Release builds pass the tag version; other builds use the development default.
 if(NOT DEFINED ZEPHYRFORGE_VERSION)
   set(ZEPHYRFORGE_VERSION "$ENV{ZEPHYRFORGE_VERSION}")

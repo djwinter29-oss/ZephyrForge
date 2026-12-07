@@ -1,16 +1,16 @@
 diff --git a/drivers/disk/sdmmc_stm32.c b/drivers/disk/sdmmc_stm32.c
-index ed3f9a75..313f73fb 100644
+index a933faa9f..f647381d1 100644
 --- a/drivers/disk/sdmmc_stm32.c
 +++ b/drivers/disk/sdmmc_stm32.c
-@@ -16,6 +16,7 @@
- #include <zephyr/drivers/reset.h>
+@@ -18,6 +18,7 @@
  #include <zephyr/logging/log.h>
  #include <zephyr/irq.h>
+ #include <zephyr/cache.h>
 +#include <zephyr/sys/byteorder.h>
  #include <soc.h>
  #include <stm32_ll_rcc.h>
  
-@@ -105,6 +106,7 @@ struct stm32_sdmmc_priv {
+@@ -99,6 +100,7 @@ struct stm32_sdmmc_priv {
  	struct k_sem sync;
  	HandleTypeDef hsd;
  	int status;
@@ -18,7 +18,7 @@ index ed3f9a75..313f73fb 100644
  	struct k_work work;
  	struct gpio_callback cd_cb;
  	struct gpio_dt_spec cd;
-@@ -398,6 +400,7 @@ static int stm32_sdmmc_access_init(struct disk_info *disk)
+@@ -396,6 +398,7 @@ static int stm32_sdmmc_access_init(struct disk_info *disk)
  	}
  
  	priv->status = DISK_STATUS_UNINIT;
@@ -26,7 +26,7 @@ index ed3f9a75..313f73fb 100644
  
  #if STM32_SDMMC_USE_DMA
  	err = stm32_sdmmc_dma_init(priv);
-@@ -449,6 +452,7 @@ static int stm32_sdmmc_access_init(struct disk_info *disk)
+@@ -447,6 +450,7 @@ static int stm32_sdmmc_access_init(struct disk_info *disk)
  	stm32_sdmmc_fc_enable(priv);
  #endif
  
@@ -34,7 +34,7 @@ index ed3f9a75..313f73fb 100644
  	priv->status = DISK_STATUS_OK;
  	return 0;
  error:
-@@ -490,6 +494,7 @@ static int stm32_sdmmc_access_deinit(struct stm32_sdmmc_priv *priv)
+@@ -488,6 +492,7 @@ static int stm32_sdmmc_access_deinit(struct stm32_sdmmc_priv *priv)
  	stm32_sdmmc_pwr_off(priv);
  
  	priv->status = DISK_STATUS_UNINIT;
@@ -42,7 +42,7 @@ index ed3f9a75..313f73fb 100644
  	return 0;
  }
  
-@@ -510,6 +515,64 @@ static int stm32_sdmmc_is_card_in_transfer(HandleTypeDef *hsd)
+@@ -508,6 +513,64 @@ static int stm32_sdmmc_is_card_in_transfer(HandleTypeDef *hsd)
  #endif
  }
  
@@ -107,8 +107,8 @@ index ed3f9a75..313f73fb 100644
  static int stm32_sdmmc_read_blocks(HandleTypeDef *hsd, uint8_t *data_buf,
  				   uint32_t start_sector, uint32_t num_sector)
  {
-@@ -559,12 +622,16 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
- 	}
+@@ -566,12 +629,16 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
+ 	sys_cache_data_flush_and_invd_range((void *)data_buf, BLOCKSIZE * num_sector);
  #endif
  
 +	k_sem_reset(&priv->sync);
@@ -123,9 +123,9 @@ index ed3f9a75..313f73fb 100644
 +		goto end;
 +	}
  
- #if STM32_SDMMC_USE_DMA_SHARED
- 	if (HAL_DMA_DeInit(&priv->dma_txrx_handle) != HAL_OK) {
-@@ -579,7 +646,9 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
+ #if STM32_SDMMC_USE_DMA || IS_ENABLED(DT_PROP(DT_DRV_INST(0), idma))
+ 	/* Invalidate again after the operation is complete, to protect against
+@@ -597,7 +664,9 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
  		goto end;
  	}
  
@@ -136,8 +136,8 @@ index ed3f9a75..313f73fb 100644
  	}
  
  end:
-@@ -638,12 +707,16 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
- 	}
+@@ -662,12 +731,16 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
+ 	sys_cache_data_flush_range((void *)data_buf, BLOCKSIZE * num_sector);
  #endif
  
 +	k_sem_reset(&priv->sync);
@@ -154,7 +154,7 @@ index ed3f9a75..313f73fb 100644
  
  #if STM32_SDMMC_USE_DMA_SHARED
  	if (HAL_DMA_DeInit(&priv->dma_txrx_handle) != HAL_OK) {
-@@ -659,7 +732,9 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
+@@ -683,7 +756,9 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
  		goto end;
  	}
  
@@ -165,7 +165,18 @@ index ed3f9a75..313f73fb 100644
  	}
  
  end:
-@@ -702,6 +777,21 @@ static int stm32_sdmmc_access_ioctl(struct disk_info *disk, uint8_t cmd,
+@@ -712,7 +787,9 @@ static int stm32_sdmmc_access_erase(struct disk_info *disk, uint32_t sector, uin
+ 		goto end;
+ 	}
+ 
+-	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
++	err = stm32_sdmmc_wait_transfer_ready(priv);
++	if (err != 0) {
++		err = stm32_sdmmc_fail_transfer(priv, "erase");
+ 	}
+ 
+ end:
+@@ -756,6 +833,21 @@ static int stm32_sdmmc_access_ioctl(struct disk_info *disk, uint8_t cmd,
  	case DISK_IOCTL_GET_ERASE_BLOCK_SZ:
  		*(uint32_t *)buff = 1;
  		break;
@@ -187,7 +198,7 @@ index ed3f9a75..313f73fb 100644
  	case DISK_IOCTL_CTRL_SYNC:
  		/* we use a blocking API, so nothing to do for sync */
  		break;
-@@ -964,6 +1054,7 @@ static struct stm32_pclken pclken_sdmmc[] = STM32_DT_INST_CLOCKS(0);
+@@ -1012,6 +1104,7 @@ static struct stm32_pclken pclken_sdmmc[] = STM32_DT_INST_CLOCKS(0);
  
  static struct stm32_sdmmc_priv stm32_sdmmc_priv_1 = {
  	.irq_config = stm32_sdmmc_irq_config_func,

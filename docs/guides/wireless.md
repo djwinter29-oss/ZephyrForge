@@ -75,7 +75,7 @@ network band, SSID, password, DHCP service, and [UART log](console.md#uart).
 For a timed-out command or dropped connection, follow
 [dashboard recovery](dashboard-use.md#recover-after-a-timeout).
 
-On ESP32-S3, the [raw TCP diagnostic shell](console.md#raw-tcp) is reachable on a usable IPv4 connection, including
+When compiled, the [SSH diagnostic shell](console.md#ssh) is reachable on a usable IPv4 connection, including
 a temporary test join.
 
 ### Failed provisioning in Direct

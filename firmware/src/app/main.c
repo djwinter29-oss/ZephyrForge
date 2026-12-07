@@ -8,6 +8,7 @@
 #include "management/telemetry.h"
 #include "transport/usb_device.h"
 #include "transport/ble_gatt.h"
+#include "transport/ssh_shell.h"
 #include "wifi/wifi.h"
 #include "app/version.h"
 #include "app/runtime.h"
@@ -49,6 +50,7 @@ int main(void)
 		printk("USB HID unavailable\n");
 	}
 	zf_storage_start();
+	zf_ssh_shell_init();
 
 	while (true) {
 		zf_app_lock();

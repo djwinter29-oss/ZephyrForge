@@ -3,7 +3,7 @@ manifest:
   projects:
     - name: zephyr
       url: https://github.com/zephyrproject-rtos/zephyr
-      revision: 28af05ca658cbacf745fd5b099566311c58ccb1d
+      revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966
       import:
         name-allowlist:
           - hal_espressif
@@ -13,5 +13,7 @@ manifest:
           - cmsis_6
           - fatfs
           - mbedtls
+          - tf-psa-crypto
+          - tf-psa-crypto-drivers
   self:
     path: zephyrforge

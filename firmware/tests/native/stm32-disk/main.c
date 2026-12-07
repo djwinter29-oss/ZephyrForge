@@ -13,7 +13,7 @@ static struct {
 	enum completion completion;
 	HAL_SD_CardStateTypeDef card_state;
 	HAL_StatusTypeDef init_result;
-	int reads, writes, aborts, deinits;
+	int reads, writes, erases, aborts, deinits;
 	const uint8_t *last_buf;
 } hal;
 static SDMMC_TypeDef regs;
@@ -31,12 +31,12 @@ int pinctrl_lookup_state(const struct pinctrl_dev_config *config, uint8_t id,
 }
 
 static int clk_on(const struct device *d, clock_control_subsys_t s) { return 0; }
-static const struct clock_control_driver_api clk_api = { .on = clk_on, .off = clk_on };
+static DEVICE_API(clock_control, clk_api) = { .on = clk_on, .off = clk_on };
 DEVICE_DT_DEFINE(DT_NODELABEL(rcc), NULL, NULL, NULL, NULL, PRE_KERNEL_1, 0, &clk_api);
 
 static int rst_toggle(const struct device *d, uint32_t id) { return 0; }
 static int rst_status(const struct device *d, uint32_t id, uint8_t *s) { *s = 0; return 0; }
-static const struct reset_driver_api rst_api = {
+static DEVICE_API(reset, rst_api) = {
 	.status = rst_status, .line_assert = rst_toggle, .line_deassert = rst_toggle,
 	.line_toggle = rst_toggle,
 };
@@ -60,6 +60,11 @@ HAL_StatusTypeDef HAL_SD_GetCardInfo(SD_HandleTypeDef *h, HAL_SD_CardInfoTypeDef
 }
 void HAL_SD_IRQHandler(SD_HandleTypeDef *h) {}
 HAL_SD_CardStateTypeDef HAL_SD_GetCardState(SD_HandleTypeDef *h) { return hal.card_state; }
+HAL_StatusTypeDef HAL_SD_Erase(SD_HandleTypeDef *h, uint32_t first, uint32_t last)
+{
+	hal.erases++;
+	return HAL_OK;
+}
 
 /* Worst case: abort reports failure and leaves the data path enabled. */
 HAL_StatusTypeDef HAL_SD_Abort(SD_HandleTypeDef *h) { hal.aborts++; return HAL_TIMEOUT; }
@@ -193,5 +198,18 @@ ZTEST(stm32_disk, test_stuck_card_ready_times_out_without_replay)
 	hal.card_state = HAL_SD_CARD_PROGRAMMING;
 	zassert_equal(disk_access_write("SD", buf, 0, 1), -ETIMEDOUT);
 	zassert_equal(hal.writes, 1);
+	assert_fenced();
+}
+
+ZTEST(stm32_disk, test_erase_ready_wait_is_bounded_without_replay)
+{
+	zassert_ok(disk_access_erase("SD", 0, 1, DISK_ACCESS_ERASE_PHYSICAL));
+	zassert_equal(hal.erases, 1);
+	hal.card_state = HAL_SD_CARD_PROGRAMMING;
+	int64_t start = k_uptime_get();
+
+	zassert_equal(disk_access_erase("SD", 0, 1, DISK_ACCESS_ERASE_PHYSICAL), -ETIMEDOUT);
+	zassert_between_inclusive(k_uptime_get() - start, 1000, 3000);
+	zassert_equal(hal.erases, 2);
 	assert_fenced();
 }

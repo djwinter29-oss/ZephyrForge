@@ -56,12 +56,7 @@ def check_accessibility(browser: Browser, origin: str, errors: list[str]) -> Non
                                          f"{dialog_id or 'dashboard'}: {audit}")
                 if dialog_id:
                     page.evaluate("(id) => document.querySelector(`#${id}`).close()", dialog_id)
-            page.goto(f"{origin}/web/console.html")
-            page.add_script_tag(url=f"{origin}/tests/browser/vendor/axe.min.js")
-            audit = audit_accessibility(page)
-            if audit:
-                raise AssertionError(f"axe-core violations in {scheme} mode for console page: {audit}")
-    print("PASS axe-core WCAG 2.1 A/AA and best-practice checks for both pages and all dialogs in light/dark modes")
+    print("PASS axe-core WCAG 2.1 A/AA and best-practice checks for the dashboard and all dialogs in light/dark modes")
 
 
 def audit_accessibility(page):

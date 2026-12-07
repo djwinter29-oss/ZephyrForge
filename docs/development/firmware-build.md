@@ -15,8 +15,8 @@ For application changes and portable tests, see [firmware development](firmware.
 
 Run the wrapper from the repository root. The first build needs network access and several GB of free space.
 The wrapper prepares the Zephyr workspace and Python virtual environment, installs west 1.5.0 and the manifest
-dependencies, and applies the project's Zephyr patches. The `west.yml` manifest pins Zephyr 4.3.2 to immutable
-commit `28af05ca658cbacf745fd5b099566311c58ccb1d` and imports its modules.
+dependencies, and applies the project's Zephyr patches. The `west.yml` manifest pins Zephyr 4.5.0 to immutable
+commit `41d10b59730406bbab4ca9f1fbbe9e96aafb4966` and imports its modules.
 On Debian/Ubuntu-compatible Linux, the wrapper installs missing host packages through `apt-get`. On other
 systems, install the prerequisites it reports with your package manager.
 
@@ -57,9 +57,9 @@ to omit a module or `--with MODULE` to explicitly enable one (both are repeatabl
 
 | Module/feature | Kconfig symbol | Default | Effect when omitted |
 | --- | --- | --- | --- |
-| `wifi` | `CONFIG_ZF_WIFI` | ESP32 and W boards | No Wi-Fi stack; `tcp-shell` cannot be enabled |
+| `wifi` | `CONFIG_ZF_WIFI` | ESP32 and W boards | No Wi-Fi stack; `ssh-shell` cannot be enabled |
 | `bluetooth` | `CONFIG_ZF_BLUETOOTH` | ESP32-S3 | No BLE peripheral or Control-key authentication |
-| `tcp-shell` | `CONFIG_ZF_TCP_SHELL` | Off | No unauthenticated plaintext TCP diagnostic shell |
+| `ssh-shell` | `CONFIG_ZF_SSH_SHELL` | Off | No SSH diagnostic shell |
 | UART shell | `CONFIG_ZF_UART_SHELL` | Off | No UART diagnostic shell |
 | CPU load | `CONFIG_ZF_CPU_LOAD` | On | Runtime accounting is disabled and telemetry reports load unavailable |
 | Die temperature | `CONFIG_ZF_TEMPERATURE` | Boards with a temperature sensor node | Sampling omitted; telemetry unavailable |
@@ -75,9 +75,10 @@ number of filesystem operations.
 Telemetry Report `3` remains available in every image because hosts use its uptime to track device freshness.
 CPU-load and die-temperature fields independently report unavailable when their modules are omitted.
 
-Diagnostic shells are disabled by default. `--with uart-shell` and `--with tcp-shell` enable them; the TCP shell
-requires Wi-Fi and is unauthenticated plaintext for trusted networks only. A UART-shell build without the TCP shell
-also includes the kernel shell; its `kernel thread stacks` command reports each thread's unused stack.
+Diagnostic shells are disabled by default. `--with uart-shell` enables local diagnostics. `--with ssh-shell`
+requires Wi-Fi, a dedicated SSH key partition and `--ssh-authorized-key PEM_FILE`; see
+[SSH provisioning](../guides/console.md#ssh). A UART-shell build without SSH also includes the kernel shell;
+its `kernel thread stacks` command reports each thread's unused stack.
 
 USB HID management is always built and needs the board overlay's HID node; the build fails without it. SD storage
 (`CONFIG_ZF_STORAGE`) follows the storage overlay selected by `--storage`. Storage never enables FAT formatting;
@@ -91,7 +92,7 @@ The benchmark chunk-size choice adds `-benchmark-BYTES`.
 
 Kconfig owns module dependencies and hardware availability. The wrapper configures first and stops before
 compiling when the resolved configuration does not honor a `--with`, `--without` or chunk-size choice, for example
-`--with wifi` on a board without a Wi-Fi radio or `--with tcp-shell` together with `--without wifi`.
+`--with wifi` on a board without a Wi-Fi radio or `--with ssh-shell` together with `--without wifi`.
 
 Omitting a module at build time does not modify saved settings. To enable it again on a supported board, rebuild
 with `--with MODULE` or omit the corresponding `--without` switch.
@@ -121,7 +122,8 @@ A successful build checks software only, not physical wiring, card detection, mo
 CI builds the supported targets, builds representative Wi-Fi, Bluetooth, MSC and settings-save-disabled variants,
 and packages default images with build identity and available dependency license notices. The build receipt records
 the resolved west manifest, generated `.config` and `zephyr.dts` digests, Python package/version inventory, actual
-compiler and build-tool versions, and the Zephyr patch-set digest. Firmware packages retain the frozen manifest,
+compiler and build-tool versions, the Zephyr patch-set digest and, for SSH images, the authorized public-key digest.
+Firmware packages retain the frozen manifest,
 configuration, device tree, Python inventory and machine-readable receipt alongside the image; see the
 [release package contents](releases.md#release-assets) and the linked flashing guides.
 Release and preflight builds reject a dirty or mismatched source checkout, dependency edits beyond approved patches,
@@ -196,6 +198,9 @@ west build when a configuration outside the wrapper options is required.
 `VENV_DIR` selects another venv; relative paths are resolved from the current directory. The scripts do not
 automatically select an unrelated active venv. To run manual west commands, activate the workspace venv yourself.
 
+When upgrading the pinned Zephyr baseline, preserve local dependency edits and use a separate workspace rather
+than resetting a patched checkout. Use fresh build directories and the matching SDK.
+
 For a moved checkout, the wrappers update `manifest.path` only if its old directory no longer exists and a local
 firmware build cache identifies it as the previous application source. They do not redirect another manifest
 checkout. A relocated build cache is cleaned only in the selected build directory, never at its old cached path.
@@ -208,8 +213,8 @@ Use the [manual workspace setup](#manual-workspace-setup) to manage dependencies
 ## Manual workspace setup
 
 Use this instead of automatic setup when you need to manage dependencies yourself. The Linux example uses
-Python 3.12, Zephyr 4.3.2, and Zephyr SDK 0.17.4. Install Zephyr's
-[host prerequisites](https://docs.zephyrproject.org/4.3.0/develop/getting_started/index.html), including CMake,
+Python 3.12, Zephyr 4.5.0, and Zephyr SDK 1.0.1. Install Zephyr's
+[host prerequisites](https://docs.zephyrproject.org/4.5.0/develop/getting_started/index.html), including CMake,
 Ninja, the device-tree compiler, compiler utilities, and Python venv support.
 
 Run manual `west` commands from the workspace root with the application checkout named `zephyrforge`.
@@ -233,7 +238,7 @@ For ESP32-S3, install the Espressif requirements, radio blobs, and Xtensa toolch
 ```sh
 python -m pip install -r modules/hal/espressif/zephyr/requirements.txt
 west blobs fetch hal_espressif
-west sdk install --version 0.17.4 --toolchains xtensa-espressif_esp32s3_zephyr-elf
+west sdk install --version 1.0.1 --gnu-toolchains xtensa-espressif_esp32s3_zephyr-elf
 ```
 
 Pico boards use `arm-zephyr-eabi` and do not need Espressif requirements or blobs; W boards need the

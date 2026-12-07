@@ -96,7 +96,6 @@ class DirectServerTests(unittest.TestCase):
         self.assertEqual(cached_status, 304)
         self.assertEqual(cached_headers["Cache-Control"], "no-cache")
         self.assertFalse(cached_body)
-        self.assertEqual(self.fetch("/api/console/capabilities")[1]["Cache-Control"], "no-store")
 
     def test_development_type_configuration_is_not_served(self):
         self.assertEqual(self.fetch("/js/tsconfig.json")[0], 404)
@@ -110,44 +109,15 @@ class DirectServerTests(unittest.TestCase):
         for method in ("POST", "PUT", "DELETE", "PATCH"):
             self.assertEqual(self.fetch("/", method)[0], 405, method)
 
-    def test_console_capability_assets_and_origin_fence(self):
-        status, _, body = self.fetch("/api/console/capabilities")
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {"available": True})
-        for path in ("/console.html", "/css/console.css", "/js/console.mjs", "/js/ui/console/console-session.mjs"):
-            self.assertEqual(self.fetch(path)[0], 200, path)
-        for headers in ({"Origin": "https://foreign.example"}, {"Host": "foreign.example"}):
-            self.assertEqual(self.fetch("/api/console", "POST", {"ipv4": "192.168.1.9"}, headers)[0], 403)
-        self.assertEqual(self.fetch("/api/console", "PATCH")[0], 405)
+    def test_console_relay_is_unreachable(self):
+        for path in ("/console.html", "/js/console.mjs", "/api/console", "/api/console/capabilities"):
+            self.assertEqual(self.fetch(path)[0], 404, path)
+        self.assertEqual(self.fetch("/api/console", "POST", {"ipv4": "192.168.1.9"})[0], 405)
 
-    def test_console_requires_a_private_reported_target_and_strict_packet(self):
-        with patch.object(self.server.console, "open", return_value="opaque-session") as connect:
-            for body in ({}, {"ipv4": "127.0.0.1"}, {"ipv4": "8.8.8.8"}, {"ipv4": "0.0.0.1"},
-                         {"ipv4": "192.168.1.9", "port": 80}, {"ipv4": True}):
-                self.assertEqual(self.fetch("/api/console", "POST", body)[0], 400, body)
-            connect.assert_not_called()
-            status, _, body = self.fetch("/api/console", "POST", {"ipv4": "192.168.1.9"})
-            self.assertEqual(status, 200)
-            self.assertEqual(json.loads(body), {"session": "opaque-session", "ipv4": "192.168.1.9"})
-            connect.assert_called_once_with("192.168.1.9")
-        self.assertEqual(self.fetch("/api/console?session=ignored")[0], 409)
-        with patch.object(self.server.console, "write", return_value=5) as write:
-            status, _, body = self.fetch("/api/console/input", "POST", {"data": "aGVscA0="},
-                                         {"X-Console-Session": "owned"})
-            self.assertEqual(status, 200)
-            self.assertEqual(json.loads(body), {"written": 5})
-            write.assert_called_once_with("owned", b"help\r")
-            self.assertEqual(self.fetch("/api/console/input", "POST", {"data": "%%%"},
-                                         {"X-Console-Session": "owned"})[0], 400)
-            self.assertEqual(write.call_count, 1)
-        self.assertEqual(self.fetch("/api/console", "PUT", {"data": "aA=="})[0], 405)
-
-    def test_bind_failure_preserves_the_error_and_closes_the_relay(self):
-        with patch("host.direct.server._CONSOLE_MODULE.ConsoleBridge") as bridge, \
-                patch("host.direct.server.TCPServer.server_bind", side_effect=OSError("address unavailable")), \
+    def test_bind_failure_preserves_the_error(self):
+        with patch("host.direct.server.TCPServer.server_bind", side_effect=OSError("address unavailable")), \
                 self.assertRaisesRegex(OSError, "address unavailable"):
             create_server("127.0.0.1", 0, _DEFAULT_WEB_ROOT)
-        bridge.return_value.close_all.assert_called_once_with()
 
     def test_server_factory_rejects_unsupported_bind_address(self):
         for bind in ("0.0.0.0", "192.168.1.2", "localhost", "::1", "127.0.0.2"):
@@ -159,10 +129,9 @@ class DirectServerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copyfile(source / "server.py", root / "server.py")
-            shutil.copyfile(source.parent / "python/src/zephyrforge/dashboard/console.py", root / "console_bridge.py")
             shutil.copytree(source / "web", root / "web")
             script = """
-import json, runpy, threading, urllib.request
+import runpy, threading, urllib.request
 from unittest.mock import patch
 with patch("socket.getfqdn", side_effect=AssertionError("Local startup must not require reverse DNS")):
     module = runpy.run_path("server.py")
@@ -171,11 +140,8 @@ thread = threading.Thread(target=server.serve_forever)
 thread.start()
 try:
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    for path in ("/console.html", "/js/console.mjs", "/js/ui/console/console-session.mjs"):
-        with urllib.request.urlopen(base + path, timeout=2) as response:
-            assert response.status == 200 and response.read()
-    with urllib.request.urlopen(base + "/api/console/capabilities", timeout=2) as response:
-        assert json.load(response) == {"available": True}
+    with urllib.request.urlopen(base + "/index.html", timeout=2) as response:
+        assert response.status == 200 and response.read()
 finally:
     server.shutdown()
     server.server_close()

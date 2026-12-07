@@ -38,7 +38,7 @@ flowchart LR
     BLE --> App
     UART --> Console
     UART --> ROM
-    TCP["Raw TCP diagnostic client"] -->|Wi-Fi| Console
+    SSH["SSH diagnostic client"] -->|SSH over Wi-Fi| Console
 ```
 
 USB HID and BLE share ZephyrForge report payloads and Control semantics, defined by the
@@ -61,7 +61,7 @@ their driver integration.
 | USB HID and BLE | Transport framing, read snapshots, publication/polling, and connection lifecycle |
 | BLE authentication | Session unlock and per-command HMAC proofs |
 | Wi-Fi | Saved-network joins, candidate tests and scans |
-| Diagnostic shells | Native UART and raw TCP inspection without application mutations ([console](../guides/console.md)) |
+| Diagnostic shells | Native UART and authenticated SSH inspection without application mutations ([console](../guides/console.md)) |
 | Telemetry | CPU load, temperature and clock sampling |
 | Storage | Runtime SD detection, disk/FAT lifecycle and exclusive ownership for USB or media jobs |
 | Benchmark | Request/status ownership, portable transfer/verification engine and FatFs file adapter |
@@ -134,6 +134,8 @@ Keep this order when adding cross-service calls.
   latency-sensitive system work queue. Stack budgets are not reduced until high-water measurements cover supported
   targets and worst-case operations; native simulation cannot establish MCU stack requirements. The
   [UART diagnostic shell](firmware-build.md#optional-modules) reports them.
+- **SSH** initializes its persistent host identity on a dedicated startup thread outside the application lock.
+  Initialization failure leaves SSH unavailable without disabling USB management.
 
 ### Command completion and recovery
 

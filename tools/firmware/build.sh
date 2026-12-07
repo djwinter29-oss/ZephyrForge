@@ -7,9 +7,10 @@ conf=prj.conf
 disabled=()
 enabled=()
 benchmark_chunk_size=""
-module_names=(wifi bluetooth tcp-shell uart-shell cpu-load temperature settings-save usb-msc benchmark led)
+ssh_authorized_key=""
+module_names=(wifi bluetooth ssh-shell uart-shell cpu-load temperature settings-save usb-msc benchmark led)
 module_symbols=(
-	WIFI BLUETOOTH TCP_SHELL UART_SHELL CPU_LOAD TEMPERATURE SETTINGS_SAVE
+	WIFI BLUETOOTH SSH_SHELL UART_SHELL CPU_LOAD TEMPERATURE SETTINGS_SAVE
 	USB_MSC STORAGE_BENCHMARK LED
 )
 
@@ -50,6 +51,15 @@ while (($#)); do
 			}
 			enabled+=("$2")
 			shift 2 ;;
+		--ssh-authorized-key)
+			(($# >= 2)) || { printf 'Error: --ssh-authorized-key requires a PEM public key file.\n' >&2; exit 1; }
+			[[ -f "$2" ]] || { printf 'Error: SSH public key file not found: %s\n' "$2" >&2; exit 1; }
+			ssh_authorized_key="$(realpath "$2")"
+			[[ "$ssh_authorized_key" != *\"* && "$ssh_authorized_key" != *\\* &&
+			   "$ssh_authorized_key" != *$'\n'* && "$ssh_authorized_key" != *';'* ]] || {
+				printf 'Error: unsupported characters in SSH public key path.\n' >&2; exit 1;
+			}
+			shift 2 ;;
 		--benchmark-chunk-size)
 			(($# >= 2)) || { printf 'Error: --benchmark-chunk-size requires a byte count.\n' >&2; exit 1; }
 			if [[ ! "$2" =~ ^[0-9]+$ ]]; then
@@ -67,13 +77,22 @@ while (($#)); do
 				'Usage: bash tools/firmware/build.sh [--board BOARD] [--storage PROFILE]' \
 				'       [--with MODULE | --without MODULE] (repeatable)' \
 				'       [--benchmark-chunk-size BYTES]' \
+				'       [--ssh-authorized-key PEM_FILE] (requires --with ssh-shell)' \
 				'       Boards: esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
-				'       Modules: wifi bluetooth tcp-shell uart-shell cpu-load temperature' \
+				'       Modules: wifi bluetooth ssh-shell uart-shell cpu-load temperature' \
 				'               settings-save usb-msc benchmark led'
 			exit 0 ;;
 		*) printf 'Error: unknown argument: %s\n' "$1" >&2; exit 1 ;;
 	esac
 done
+if [[ " ${enabled[*]} " == *" ssh-shell "* ]]; then
+	[[ -n "$ssh_authorized_key" ]] || {
+		printf 'Error: --with ssh-shell requires --ssh-authorized-key PEM_FILE.\n' >&2; exit 1;
+	}
+elif [[ -n "$ssh_authorized_key" ]]; then
+	printf 'Error: --ssh-authorized-key requires --with ssh-shell.\n' >&2
+	exit 1
+fi
 case "$storage" in
 	sdmmc) build=firmware; mode=sdmmc ;;
 	sd-spi) build=firmware-sd-spi; mode=sd_spi ;;
@@ -119,6 +138,9 @@ for feature in "${enabled[@]}"; do
 	fi
 done
 kconfig=()
+if [[ -n "$ssh_authorized_key" ]]; then
+	kconfig+=("-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE=\"$ssh_authorized_key\"")
+fi
 # Keep customized images separate from the default directories used by flashing and release wrappers.
 for i in "${!module_names[@]}"; do
 	feature=${module_names[$i]}
@@ -151,7 +173,7 @@ if [[ -f "$cache" ]]; then
 	cached_home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")"
 	cached_toolchain="$(sed -n 's/^ZEPHYR_TOOLCHAIN_VARIANT:[^=]*=//p' "$cache")"
 	cached_compiler="$(sed -n 's/^CMAKE_C_COMPILER:[^=]*=//p' "$cache")"
-	expected_compiler="$ZEPHYR_SDK_INSTALL_DIR/$toolchain/bin/$toolchain-gcc"
+	expected_compiler="$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc"
 	expected_zephyr_dir="$ZEPHYR_BASE/share/zephyr-package/cmake"
 	needs_pristine=false
 	if [[ -n "$cached_build" && "$cached_build" != "$root/build/$build" ]]; then
@@ -217,6 +239,9 @@ fi
 python -m west manifest --freeze -o "$build_dir/west-manifest.yml"
 input_args=(--root "$root" --workspace "$workspace" --sdk "$ZEPHYR_SDK_INSTALL_DIR"
 	--toolchain "$toolchain")
+if [[ -n "$ssh_authorized_key" ]]; then
+	input_args+=(--ssh-authorized-key "$ssh_authorized_key")
+fi
 if "$release_build"; then
 	input_args+=(--strict)
 fi
@@ -296,9 +321,9 @@ manifest_hash="$(sha256sum "$build_dir/west-manifest.yml" | awk '{print $1}')"
 python_lock_hash="$(sha256sum "$build_dir/python-tooling.lock" | awk '{print $1}')"
 dependency_inputs_hash="$(sha256sum "$build_dir/dependency-inputs.json" | awk '{print $1}')"
 requirements_hash="$(sha256sum "$root/tools/firmware/requirements.lock" | awk '{print $1}')"
-patch_set_hash="$(cd "$root" && find patches/zephyr/v4.3.2 -type f -print0 |
+patch_set_hash="$(cd "$root" && find patches/zephyr/v4.5.0 -type f -print0 |
 	sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
-compiler="$ZEPHYR_SDK_INSTALL_DIR/$toolchain/bin/$toolchain-gcc"
+compiler="$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc"
 compiler_version="$("$compiler" --version | sed -n '1p')"
 python_version="$(python --version 2>&1)"
 pip_version="$(python -m pip --version)"

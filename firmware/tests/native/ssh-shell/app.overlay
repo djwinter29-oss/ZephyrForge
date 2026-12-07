@@ -1,0 +1,9 @@
+&flash0 {
+	partitions {
+		ssh_partition: partition@100000 {
+			compatible = "zephyr,mapped-partition";
+			label = "ssh-keys";
+			reg = <0x100000 0x3000>;
+		};
+	};
+};

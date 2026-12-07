@@ -97,7 +97,7 @@ def main():
                 destination.write_text(text[:text.index("*/") + 2] + "\n")
             else:
                 shutil.copyfile(source, destination)
-    sdk_notices = args.sdk / args.toolchain / "share/licenses"
+    sdk_notices = args.sdk / "gnu" / args.toolchain / "share/licenses"
     if not sdk_notices.is_dir():
         raise ValueError(f"SDK runtime license directory missing: {sdk_notices}")
     copied = []

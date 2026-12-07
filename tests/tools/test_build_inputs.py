@@ -4,6 +4,7 @@ import hashlib
 import base64
 import importlib.util
 import io
+import json
 from pathlib import Path
 import subprocess
 import tarfile
@@ -135,6 +136,42 @@ class BuildInputsTests(unittest.TestCase):
             INPUTS.verify_archive(archive, self.path / "sdk")
         self.assertFalse((self.path / "escape").exists())
 
+    def test_sdk_identity_verifies_nested_gnu_and_bundled_hosttools(self):
+        sdk = self.path / "sdk"
+        cache = self.path / "cache"
+        cache.mkdir()
+        toolchain = "arm-zephyr-eabi"
+        archives = {
+            "zephyr-sdk-1.0.1_linux-aarch64_minimal.tar.xz": {
+                "zephyr-sdk-1.0.1/cmake/config.cmake": (sdk / "cmake/config.cmake", b"config"),
+                "zephyr-sdk-1.0.1/hosttools/setup.sh": (sdk / "hosttools/setup.sh", b"host tools"),
+            },
+            f"toolchain_gnu_linux-aarch64_{toolchain}.tar.xz": {
+                f"{toolchain}/bin/gcc": (sdk / "gnu" / toolchain / "bin/gcc", b"compiler"),
+            },
+        }
+        hashes = []
+        for name, members in archives.items():
+            archive = cache / name
+            with tarfile.open(archive, "w:xz") as bundle:
+                for relative, (destination, data) in members.items():
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(data)
+                    member = tarfile.TarInfo(relative)
+                    member.size = len(data)
+                    bundle.addfile(member, io.BytesIO(data))
+            hashes.append(f"{INPUTS.digest(archive)}  {name}\n")
+        checksums = self.path / "sdk.sha256"
+        checksums.write_text("".join(hashes))
+        (sdk / "hosttools/sysroots").mkdir()
+        with patch.object(INPUTS.platform, "machine", return_value="aarch64"):
+            identity = INPUTS.sdk_identity(sdk, toolchain, checksums, cache, True)
+            self.assertTrue(identity["archives_verified"])
+            self.assertEqual({entry["name"] for entry in identity["archives"]}, set(archives))
+            (sdk / "hosttools/setup.sh").write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "differs from verified archive"):
+                INPUTS.sdk_identity(sdk, toolchain, checksums, cache, True)
+
     def test_tooling_lock_handles_extras_and_rejects_unlisted_packages(self):
         lock = self.path / "requirements.lock"
         lock.write_text("esp-pylib[cli,serial]==1.2.1 \\\n    --hash=sha256:fixture\n")
@@ -143,6 +180,33 @@ class BuildInputsTests(unittest.TestCase):
             self.assertEqual(INPUTS.tooling_issues(lock), [])
             distributions.append(SimpleNamespace(metadata={"Name": "extra"}, version="1"))
             self.assertIn("extra==1", INPUTS.tooling_issues(lock)[0])
+
+    def test_external_ssh_public_key_content_changes_input_identity(self):
+        public_key = self.path / "authorized.pem"
+        output = self.path / "inputs.json"
+        argv = ["build-inputs.py", "--root", str(self.path), "--workspace", str(self.path),
+                "--sdk", str(self.path), "--toolchain", "fixture", "--output", str(output)]
+        manifest = SimpleNamespace(Manifest=SimpleNamespace(
+            from_topdir=lambda **_: SimpleNamespace(projects=[])))
+        with patch.dict("sys.modules", {"west.manifest": manifest}), \
+                patch.object(INPUTS, "tooling_issues", return_value=[]), \
+                patch.object(INPUTS, "tooling_contents", return_value=([], [])), \
+                patch.object(INPUTS, "sdk_identity", return_value={}), \
+                patch.object(INPUTS.sys, "argv", argv):
+            INPUTS.main()
+            without_ssh = output.read_text()
+            self.assertNotIn("ssh_authorized_key_sha256", json.loads(without_ssh))
+            argv.extend(["--ssh-authorized-key", str(public_key)])
+            for content in (b"public key one", b"public key two"):
+                with self.subTest(content=content):
+                    public_key.write_bytes(content)
+                    INPUTS.main()
+                    receipt = json.loads(output.read_text())
+                    self.assertEqual(receipt["ssh_authorized_key_sha256"], hashlib.sha256(content).hexdigest())
+                    self.assertNotIn(content.decode(), output.read_text())
+            public_key.unlink()
+            with self.assertRaises(FileNotFoundError):
+                INPUTS.main()
 
     def test_tooling_content_rejects_changes_even_when_the_version_is_unchanged(self):
         package = self.path / "fixture.py"

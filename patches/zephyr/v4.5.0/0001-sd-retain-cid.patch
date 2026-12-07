@@ -1,10 +1,10 @@
 diff --git a/include/zephyr/drivers/disk.h b/include/zephyr/drivers/disk.h
-index 18b1c0f..f894075 100644
+index c6cfd9155..238545a65 100644
 --- a/include/zephyr/drivers/disk.h
 +++ b/include/zephyr/drivers/disk.h
-@@ -69,6 +69,14 @@ extern "C" {
+@@ -79,6 +79,14 @@ extern "C" {
   */
- #define DISK_IOCTL_CTRL_DEINIT			7
+ #define DISK_IOCTL_GET_CARD_CID			8
  
 +/**
 + * @brief Copy the initialized SD card's raw 16-byte CID in wire byte order.
@@ -12,13 +12,13 @@ index 18b1c0f..f894075 100644
 + * The caller supplies a 16-byte buffer. Returns -ENODATA when no initialized
 + * CID is available and -ENOTSUP for disks that do not implement this command.
 + */
-+#define DISK_IOCTL_GET_SD_CID			8
++#define DISK_IOCTL_GET_SD_CID			9
 +
  /**
-  * @brief Possible return bitmasks for disk_status()
+  * @brief Possible return bitmasks for @ref disk_access_status()
   */
 diff --git a/include/zephyr/sd/sd.h b/include/zephyr/sd/sd.h
-index f194486..dc4a74e 100644
+index f19448652..dc4a74e29 100644
 --- a/include/zephyr/sd/sd.h
 +++ b/include/zephyr/sd/sd.h
 @@ -70,6 +70,8 @@ struct sd_card {
@@ -31,10 +31,10 @@ index f194486..dc4a74e 100644
  	uint16_t block_size; /*!< SD block size */
  	uint8_t sd_version; /*!< SD specification version */
 diff --git a/subsys/sd/sd.c b/subsys/sd/sd.c
-index a270f08..4afdbb6 100644
+index 20d6d62d8..816016a9e 100644
 --- a/subsys/sd/sd.c
 +++ b/subsys/sd/sd.c
-@@ -237,6 +237,9 @@ int sd_init(const struct device *sdhc_dev, struct sd_card *card)
+@@ -260,6 +260,9 @@ int sd_init(const struct device *sdhc_dev, struct sd_card *card)
  	if (!sdhc_dev) {
  		return -ENODEV;
  	}
@@ -45,7 +45,7 @@ index a270f08..4afdbb6 100644
  	ret = sdhc_get_host_props(card->sdhc, &card->host_props);
  	if (ret) {
 diff --git a/subsys/sd/sd_ops.c b/subsys/sd/sd_ops.c
-index da5e0ff..5baa602 100644
+index 1e1237b1d..f9351047c 100644
 --- a/subsys/sd/sd_ops.c
 +++ b/subsys/sd/sd_ops.c
 @@ -226,6 +226,7 @@ static int sdmmc_spi_read_cxd(struct sd_card *card, uint32_t opcode, uint32_t *c
@@ -56,11 +56,11 @@ index da5e0ff..5baa602 100644
  	}
  	/* Swap endianness of CXD */
  	for (i = 0; i < 4; i++) {
-@@ -302,6 +303,11 @@ int card_read_cid(struct sd_card *card)
+@@ -301,6 +302,11 @@ int card_read_cid(struct sd_card *card, uint32_t *cid)
  		return ret;
  	}
  
-+	for (size_t i = 0; i < ARRAY_SIZE(cid); ++i) {
++	for (size_t i = 0; i < 4; ++i) {
 +		sys_put_be32(cid[3 - i], &card->raw_cid[4 * i]);
 +	}
 +	card->cid_valid = true;
@@ -68,7 +68,7 @@ index da5e0ff..5baa602 100644
  #if defined(CONFIG_MMC_STACK)
  	if (card->type == CARD_MMC) {
  		LOG_INF("CID decoding not supported for MMC");
-@@ -781,6 +787,15 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
+@@ -861,6 +868,15 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
  		return ret;
  	}
  	switch (cmd) {
@@ -84,7 +84,7 @@ index da5e0ff..5baa602 100644
  	case DISK_IOCTL_GET_SECTOR_COUNT:
  		(*(uint32_t *)buf) = card->block_count;
  		break;
-@@ -796,6 +811,9 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
+@@ -878,6 +894,9 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
  		ret = sdmmc_wait_ready(card);
  		break;
  	case DISK_IOCTL_CTRL_DEINIT:
