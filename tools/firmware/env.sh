@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 toolchain="${toolchain:-xtensa-espressif_esp32s3_zephyr-elf}"
+west_version=1.5.0
 base="${PYTHON:-python3}"
 packages=()
 for pair in python3:python3 git:git cmake:cmake ninja:ninja-build gperf:gperf dtc:device-tree-compiler \
@@ -103,7 +104,15 @@ fi
 source "$bin/activate"
 cd "$workspace"
 unset ZEPHYR_BASE
-python -m pip install --disable-pip-version-check --no-input west
+python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary=:all: \
+	-r "$root/tools/firmware/bootstrap.lock"
+python -m pip install --disable-pip-version-check --no-input --require-hashes --no-build-isolation \
+	-r "$root/tools/firmware/requirements.lock"
+west_version_output="$(python -m west --version)"
+if [[ "$west_version_output" != *"v$west_version"* ]]; then
+	printf 'Error: expected west %s, got %s.\n' "$west_version" "$west_version_output" >&2
+	exit 1
+fi
 if [[ ! -f "$workspace/.west/config" ]]; then
 	printf 'Initializing Zephyr workspace at %s.\n' "$workspace"
 	python -m west init -l "$root"
@@ -150,11 +159,16 @@ for requirements in "$zephyr/scripts/requirements-base.txt" "$espressif/zephyr/r
 		exit 1
 	fi
 done
-python -m pip install --disable-pip-version-check --no-input \
-	-r "$zephyr/scripts/requirements-base.txt" -r "$espressif/zephyr/requirements.txt"
+python -m pip check
+west_version_output="$(python -m west --version)"
+if [[ "$west_version_output" != *"v$west_version"* ]]; then
+	printf 'Error: Python requirements changed west from pinned version %s: %s.\n' \
+		"$west_version" "$west_version_output" >&2
+	exit 1
+fi
 export ZEPHYR_BASE="$zephyr"
 bash "$root/tools/firmware/apply-zephyr-patches.sh" "$zephyr"
-if [[ "$toolchain" == xtensa-* || "${board:-}" == esp32c6 ]]; then
+if [[ "$toolchain" == xtensa-* ]]; then
 	python -m west blobs fetch hal_espressif
 elif [[ "${board:-}" == *_w ]]; then
 	python -m west blobs fetch hal_infineon \
@@ -162,9 +176,9 @@ elif [[ "${board:-}" == *_w ]]; then
 fi
 
 sdk=""
-for candidate in "${ZEPHYR_SDK_INSTALL_DIR:-}" "$HOME/zephyr-sdk-0.17.4" /opt/zephyr-sdk-0.17.4; do
-	if [[ -f "$candidate/sdk_version" ]] && [[ "$(<"$candidate/sdk_version")" == 0.17.4 ]] &&
-		[[ -x "$candidate/$toolchain/bin/$toolchain-gcc" ]]; then
+for candidate in "${ZEPHYR_SDK_INSTALL_DIR:-}" "$HOME/zephyr-sdk-1.0.1" /opt/zephyr-sdk-1.0.1; do
+	if [[ -f "$candidate/sdk_version" ]] && [[ "$(<"$candidate/sdk_version")" == 1.0.1 ]] &&
+		[[ -x "$candidate/gnu/$toolchain/bin/$toolchain-gcc" ]]; then
 		sdk="$candidate"
 		break
 	fi
@@ -173,21 +187,21 @@ if [[ -n "$sdk" ]]; then
 	export ZEPHYR_SDK_INSTALL_DIR="$sdk"
 else
 	unset ZEPHYR_SDK_INSTALL_DIR
-	sdk_args=(--version 0.17.4 --toolchains "$toolchain")
+	sdk_args=(--version 1.0.1 --gnu-toolchains "$toolchain")
 	[[ -z "${GH_TOKEN:-}" ]] || sdk_args+=(--personal-access-token "$GH_TOKEN")
 	python -m west sdk install "${sdk_args[@]}"
 	# Read all output: exiting awk early breaks the pipe and pipefail reports west's BrokenPipeError.
 	sdk="$(python -m west sdk list | awk '
-		$0 == "0.17.4:" { selected=1; next }
+		$0 == "1.0.1:" { selected=1; next }
 		selected && /^[^[:space:]]/ { selected=0 }
 		selected && /^[[:space:]]+path:/ {
 			sub(/^[[:space:]]*path:[[:space:]]*/, "")
 			print
 			selected=0
 		}')"
-	if [[ ! -f "$sdk/sdk_version" || "$(<"$sdk/sdk_version")" != 0.17.4 ||
-		! -x "$sdk/$toolchain/bin/$toolchain-gcc" ]]; then
-		printf 'Error: west did not register Zephyr SDK 0.17.4 with %s at a usable path.\n' "$toolchain" >&2
+	if [[ ! -f "$sdk/sdk_version" || "$(<"$sdk/sdk_version")" != 1.0.1 ||
+		! -x "$sdk/gnu/$toolchain/bin/$toolchain-gcc" ]]; then
+		printf 'Error: west did not register Zephyr SDK 1.0.1 with %s at a usable path.\n' "$toolchain" >&2
 		exit 1
 	fi
 	export ZEPHYR_SDK_INSTALL_DIR="$sdk"

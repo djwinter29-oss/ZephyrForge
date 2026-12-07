@@ -1,0 +1,65 @@
+/*
+ * Blackpill F411CE: native USB HID, USART2 PA2/PA3 console, 384 KiB code and a final 128 KiB settings sector.
+ * USART1 PA9/PA10 is disabled so PA9 can carry SDIO DAT2. SWD PA13/PA14 remains available.
+ */
+#include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
+
+/ {
+	chosen {
+		zephyr,console = &usart2;
+		zephyr,shell-uart = &usart2;
+		zephyr,code-partition = &code_partition;
+	};
+};
+
+&usart1 {
+	status = "disabled";
+};
+
+&usart2 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&usart2_tx_pa2 &usart2_rx_pa3>;
+	pinctrl-names = "default";
+};
+
+&spi1 {
+	status = "disabled";
+};
+
+&gpioa {
+	/* Keep an optionally populated SPI flash deselected while the SD card shares SPI1. */
+	flash_cs {
+		gpio-hog;
+		gpios = <4 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+};
+
+&flash0 {
+	/delete-node/ partitions;
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		code_partition: partition@0 {
+			label = "code";
+			reg = <0x0 0x60000>;
+			read-only;
+		};
+		storage_partition: partition@60000 {
+			label = "storage";
+			reg = <0x60000 0x20000>;
+		};
+	};
+};
+
+&zephyr_udc0 {
+	zephyrforge_hid: hid_dev_0 {
+		compatible = "zephyr,hid-device";
+		label = "ZephyrForge";
+		protocol-code = "none";
+		in-report-size = <64>;
+		in-polling-period-us = <4000>;
+	};
+};

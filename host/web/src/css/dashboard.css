@@ -201,10 +201,8 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .runtime-summary > div { flex: 1 1 calc(20% - 1px); }
 #wifi-diagnostics, #ble-diagnostics { flex-basis: calc(50% - 1px); }
 #wifi-diagnostics[hidden], #ble-diagnostics[hidden] { display: none; }
-#wifi-shell-action { color: var(--teal-dark); font: 650 12px var(--sans); }
-#wifi-shell-action:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.runtime[aria-labelledby="settings-title"] .settings-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.runtime[aria-labelledby="settings-title"] .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.settings-dialog .settings-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .runtime[aria-labelledby="memory-title"] .runtime-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -221,6 +219,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .confirmation-dialog { width: min(520px, calc(100% - 32px)); max-height: min(760px, calc(100% - 32px));
   overflow-y: auto; padding: 24px; color: var(--ink); background: var(--paper); border: 1px solid var(--line);
   border-top: 3px solid var(--teal); border-radius: 10px; box-shadow: 0 16px 48px #102d2b40; }
+.settings-dialog { width: min(860px, calc(100% - 32px)); }
 .confirmation-dialog::backdrop { background: #102d2b70; }
 .confirmation-dialog h2, .confirmation-dialog p { margin-bottom: 12px; }
 .configuration-warning { color: var(--muted); font-size: 13px; }
@@ -325,7 +324,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 #recovery-help { grid-column: 2; max-width: 100%; }
 
 @media (max-width: 1200px) {
-  .runtime[aria-labelledby="settings-title"] .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
+  .settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
 }
 
 @media (max-width: 960px) {
@@ -337,7 +336,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   .identity-popover { width: 100%; }
   .runtime-summary > div { flex-basis: calc(33.333% - 1px); }
   .runtime[aria-labelledby="memory-title"] .runtime-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .settings-controls, .runtime[aria-labelledby="settings-title"] .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+  .settings-controls, .settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
 }
 
 @media (max-width: 720px) {
@@ -364,6 +363,18 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   .radio-setting label { min-width: 0; }
   .radio-setting .button { width: auto; min-width: 0; padding-inline: 8px; }
   .radio-setting select { width: 100%; }
-  .settings-controls, .runtime[aria-labelledby="settings-title"] .settings-controls,
-  .runtime[aria-labelledby="settings-title"] .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; }
+  .settings-controls, .settings-dialog .settings-controls,
+  .settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; }
 }
+/* Flat configuration dialog: plain stacked fields without the boxed card grid. */
+.settings-dialog .settings-controls,
+.settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) {
+  display: flex; flex-direction: column; gap: 16px; margin: 0 0 12px; padding: 0; overflow: visible;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.settings-dialog .settings-controls label,
+.settings-dialog .radio-setting,
+.settings-dialog .radio-setting:has(select:disabled),
+.settings-dialog .settings-controls label:has(select:disabled) { min-height: 0; padding: 0; background: none; }
+.settings-dialog .radio-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.settings-dialog .radio-setting .button { width: auto; }

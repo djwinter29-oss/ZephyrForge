@@ -122,7 +122,7 @@ export class Operations {
 
   /** @brief Save next-boot settings; throws on refusal or failure, and marks the board as rebooting on success. */
   async saveSettings(settings) {
-    requireValid(validSettings(settings), "boot-settings");
+    requireValid(validSettings(settings, this.session.state.hardware?.mcu_id), "boot-settings");
     this.require("settings");
     return this.session.command(OP.SAVE_SETTINGS, { args: encodeSettings(settings) });
   }

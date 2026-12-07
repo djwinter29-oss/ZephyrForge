@@ -37,6 +37,11 @@ test("ESP32-C6 clock choices stop at 160 MHz", () => {
     [240, "240 MHz (saved; unsupported)", true]);
 });
 
+test("STM32 clock choices contain only the board build clock", () => {
+  assert.deepEqual(deriveClockOptions("STM32F411", 0).choices, [[0, "Default (96 MHz)"]]);
+  assert.deepEqual(deriveClockOptions("STM32H753", 0).choices, [[0, "Default (480 MHz)"]]);
+});
+
 test("Bluetooth keeps clock save and reboot available while radios and credentials stay USB-only", () => {
   const state = { ...snapshot(), link: "ble", settings_supported: true };
   const model = deriveControlsViewModel(state, ui(state), environment);

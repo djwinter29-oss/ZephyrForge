@@ -48,7 +48,7 @@ const bytesAt = (view, offset, size) => new Uint8Array(view.buffer, view.byteOff
 const zero = bytes => bytes.every(byte => byte === 0);
 
 /** @brief MCU ID required by each known board model. */
-const BOARD_MCUS = new Map([[1, 3], [2, 1], [3, 1], [4, 2], [5, 2], [6, 4]]);
+const BOARD_MCUS = new Map([[1, 3], [2, 1], [3, 1], [4, 2], [5, 2], [6, 4], [7, 5], [8, 6]]);
 
 /**
  * @brief Highest GPIO number for the reported MCU and board; Pico 2 boards carry the 30-GPIO RP2350A.
@@ -57,6 +57,15 @@ const BOARD_MCUS = new Map([[1, 3], [2, 1], [3, 1], [4, 2], [5, 2], [6, 4]]);
 const maxGpio = ({ mcu_id: mcu, board_model: board }) => mcu === 1 || board === 4 || board === 5 ? 29
   : mcu === 4 ? 30
   : mcu === 2 ? 47 : 48;
+
+/**
+ * @brief Whether an assigned GPIO byte is present on the reported MCU package.
+ * @param {{mcu_id: number, board_model: number}} identity
+ * @param {number} pin
+ */
+const validGpio = (identity, pin) => identity.mcu_id === 5
+  ? pin <= 31 || pin >= 45 && pin <= 47 || pin === 112 || pin === 113
+  : identity.mcu_id === 6 ? pin <= 113 : pin <= maxGpio(identity);
 
 /** @brief Decode and validate Feature 1 identity. */
 /** @param {HidReport} report */
@@ -73,15 +82,17 @@ export function decodeIdentityReport(report) {
   requireValid(([0, CAP.SPI, CAP.SDMMC].includes(storage))
     && (capabilities & CAP.REBOOT) !== 0
     && !(capabilities & ~ZEPHYRFORGE_CAPABILITIES)
+    && (![5, 6].includes(mcu) || !(capabilities & CAP.WIRELESS))
     && total > 0 && reserved <= total && (BOARD_MCUS.get(board) ?? mcu) === mcu, "identity");
   return {
     version: 1, product_id: product, product_name: "ZephyrForge",
     serial_number: bytesToHex(bytesAt(view, 3, 8)).toUpperCase(),
     firmware_version: [11, 12, 13].map(offset => view.getUint8(offset)).join("."),
-    mcu_id: mcu, mcu: ({ 1: "RP2040", 2: "RP2350", 3: "ESP32-S3", 4: "ESP32-C6" })[mcu] ?? null,
+    mcu_id: mcu, mcu: ({ 1: "RP2040", 2: "RP2350", 3: "ESP32-S3", 4: "ESP32-C6",
+      5: "STM32F411", 6: "STM32H753" })[mcu] ?? null,
     board_model: board, board_name: ({ 0: "Unspecified", 1: "ESP32-S3-DevKitC-1", 2: "Raspberry Pi Pico",
       3: "Raspberry Pi Pico W", 4: "Raspberry Pi Pico 2", 5: "Raspberry Pi Pico 2 W",
-      6: "ESP32-C6-DevKitC-1" })[board] ?? null,
+      6: "ESP32-C6-DevKitC-1", 7: "WeAct Blackpill F411CE", 8: "NUCLEO-H753ZI" })[board] ?? null,
     capabilities, transport: capabilities & CAP.SPI ? "spi" : capabilities & CAP.SDMMC ? "sdmmc" : null,
     ram_total_bytes: total, ram_reserved_bytes: reserved,
     memory_report_supported: Boolean(view.getUint8(16) & 1),
@@ -115,18 +126,19 @@ export function decodeConfigReport(report, identity) {
   const led = view.getUint8(15);
   const detect = view.getUint8(16);
   const assignedCount = identity.capabilities & CAP.SPI ? 4 : identity.capabilities & CAP.SDMMC ? 6 : 0;
-  const max = maxGpio(identity);
   const settings = { system_clock_mhz: view.getUint16(1, true), sdcard_profile: view.getUint8(3),
     radios: (flags & CONFIG_FLAGS.RADIO_MASK) >> 3 };
-  requireValid(validSettings(settings) && settings.system_clock_mhz <= (identity.mcu_id === 4 ? 160 : 240)
+  requireValid(validSettings(settings, identity.mcu_id)
+    && settings.system_clock_mhz <= (identity.mcu_id === 4 ? 160 : 240)
     && !(flags & ~CONFIG_FLAGS.VALID_MASK)
     && Boolean(flags & CONFIG_FLAGS.MONITOR_UART)
     && (Boolean(identity.capabilities & CAP.WIRELESS) || !(flags & CONFIG_FLAGS.RADIO_MASK))
-    && [0, 1].includes(uart) && tx !== 255 && rx !== 255
+    && (identity.mcu_id === 5 ? uart === 2 : identity.mcu_id === 6 ? uart === 3 : [0, 1].includes(uart))
+    && tx !== 255 && rx !== 255
     && Boolean(flags & CONFIG_FLAGS.LED) === (led !== 255)
     && (led === 255 || Boolean(identity.capabilities & CAP.LED))
     && Boolean(flags & CONFIG_FLAGS.CARD_DETECT) === (detect !== 255)
-    && [led, tx, rx, detect, ...gpios].every(pin => pin === 255 || pin <= max)
+    && [led, tx, rx, detect, ...gpios].every(pin => pin === 255 || validGpio(identity, pin))
     && gpios.slice(0, assignedCount).every(pin => pin !== 255)
     && gpios.slice(assignedCount).every(pin => pin === 255),
   "board-configuration");

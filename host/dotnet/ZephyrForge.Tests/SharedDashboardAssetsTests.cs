@@ -23,9 +23,6 @@ public sealed class SharedDashboardAssetsTests
     [InlineData("js/dashboard/operation-state.mjs")]
     [InlineData("js/dashboard/wireless-form.mjs")]
     [InlineData("js/dashboard/command-lifecycle.mjs")]
-    [InlineData("js/console/app.mjs")]
-    [InlineData("js/console/session.mjs")]
-    [InlineData("js/console/terminal.mjs")]
     public void OutputContainsCurrentSharedDashboardAsset(string relativePath)
     {
         var source = Path.Combine(WebRoot(), relativePath);

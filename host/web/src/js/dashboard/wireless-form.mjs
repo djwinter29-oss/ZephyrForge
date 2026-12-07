@@ -27,13 +27,10 @@ import {
  * @param {{wireless?: WirelessStatus | null, connected?: boolean, wireless_error?: string | null,
  * wireless_cleanup_required?: boolean, hardware?: {capabilities?: number,
  * serial_number?: string} | null}} snapshot
- * @param {string | null} [consoleUrl]
  */
-export function renderWirelessStatus(snapshot, consoleUrl = null) {
+export function renderWirelessStatus(snapshot) {
   const wireless = snapshot.wireless;
   const unavailable = !snapshot.connected ? "--" : snapshot.wireless_error ? "Unavailable" : !wireless ? "--" : null;
-  const shellAvailable = !unavailable && !wireless?.stale && wireless?.wifi_enabled
-    && wireless.wifi_state === "connected" && wireless.ipv4 && wireless.ipv4 !== "0.0.0.0" && consoleUrl;
   /** @param {string} name @param {() => string} text */
   const render = (name, text) => {
     const diagnostics = /** @type {HTMLElement} */ (document.querySelector(`#${name}-diagnostics`));
@@ -47,15 +44,6 @@ export function renderWirelessStatus(snapshot, consoleUrl = null) {
     : `${wireless.ssid} (${wireless.wifi_state === "connected" ? wireless.ipv4
       : wireless.wifi_state === "connecting" ? "connecting" : "disconnected"})`;
   render("wifi", wifiText);
-  if (shellAvailable) {
-    const shellAction = /** @type {HTMLAnchorElement} */ (document.querySelector("#wifi-shell-action"));
-    shellAction.href = consoleUrl;
-    shellAction.setAttribute("href", consoleUrl);
-    shellAction.setAttribute("aria-label", `Open Wi-Fi shell through ${wireless.ssid} (${wireless.ipv4})`);
-    shellAction.hidden = false;
-  } else {
-    /** @type {HTMLElement} */ (document.querySelector("#wifi-shell-action")).hidden = true;
-  }
   render("ble", () => {
     if (!wireless?.ble_enabled) return "Disabled";
     if (!wireless.ble_key_configured && wireless.ble_state === "off") return "Off (no control key)";

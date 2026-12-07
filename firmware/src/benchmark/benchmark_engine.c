@@ -4,6 +4,9 @@
 #include <errno.h>
 #include <string.h>
 
+/* Unaligned SD transfers fall back to sector-sized bounce buffers. */
+_Alignas(ZF_BENCHMARK_BUFFER_ALIGNMENT > _Alignof(uint32_t)
+	 ? ZF_BENCHMARK_BUFFER_ALIGNMENT : _Alignof(uint32_t))
 static uint32_t buffer[ZF_BENCHMARK_CHUNK_SIZE / sizeof(uint32_t)];
 
 _Static_assert(ZF_BENCHMARK_CHUNK_SIZE >= 4096u && ZF_BENCHMARK_CHUNK_SIZE <= 32768u &&
@@ -15,18 +18,18 @@ static uint32_t pattern(uint32_t offset)
 	return (offset / 4u) ^ 0xa5c391f7u;
 }
 
-static void fill(uint32_t offset)
+static void fill(uint32_t offset, uint32_t size)
 {
-	for (uint32_t i = 0; i < sizeof(buffer) / sizeof(buffer[0]); ++i) {
+	for (uint32_t i = 0; i < size / sizeof(buffer[0]); ++i) {
 		buffer[i] = pattern(offset + i * 4u);
 	}
 }
 
-static uint32_t mismatches(uint32_t offset)
+static uint32_t mismatches(uint32_t offset, uint32_t size)
 {
 	uint32_t count = 0;
 
-	for (uint32_t i = 0; i < sizeof(buffer) / sizeof(buffer[0]); ++i) {
+	for (uint32_t i = 0; i < size / sizeof(buffer[0]); ++i) {
 		for (uint32_t difference = buffer[i] ^ pattern(offset + i * 4u); difference; difference >>= 8) {
 			count += (difference & 0xffu) != 0;
 		}
@@ -75,26 +78,33 @@ void zf_benchmark_engine_run(uint32_t size_mib)
 	status.write_elapsed_ms = 0;
 	while (status.written_bytes < status.target_bytes) {
 		uint32_t count = 0;
+		uint32_t size = status.target_bytes - status.written_bytes;
+
+		if (size > sizeof(buffer)) {
+			size = sizeof(buffer);
+		}
 
 		if (!zf_benchmark_service_publish(&status)) {
 			cancelled = true;
 			break;
 		}
-		fill(status.written_bytes);
 		start = zf_benchmark_media_time();
-		err = zf_benchmark_media_transfer(true, (uint8_t *)buffer, sizeof(buffer), &count);
+		fill(status.written_bytes, size);
+		err = zf_benchmark_media_transfer(true, (uint8_t *)buffer, size, &count);
 		status.write_elapsed_ms += zf_benchmark_media_time() - start;
-		if (count > sizeof(buffer)) {
+		if (count > size) {
 			count = 0;
 			err = -EIO;
 		}
 		status.written_bytes += count;
-		if (err != 0 || count != sizeof(buffer)) {
+		if (err != 0 || count != size) {
 			io_error(&status, err != 0 ? err : -EIO);
 			break;
 		}
 	}
+	start = zf_benchmark_media_time();
 	err = zf_benchmark_media_close();
+	status.write_elapsed_ms += zf_benchmark_media_time() - start;
 	opened = false;
 	close_failed = err != 0;
 	io_error(&status, err);
@@ -111,26 +121,35 @@ void zf_benchmark_engine_run(uint32_t size_mib)
 	status.read_elapsed_ms = 0;
 	while (status.read_bytes < status.target_bytes) {
 		uint32_t count = 0;
+		uint32_t size = status.target_bytes - status.read_bytes;
+
+		if (size > sizeof(buffer)) {
+			size = sizeof(buffer);
+		}
 
 		if (!zf_benchmark_service_publish(&status)) {
 			cancelled = true;
 			break;
 		}
 		start = zf_benchmark_media_time();
-		err = zf_benchmark_media_transfer(false, (uint8_t *)buffer, sizeof(buffer), &count);
-		status.read_elapsed_ms += zf_benchmark_media_time() - start;
-		if (err != 0 || count != sizeof(buffer)) {
+		err = zf_benchmark_media_transfer(false, (uint8_t *)buffer, size, &count);
+		if (err != 0 || count != size) {
 			io_error(&status, err != 0 ? err : -EIO);
-			break;
+		} else {
+			status.mismatch_count += mismatches(status.read_bytes, count);
+			status.read_bytes += count;
+			if (status.mismatch_count) {
+				status.error = ZF_BENCHMARK_ERROR_VERIFY;
+			}
 		}
-		status.mismatch_count += mismatches(status.read_bytes);
-		status.read_bytes += count;
-		if (status.mismatch_count) {
-			status.error = ZF_BENCHMARK_ERROR_VERIFY;
+		status.read_elapsed_ms += zf_benchmark_media_time() - start;
+		if (status.error) {
 			break;
 		}
 	}
+	start = zf_benchmark_media_time();
 	err = zf_benchmark_media_close();
+	status.read_elapsed_ms += zf_benchmark_media_time() - start;
 	opened = false;
 	close_failed = err != 0;
 	io_error(&status, err);

@@ -16,11 +16,14 @@ stable-tag checklist below.
 1. On the intended source ref, run [Release build packages](../../.github/workflows/release.yml) manually with
    the proposed tag, for example `v0.1.0`. The preflight builds and tests packages and attaches artifacts.
    Creating the tag is a separate step.
-2. Inspect the artifacts, dependency license notices, and [hardware qualification limits](../validation/README.md).
+2. Inspect the artifacts, component inventory and dependency license notices, and [hardware qualification limits](../validation/README.md).
    Review radio and regulatory requirements before distributing radio-enabled binaries. Confirm preflight and
-   PR checks passed on the exact commit you plan to tag.
+   PR checks passed on the exact commit you plan to tag. For a production-qualified claim, confirm the approved
+   deployment scope and independent qualification/distribution review in the run record before tagging.
 3. Check out that commit, then create and push the tag. Use `vMAJOR.MINOR.PATCH` with components from 0 to 255
    and no leading zeros, as enforced by the [version helper](../../tools/firmware/release-version.sh).
+   Treat release tags as immutable. The workflow checks the tag commit against the triggering commit and binds the
+   release to that source SHA; a retagged or mismatched release is refused.
 
    ```sh
    git tag v0.1.0
@@ -47,10 +50,35 @@ After the same release, **Publish Python to PyPI** downloads the released wheel,
 rerun only failed jobs after fixing external configuration, and publish corrections under a new version.
 
 A manual **Publish Direct Pages** or **Publish Python to PyPI** run can republish an existing,
-non-draft, non-prerelease tag.
+non-draft, non-prerelease tag after checking that the published release source matches the tag.
 A manual **Publish .NET Packages** run rebuilds an existing tag and attaches run artifacts;
 it does not modify an existing GitHub release. A Pages or PyPI setup/deployment failure does not undo
 the separately completed GitHub release.
+
+GitHub release publication creates a draft, uploads missing assets, and publishes only after all assets are present.
+Retries resume a matching draft or verify an already published release without changing it. Missing published assets
+are refused. Existing assets must match
+the newly generated checksum exactly; the workflow never replaces a differing published asset. Fix a mismatch by
+publishing a new version, not by retagging or rewriting the old release. PyPI also rejects replacing a published
+version. Pages deploys the verified Direct archive from that same source-bound release.
+Unexpected existing assets also block publication rather than leaking stale packages into a completed release.
+
+### Component distribution decisions
+
+Firmware packages include a resolved-component inventory with revisions, source and notice hashes, selected components,
+blob identities and SDK runtime notices. Unknown component revisions, missing required notices and unresolved
+distribution decisions block release packaging. The inventory is a conservative component set, not file-level license
+certification; the release owner must reconcile the linked image and any additional obligations before distribution.
+
+Wireless Pico binary artifacts are currently withheld because the declared blob license and accompanying resource
+license require a distribution decision, including applicable SDK dependency material. Software CI still builds those
+targets but does not publish their images. Full release preflight refuses wireless Pico packaging until the maintainer
+confirms the applicable vendor terms and updates the version-controlled decision with evidence. Do not bypass this gate
+or interpret an available download as redistribution approval.
+
+The single-maintainer development foundation permits maintainer self-review plus mandatory CI. A production-qualified
+deployment also requires an independent release review of its qualification and distribution evidence.
+Never label self-review as independent approval or a software artifact as hardware qualification.
 
 ## Before the first release
 
@@ -76,14 +104,19 @@ the separately completed GitHub release.
 | `SHA256SUMS.txt` | SHA-256 of every package |
 
 Firmware packages contain the flashable image, `zephyr.elf` from the same build, `BUILD-INFO.txt`, `LICENSE` and
-`licenses/`. The ELF carries symbols and load addresses: use it with a debug probe, `picotool`, GDB or to decode
+`licenses/`, plus `build-inputs/` with the frozen west manifest, generated `.config`, `zephyr.dts`,
+Python package/version inventory, dependency-content inventory, enforced requirements lock, component distribution
+inventory and machine-readable build receipt. The receipt records tool versions, configuration and dependency digests,
+the patch-set digest and image hashes. The ELF carries symbols and
+load addresses: use it with a debug probe, `picotool`, GDB or to decode
 crash addresses. ESP32 boards are flashed from `zephyr.bin`, not the ELF.
-Packages omit `FLASHING.txt`, the documentation tree, Zephyr configuration, devicetree, and runner/dependency YAML
-files.
+Packages omit `FLASHING.txt`, the documentation tree and runner YAML files.
 `BUILD-INFO.txt` identifies the build-time firmware version, source commit and dirty state, target board, storage
-variant, and the SHA-256 of the image and ELF. W firmware packages include Infineon HAL and blob license notices.
+variant, build inputs and the SHA-256 of the image and ELF. Approved W firmware packages must include Infineon HAL and blob license notices.
 `BUILD-INFO.txt` also records SHA-256 hashes of the embedded CYW43439 Wi-Fi firmware and CLM blob.
 These images provide Wi-Fi only; a release build does not qualify the radio hardware.
+License files are collected from available upstream license/notice files and the existing FatFs header; this
+collection is not a completeness certification. Review upstream license terms before redistribution.
 
 For host installation, see [Python](../guides/dashboards/python.md#install),
 [.NET](../guides/dashboards/dotnet.md#run-the-host), and
@@ -98,8 +131,8 @@ PR checks validate the source; release jobs package it; publication jobs deploy 
 | --- | --- | --- |
 | [PR Check](../../.github/workflows/pr-check.yml) | Pull requests, pushes to `main`, manual | Calls shared host validation and the firmware target builds |
 | [Host Validation](../../.github/workflows/host-validation.yml) | Reusable, manual | Python 3.10/3.12 on Linux/macOS/Windows; Node 22 and .NET 10 on each OS; Ceedling; documentation links |
-| [Firmware build](../../.github/workflows/firmware-build.yml) | Reusable, manual | Pinned Zephyr/SDK build of every board and storage image, generated configuration checks, flashable images, build identity and licenses |
-| [Release build packages](../../.github/workflows/release.yml) | Stable version tags, manual preflight | Gates packages on shared validation and publishes checksummed GitHub release assets |
+| [Firmware build](../../.github/workflows/firmware-build.yml) | Reusable, manual | Immutable Zephyr/SDK build of every board and storage image, generated configuration checks, flashable images, build identity and available license notices |
+| [Release build packages](../../.github/workflows/release.yml) | Stable version tags, manual preflight | Gates packages on shared validation and safely creates/resumes source-bound, checksummed GitHub release assets |
 | [Publish .NET Packages](../../.github/workflows/publish-dotnet.yml) | Reusable, manual existing tag | Self-contained `linux-x64`, `win-x64`, `osx-arm64` archives; extracted-host smoke tests without hardware |
 | [Publish Direct Pages](../../.github/workflows/publish-direct.yml) | Successful tagged release, manual published tag | Verifies the released Direct ZIP/checksum and source tag before deploying to Pages |
 | [Publish Python to PyPI](../../.github/workflows/publish-pypi.yml) | Successful tagged release, manual published tag | Verifies the released wheel's checksum and source tag, then publishes it with Trusted Publishing |
@@ -110,6 +143,16 @@ SDK release discovery uses the workflow's read-only GitHub token to avoid anonym
 PR checks cancel superseded runs; release/publication runs are not canceled mid-flight.
 Host Validation runs the firmware tooling suite, including mocked workspace, build-wrapper, packaging and archive
 checks on Linux. Release builds require these checks to pass. No workflow flashes hardware or tests an SD card.
+
+### Repository merge and tag safeguards
+
+The active `main` branch rules require pull requests, resolved review threads, and the strict
+**Product validation** status check from GitHub Actions. That aggregate succeeds only when host validation and all
+firmware build jobs succeed. Force pushes and deletion are prohibited; there are no bypass actors. Review approval
+count remains zero.
+
+An active tag ruleset forbids updating or deleting `v*` tags, without blocking their initial creation. These are
+repository settings, not automatically installed by checking out the workflows; preserve them when configuring a fork.
 
 ## Package and publication helpers
 
@@ -125,8 +168,9 @@ actions.
 | [check-wheel.sh](../../tools/release/check-wheel.sh) | `VERSION`; wheel in `dist/`. Installs into `build/wheel-check` and runs the installed-wheel check. |
 | [package-direct.py](../../tools/release/package-direct.py) | `VERSION`, `SOURCE_SHA`; Git checkout. Builds and checks the extracted Direct ZIP. |
 | [package-dotnet.py](../../tools/release/package-dotnet.py) | `VERSION`, `RID`; self-contained publish in `build/host-release` and restored packages in `build/nuget`. |
-| [package-firmware.sh](../../tools/release/package-firmware.sh) | `STORAGE`, `FIRMWARE_BUILD`; completed build and its identity snapshot. `BOARD` selects `esp32s3` (default), `esp32c6`, `pico`, `pico_w`, `pico2` or `pico2_w`. |
-| [archive.sh](../../tools/release/archive.sh) | `VERSION`; downloaded firmware artifacts in `build/firmware-packages` and host packages in `build/packages`. |
+| [package-firmware.sh](../../tools/release/package-firmware.sh) | `STORAGE`, `FIRMWARE_BUILD`; completed build and its identity snapshot. `BOARD` selects `esp32s3` (default), `pico`, `pico_w`, `pico2` or `pico2_w`. |
+| [archive.sh](../../tools/release/archive.sh) | `VERSION`; downloaded firmware artifacts in `build/firmware-packages` and host packages in `build/packages`; firmware ZIP metadata is normalized. |
+| [publish-release.sh](../../tools/release/publish-release.sh) | `RELEASE_TAG`, `RELEASE_VERSION`, `SOURCE_SHA`, `RELEASE_BODY`, `GH_TOKEN`; resumes only matching releases and never replaces an existing asset. |
 | [download-direct.sh](../../tools/release/download-direct.sh) | `RELEASE_TAG`, `SOURCE_SHA`, `GH_TOKEN`, `GH_REPO`; fetches and verifies the released site for Pages. |
 | [download-wheel.sh](../../tools/release/download-wheel.sh) | `RELEASE_TAG`, `SOURCE_SHA`, `GH_TOKEN`; fetches and verifies the released wheel for PyPI. |
 

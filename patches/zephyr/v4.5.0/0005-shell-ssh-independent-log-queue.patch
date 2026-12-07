@@ -1,0 +1,33 @@
+diff --git a/subsys/shell/backends/Kconfig.backends b/subsys/shell/backends/Kconfig.backends
+index 5543720de..82dd1fbe7 100644
+--- a/subsys/shell/backends/Kconfig.backends
++++ b/subsys/shell/backends/Kconfig.backends
+@@ -526,6 +526,13 @@ config SHELL_PROMPT_SSH
+ 	help
+ 	  Displayed prompt name for SSH backend.
+ 
++module = SHELL_BACKEND_SSH
++default-timeout = 100
++source "subsys/shell/Kconfig.template.shell_log_queue_timeout"
++
++default-size = 512
++source "subsys/shell/Kconfig.template.shell_log_queue_size"
++
+ module = SHELL_SSH
+ module-str = SSH shell backend
+ source "subsys/logging/Kconfig.template.log_config"
+diff --git a/subsys/shell/backends/shell_ssh.c b/subsys/shell/backends/shell_ssh.c
+index 50df7da9f..1617a156b 100644
+--- a/subsys/shell/backends/shell_ssh.c
++++ b/subsys/shell/backends/shell_ssh.c
+@@ -26,8 +26,8 @@ static K_MUTEX_DEFINE(ssh_lock);
+ 	SHELL_DEFINE(shell_ssh_##n,					\
+ 		     CONFIG_SHELL_PROMPT_SSH,				\
+ 		     &shell_transport_ssh_##n,				\
+-		     CONFIG_SHELL_BACKEND_SERIAL_LOG_MESSAGE_QUEUE_SIZE, \
+-		     CONFIG_SHELL_BACKEND_SERIAL_LOG_MESSAGE_QUEUE_TIMEOUT, \
++		     CONFIG_SHELL_BACKEND_SSH_LOG_MESSAGE_QUEUE_SIZE, \
++		     CONFIG_SHELL_BACKEND_SSH_LOG_MESSAGE_QUEUE_TIMEOUT, \
+ 		     SHELL_FLAG_OLF_CRLF)
+ 
+ LISTIFY(CONFIG_SSH_SERVER_SHELL_COUNT, SHELL_SSH_DEFINE_ALL, (;));

@@ -9,7 +9,7 @@ import { CAPABILITY_SPI, CAPABILITY_SDMMC, CAPABILITY_WIRELESS, operationState }
  * @typedef {import("./api.mjs").StatusSnapshot & {
  * settings_draft?: import("./api.mjs").BootSettings,
  * settings_dirty?: boolean, wireless_dirty?: boolean, wireless_draft_dirty?: boolean,
- * no_board_selected?: boolean, console_url?: string | null,
+ * no_board_selected?: boolean,
  * status_read_error?: boolean, status_reading?: boolean, status_fetch_at_ms?: number | null}} DashboardView
  */
 /** @param {string} selector */
@@ -87,7 +87,8 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
       : (hardware.capabilities ?? 0) & CAPABILITY_SPI ? " (SPI)" : ""}` : "--";
   const boardModel = typeof hardware?.board_model === "string" ? hardware.board_model
     : ({ 1: "ESP32-S3-DevKitC-1", 2: "Raspberry Pi Pico", 3: "Raspberry Pi Pico W", 4: "Raspberry Pi Pico 2",
-      5: "Raspberry Pi Pico 2 W" })[hardware?.board_model ?? 0]
+      5: "Raspberry Pi Pico 2 W", 6: "ESP32-C6-DevKitC-1", 7: "WeAct Blackpill F411CE", 8: "NUCLEO-H753ZI" })
+      [hardware?.board_model ?? 0]
       ?? (hardware?.board_model !== undefined ? `Unknown (${hardware.board_model})` : "--");
   element("#board-model").textContent = boardModel;
   element("#board-mcu").textContent = hardware?.mcu ?? "--";
@@ -132,8 +133,8 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   element("#serial").textContent = hardware?.serial_number || "--";
   element("#uptime").textContent = runtime
     ? uptimeLabel(runtime.uptime_milliseconds ?? runtime.uptime_ms) : "--";
-  renderWirelessStatus(snapshot, snapshot.console_url);
-  const memory = snapshot.storage_stale ? null : snapshot.memory;
+  renderWirelessStatus(snapshot);
+  const memory = !connected || snapshot.storage_stale ? null : snapshot.memory;
   if (connected && memory && memory.sample_valid !== false)
     cardDetected = memory.presence_known === true ? memory.present === true : memory.initialized === true;
   element('[aria-labelledby="memory-title"]').hidden = !(cardDetected || memory?.msc?.enabled
@@ -155,6 +156,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   button("#benchmark-start").disabled = !operations.canStartBenchmark;
   button("#benchmark-cancel").disabled = !operations.canCancelBenchmark;
   const benchmark = snapshot.self_test_stale ? null : snapshot.self_test;
+  if (connected && benchmark?.active) element("#memory-state").textContent = "Busy (benchmarking)";
   const benchmarkHelp = element("#benchmark-help");
   const benchmarkReason = operations.canStartBenchmark
     ? operations.benchmarkCancelBlockReason ?? "" : operations.benchmarkStartBlockReason ?? "";
@@ -272,6 +274,7 @@ function renderSettings(snapshot, operations) {
     (/** @type {HTMLSelectElement} */ (element(selector))).disabled = operations.settingsBusy || !ready
       || (selector === "#settings-wifi" || selector === "#settings-ble") && !operations.wirelessStatusReady;
   }
+  button("#settings-open").disabled = !supported;
   const canSave = operations.canSaveSettings;
   const saveBlockReason = operations.saveBlockReason;
   button("#settings-save").disabled = !canSave;
@@ -311,7 +314,7 @@ function updateClockOptions(select, mcu, savedClock) {
   /** @type {Array<[number, string, boolean?]>} */
   const choices = mcu === "ESP32-S3"
     ? [[0, "Default (240 MHz)"], [80, "80 MHz"], [160, "160 MHz"], [240, "240 MHz"]]
-    : [[0, "Default"]];
+    : [[0, mcu === "STM32F411" ? "Default (96 MHz)" : mcu === "STM32H753" ? "Default (480 MHz)" : "Default"]];
   const unsupportedClock = Number.isInteger(savedClock) && savedClock !== 0
     && !choices.some(([value]) => value === savedClock) ? savedClock : null;
   const signature = `${mcu ?? "unknown"}:${unsupportedClock ?? ""}`;
@@ -355,7 +358,9 @@ function renderBoardConfiguration(snapshot) {
     if (element.textContent !== value) element.textContent = value;
   };
   /** @param {number | undefined} pin */
-  const formatPin = pin => pin === undefined ? "--" : pin === 255 ? "Unassigned" : `GPIO${pin}`;
+  const formatPin = pin => pin === undefined ? "--" : pin === 255 ? "Unassigned"
+    : (snapshot.hardware?.mcu_id === 5 || snapshot.hardware?.mcu_id === 6)
+      ? `P${String.fromCharCode(65 + (pin >> 4))}${pin & 15}` : `GPIO${pin}`;
   /** @param {HTMLElement} table @param {string[]} signals @param {(number | undefined)[]} pins */
   const renderPins = (table, signals, pins) => {
     const headings = document.createElement("tr");
@@ -405,19 +410,21 @@ function renderMemory(memory, filesystemFormat, stale, cardDetectGpio) {
   const busy = !stale && memory?.configured && memory.sample_valid === false;
   if (!stale && memory?.sample_valid && memory.initialized) {
     lastStorageDetails = { memory, filesystemFormat };
-  } else if (!busy) {
+  } else if (!stale && !busy) {
     lastStorageDetails = null;
   }
-  if (stale) {
+  if (stale && !lastStorageDetails) {
     set("#memory-note", "Storage status is stale; waiting for a fresh report.");
     for (const id of ["#memory-state", "#memory-speed", "#memory-size",
       "#memory-filesystem", "#memory-manufacturer", "#memory-product", "#memory-serial"]) set(id, "--");
     return;
   }
-  set("#memory-state", memory?.configured && memory.sample_valid === false ? "Busy"
+  set("#memory-state", stale ? "Waiting for storage status"
+    : memory?.configured && memory.sample_valid === false ? "Busy"
     : memory?.initialized ? filesystemFormat && filesystemFormat !== "unknown" ? "Ready" : "Not mounted"
       : memory?.configured ? "Not initialized" : "Unavailable");
-  set("#memory-note", !memory?.configured ? "No SD-card transport configured"
+  set("#memory-note", stale ? "Showing last-known card details; waiting for fresh storage status."
+    : !memory?.configured ? "No SD-card transport configured"
     : memory && !memory.sample_valid ? ""
     : memory.presence_known && !memory.present
       ? `No card detected. Check card insertion${
@@ -429,7 +436,7 @@ function renderMemory(memory, filesystemFormat, stale, cardDetectGpio) {
           ? filesystemFormat && filesystemFormat !== "unknown" ? ""
             : "Card initialized but filesystem not mounted; check UART logs."
           : "Card not mounted; check card insertion, UART logs and SD wiring.");
-  if (busy && lastStorageDetails) {
+  if ((busy || stale) && lastStorageDetails) {
     ({ memory, filesystemFormat } = lastStorageDetails);
   }
   const manufacturer = memory?.manufacturer;

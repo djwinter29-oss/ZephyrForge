@@ -1,0 +1,19 @@
+diff --git a/subsys/bluetooth/host/Kconfig b/subsys/bluetooth/host/Kconfig
+index 3cb1c91af..f71e9ca6a 100644
+--- a/subsys/bluetooth/host/Kconfig
++++ b/subsys/bluetooth/host/Kconfig
+@@ -1084,7 +1084,13 @@ config BT_ECC
+ 	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
+ 	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+ 	select PSA_WANT_ECC_SECP_R1_256
+-	imply MBEDTLS_PSA_P256M_DRIVER_ENABLED if MBEDTLS_PSA_CRYPTO_C
++	# Generic PK cannot mix this single-curve accelerator with software curves.
++	imply MBEDTLS_PSA_P256M_DRIVER_ENABLED if MBEDTLS_PSA_CRYPTO_C && \
++		(!(MBEDTLS_PK_PARSE_C || MBEDTLS_PK_WRITE_C) || \
++		 !(PSA_WANT_ECC_BRAINPOOL_P_R1_256 || PSA_WANT_ECC_BRAINPOOL_P_R1_384 || \
++		   PSA_WANT_ECC_BRAINPOOL_P_R1_512 || PSA_WANT_ECC_MONTGOMERY_255 || \
++		   PSA_WANT_ECC_MONTGOMERY_448 || PSA_WANT_ECC_SECP_K1_256 || \
++		   PSA_WANT_ECC_SECP_R1_384 || PSA_WANT_ECC_SECP_R1_521))
+ 	help
+ 	  If this option is set, internal APIs will be available to perform ECDH operations through
+ 	  the long work queue (or system work queue). The operations are used e.g. by LE Secure

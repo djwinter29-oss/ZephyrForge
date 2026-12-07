@@ -7,6 +7,10 @@ on:
         description: Release firmware version; empty uses the source default
         type: string
         default: ""
+      release-inputs:
+        description: Enforce clean dependencies and verified SDK distribution inputs
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
@@ -29,9 +33,6 @@ jobs:
           - {board: esp32s3, storage: sdmmc, build: firmware, title: "ESP32-S3-DevKitC (PROCPU, sdmmc)"}
           - {board: esp32s3, storage: sd-spi, build: firmware-sd-spi, title: "ESP32-S3-DevKitC (PROCPU, sd-spi)"}
           - {board: esp32s3, storage: none, build: firmware-no-storage, title: "ESP32-S3-DevKitC (no storage)"}
-          - {board: esp32c6, storage: sd-spi, build: firmware-esp32c6-sd-spi, title: "ESP32-C6-DevKitC-1 (sd-spi)"}
-          - {board: esp32c6, storage: none, build: firmware-esp32c6-no-storage,
-             title: "ESP32-C6-DevKitC-1 (no storage)"}
           - {board: pico, storage: sdmmc, build: firmware-pico, title: "Raspberry Pi Pico (RP2040, sdmmc)"}
           - {board: pico, storage: sd-spi, build: firmware-pico-sd-spi, title: "Raspberry Pi Pico (RP2040, sd-spi)"}
           - {board: pico, storage: none, build: firmware-pico-no-storage, title: "Raspberry Pi Pico (no storage)"}
@@ -46,7 +47,20 @@ jobs:
              title: "Raspberry Pi Pico 2 W (RP2350A, sd-spi)"}
           - {board: pico2_w, storage: none, build: firmware-pico2_w-no-storage,
              title: "Raspberry Pi Pico 2 W (no storage)"}
+          - {board: blackpill_f411ce, storage: sdmmc, build: firmware-blackpill_f411ce,
+             title: "Blackpill F411CE (sdmmc)"}
+          - {board: blackpill_f411ce, storage: sd-spi, build: firmware-blackpill_f411ce-sd-spi,
+             title: "Blackpill F411CE (sd-spi)"}
+          - {board: blackpill_f411ce, storage: none, build: firmware-blackpill_f411ce-no-storage,
+             title: "Blackpill F411CE (no storage)"}
+          - {board: nucleo_h753zi, storage: sdmmc, build: firmware-nucleo_h753zi,
+             title: "NUCLEO-H753ZI (sdmmc)"}
+          - {board: nucleo_h753zi, storage: sd-spi, build: firmware-nucleo_h753zi-sd-spi,
+             title: "NUCLEO-H753ZI (sd-spi)"}
+          - {board: nucleo_h753zi, storage: none, build: firmware-nucleo_h753zi-no-storage,
+             title: "NUCLEO-H753ZI (no storage)"}
     env:
+      ZEPHYRFORGE_RELEASE_BUILD: ${{ inputs.release-inputs && '1' || '0' }}
       ZEPHYRFORGE_VERSION: ${{ inputs.version }}
       CMAKE_BUILD_PARALLEL_LEVEL: 2
       BOARD: ${{ matrix.board }}
@@ -86,9 +100,15 @@ jobs:
           fi
 
       - name: Collect firmware, build identity and dependency licenses
+        if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')
         run: bash zephyrforge/tools/release/package-firmware.sh
 
+      - name: Explain wireless Pico distribution gate
+        if: "!inputs.release-inputs && (matrix.board == 'pico_w' || matrix.board == 'pico2_w')"
+        run: echo "::warning::Software build passed; binary artifacts withheld pending vendor distribution review."
+
       - name: Attach software build
+        if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zephyrforge-${{ matrix.board }}-${{ matrix.storage }}-software-build
@@ -106,19 +126,18 @@ jobs:
         include:
           - {args: "--board esp32s3 --without wifi", title: "ESP32-S3 without Wi-Fi"}
           - {args: "--board esp32s3 --without bluetooth", title: "ESP32-S3 without Bluetooth"}
-          - {args: "--board esp32s3 --without usb-hid", title: "ESP32-S3 without USB HID"}
           - {args: "--board esp32s3 --without usb-msc", title: "ESP32-S3 without USB MSC"}
           - {args: "--board esp32s3 --without benchmark", title: "ESP32-S3 without benchmark"}
           - {args: "--board esp32s3 --without settings-save", title: "ESP32-S3 without settings save"}
           - {args: "--board esp32s3 --without led --without cpu-load --without temperature",
              title: "ESP32-S3 without LED and telemetry sensors"}
           - {args: "--board esp32s3 --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
-          - {args: "--board esp32s3 --with tcp-shell --with uart-shell", title: "ESP32-S3 with both shells"}
+          - {args: "--board esp32s3 --with ssh-shell --with uart-shell
+                    --ssh-authorized-key zephyrforge/firmware/tests/native/ssh-shell/authorized.pem",
+             title: "ESP32-S3 with SSH and UART diagnostics (test public key)"}
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led
                     --without cpu-load --without temperature --without settings-save",
              title: "ESP32-S3 minimal USB HID"}
-          - {args: "--board esp32c6 --storage none --without wifi --without temperature",
-             title: "ESP32-C6 Bluetooth only"}
           - {args: "--board pico --with settings-save", title: "Pico with settings save"}
           - {args: "--board pico_w --storage none --without wifi", title: "Pico W without Wi-Fi"}
     env:

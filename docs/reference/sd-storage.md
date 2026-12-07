@@ -25,20 +25,29 @@ keep hardware configuration and reported allocation consistent; validate the new
 
 ## Driver and filesystem configuration
 
-| Layer | ESP32-S3-DevKitC-1 N16R8 | ESP32-C6-DevKitC-1 N8 | Raspberry Pi Pico boards |
-| --- | --- | --- | --- |
-| Native image controller | Espressif SDHC slot 0, compatible `espressif,esp32-sdhc-slot`, four-bit bus | Not supported | ZephyrForge PIO SD host on PIO1, compatible `zephyrforge,rpi-pico-pio-sdhc`, four-bit bus |
-| SPI image controller | SPI3, compatible `zephyr,sdhc-spi-slot` | SPI2, compatible `zephyr,sdhc-spi-slot` | SPI0, compatible `zephyr,sdhc-spi-slot` |
-| Native Kconfig driver | `CONFIG_SDHC_ESP32` | Not supported | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
-| Requested native ceiling | 40 MHz | Not supported | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
-| Requested SPI ceiling | 25 MHz | 25 MHz | 25 MHz |
-| Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Not supported | Default drive; Schmitt-trigger inputs |
+| Layer | ESP32-S3-DevKitC-1 N16R8 | Raspberry Pi Pico boards |
+| --- | --- | --- |
+| Native image controller | Espressif SDHC slot 0, compatible `espressif,esp32-sdhc-slot`, four-bit bus | ZephyrForge PIO SD host on PIO1, compatible `zephyrforge,rpi-pico-pio-sdhc`, four-bit bus |
+| SPI image controller | SPI3, compatible `zephyr,sdhc-spi-slot` | SPI0, compatible `zephyr,sdhc-spi-slot` |
+| Native Kconfig driver | `CONFIG_SDHC_ESP32` | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
+| Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
+| Requested SPI ceiling | 25 MHz | 25 MHz |
+| Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Default drive; Schmitt-trigger inputs |
 
-Requested ceilings are not measured runtime clocks or throughput. Every image uses the `zephyr,sdmmc-disk` disk
+Requested ceilings are not measured runtime clocks or throughput. Non-STM32 native images and all SPI images use the `zephyr,sdmmc-disk` disk
 layer with disk name `SD` and FatFs mounted at `/SD:`, and enables GPIO/pinctrl, disk access, the SDMMC disk driver,
 the filesystem API and FatFs. SPI images select `CONFIG_SPI_SDHC`.
 Both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` are explicitly
 disabled: the application cannot automatically format a failed mount or call FatFs mkfs through these options.
+
+STM32 native images instead use Zephyr's `st,stm32-sdmmc` disk controller (`CONFIG_SDMMC_STM32`), with disk name
+`SD`, four-bit transfers and the same FatFs/ownership services. The generic STM32 SDHC SDIO-I/O driver is not used.
+The approved STM32 patch provides raw CID reporting and bounded transfer/card-ready waits. Completion timeout
+is 1 second plus 250 ms per block, capped at 30 seconds; card-ready polling is bounded to 1 second.
+Timeouts fence data/IDMA requests, deinitialize the controller, invalidate media and return an error without replay.
+Both STM32 native images use interrupt transfers, not DMA; H753 enables hardware flow control.
+Their configured transfer clock is 24 MHz from a 48 MHz PLLQ source. SPI1 images request 25 MHz through the shared
+generic SPI SD stack. No-storage images include neither path.
 
 ### Pico PIO resources
 
@@ -49,7 +58,7 @@ enabled together with Zephyr's RP DMA driver, which does not coordinate channel 
 
 ### Clock negotiation
 
-Native SDMMC starts with a one-bit bus at the probing clock and negotiates the card's advertised capabilities.
+The generic Zephyr SD stack starts native SDMMC with a one-bit bus at the probing clock and negotiates capabilities.
 Cards that accept High Speed mode can use the board's native ceiling; cards without that support remain at the
 legacy clock, at most 25 MHz requested. Zephyr's SD stack widens the bus to four bits only after a card accepts
 High Speed, so a card without High Speed transfers data on DAT0 alone.
@@ -58,10 +67,14 @@ The ESP32 driver divides a 160 MHz source: a 25 MHz request produces about
 The Pico host divides the system clock: High Speed runs at one quarter of it, and a 25 MHz legacy request produces
 about 20.8 MHz on RP2040 and 25 MHz on RP2350. The Pico images do not change the system clock.
 There is no UHS/1.8 V mode or automatic clock reduction after CRC errors.
+Read and initialization-command retries follow Zephyr's configured limits. SD writes are submitted once on every
+storage profile: a failed or timed-out transfer may already have accepted blocks, so it is not automatically replayed.
 A card's write-speed class does not determine its negotiated bus clock.
 Keep the ESP32-S3 10 mA pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
 set `max-bus-freq = <25000000>` in the native board overlay and rebuild rather than replaying failed writes.
 On the Pico boards that setting withdraws High Speed, leaving cards on the one-bit legacy bus.
+The STM32 HAL-backed native disk path separately initializes the card and configures four-bit, standard-speed
+24 MHz transfers; it does not depend on the generic stack's High Speed widening rule.
 
 ## Boot and runtime mount lifecycle
 
@@ -79,6 +92,8 @@ configured bus facts available, with filesystem format unknown. Retries clean up
 and disk references before reinitializing.
 
 An observed removal, even shorter than the debounce period, invalidates current card facts and revokes USB ownership.
+GPIO removal events remain latched while an exclusive job occupies the worker. Reinsertion cannot make replacement
+media available to that job; the worker invalidates the old owner and remounts before admitting further operations.
 Absence is confirmed after 100 ms stability; raw absence already rejects USB I/O before the worker handles it.
 Replacement mounts for firmware and **never automatically re-exports** to USB.
 Card-detect read errors are logged, invalidate presence and media facts, and revoke USB access; recovery requires
@@ -94,12 +109,16 @@ USB export is optional: an image without MSC retains firmware-side mounting but 
 see [module selection](../development/firmware-build.md#optional-modules).
 Export requires initialized hardware and valid geometry, not a mounted filesystem. Firmware unmounts FAT before
 exporting raw 512-byte sectors. Return revokes USB access before remounting FAT.
-While firmware owns the card, including during transitions and benchmarks, the LUN reports no medium immediately
-instead of holding host commands until storage work finishes.
+While firmware owns the card, including during transitions and benchmarks, the LUN reports no medium and rejects
+proxy I/O rather than holding host commands until storage work finishes. Re-enumeration waits for ownership to
+settle; failed detach or reattach attempts are retried.
 
 [Report `10`](usb-hid.md#report-id-10-storage-status) exposes ownership, transition state, and failure.
 The [USB control contract](usb-hid.md#msc-command-rules) defines OS-eject confirmation, deferred execution,
 admission versus completion, and uncertain-command recovery.
+Native software tests exercise the production FatFs benchmark adapter on a RAM-backed disk and the production MSC
+disk callbacks with simulated storage and USB boundaries. They do not qualify physical SD signaling, the USB
+controller, or host operating-system recovery.
 
 ## Optional storage benchmark
 
@@ -108,7 +127,10 @@ The optional benchmark runs on the storage worker; see
 
 The worker writes a deterministic pattern to `SD:/EFTEST.BIN`, closes it, reads and verifies it, then removes the
 file. An existing file of that name is never overwritten or removed. The volume must already be mounted for firmware.
-Free-space checks reserve the requested size plus one 32 KiB chunk. The benchmark uses a 32 KiB internal-RAM buffer.
+Free-space checks reserve the requested size plus one configured chunk. The benchmark uses a configurable
+internal-RAM buffer aligned for the block driver, 4 KiB by default on Blackpill and 32 KiB elsewhere; its final
+transfer is shortened to match the requested file length exactly. Alignment keeps full-chunk transfers eligible
+for direct DMA rather than sector-sized bounce transfers.
 
 ### Admission, progress and timing
 

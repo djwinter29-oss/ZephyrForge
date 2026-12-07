@@ -92,39 +92,17 @@ test("keyless Bluetooth reports that a control key is needed; unavailable report
   } finally { globalThis.document = previous; }
 });
 
-test("fresh connected Wi-Fi links to the local shell over USB and BLE only while available", () => {
+test("fresh connected Wi-Fi renders plain text without a shell link", () => {
   const previous = globalThis.document;
   const { document, element } = createDocument();
   const wifi = element("#direct-wifi-state");
   globalThis.document = document;
   try {
-    for (const link of ["usb", "ble"]) {
-      const state = { connected: true, link, hardware: { capabilities: 128, serial_number: "board-a" },
-        freshness: { 12: "fresh" },
-        wireless: { wifi_enabled: true, wifi_state: "connected", ssid: "<script>", ipv4: "192.168.1.9",
-          ble_enabled: false } };
-      const url = "/console.html?source=owner&serial=board-a&ipv4=192.168.1.9";
-      renderWirelessStatus(state, url);
-      assert.equal(wifi.children.length, 1);
-      const shell = wifi.children[0];
-      renderWirelessStatus(state, url);
-      assert.equal(wifi.children[0], shell, "polling renders keep the focused link element");
-      assert.equal(wifi.children[0].textContent, "<script> (192.168.1.9)");
-      assert.equal(wifi.children[0].href, url);
-      assert.equal(wifi.children[0].target, "_blank");
-      assert.equal(wifi.children[0].rel, "noopener noreferrer");
-      for (const changed of [{ ...state, connected: false }, { ...state, wireless_error: "Read failed" },
-        { ...state, freshness: { 12: "stale" } },
-        { ...state, wireless: { ...state.wireless, wifi_enabled: false } },
-        { ...state, wireless: { ...state.wireless, wifi_state: "connecting" } },
-        { ...state, wireless: { ...state.wireless, ipv4: "0.0.0.0" } }]) {
-        renderWirelessStatus(changed, url);
-        assert.equal(wifi.children.length, 0);
-      }
-      renderWirelessStatus(state, url);
-      renderWirelessStatus(state);
-      assert.equal(wifi.textContent, "<script> (192.168.1.9)");
-      assert.equal(wifi.children.length, 0, "static hosting must not offer a broken shell link");
-    }
+    renderWirelessStatus({ connected: true, link: "usb", hardware: { capabilities: 128, serial_number: "board-a" },
+      freshness: { 12: "fresh" },
+      wireless: { wifi_enabled: true, wifi_state: "connected", ssid: "<script>", ipv4: "192.168.1.9",
+        ble_enabled: false } });
+    assert.equal(wifi.textContent, "<script> (192.168.1.9)");
+    assert.equal(wifi.children.length, 0);
   } finally { globalThis.document = previous; }
 });

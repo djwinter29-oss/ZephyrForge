@@ -9,6 +9,7 @@
 - **Diagnose a failure** · [Validation order](#validation-order), [uncertain outcomes](#uncertain-outcomes),
   [ATT errors](#att-errors)
 
+BLE is an optional ESP32-S3 management link alongside USB HID, which every target provides.
 For connecting a dashboard, use [Wireless Setup](../guides/wireless.md#bluetooth-le).
 
 ## Scope and conventions
@@ -34,12 +35,12 @@ the Direct dashboard describe the current implementation, not additional wire fi
 
 ## Availability
 
-ESP32-S3 and ESP32-C6 provide BLE; Pico-family images do not. Report `1` capability bit 7 denotes wireless support,
-not BLE specifically; bit 6 independently denotes USB mass-storage support on images that provide USB HID.
+Only the ESP32-S3 provides BLE; Pico-family and STM32 images do not. Report `1` capability bit 7 denotes
+wireless support, not BLE specifically; bit 6 independently denotes USB mass-storage support on images that provide USB HID.
 At boot the firmware loads the saved Control key and
 then starts the controller only when the Report `2` Bluetooth switch is on **and** a key is saved. Enabling the
 switch without a key logs a warning and leaves the controller off. Saving or clearing the key takes effect at the
-next boot. The separate [diagnostic TCP shell](../guides/console.md) is not protected by the BLE Control key.
+next boot. The separate [SSH diagnostic shell](../guides/console.md) uses its own public-key authentication.
 
 Report `12` byte 3 (`ble_state`) publishes the controller state:
 
@@ -73,14 +74,19 @@ privacy tradeoff for a local development tool.
 
 ## Pairing and bonding
 
-Pairing is not required: [session unlock](#session-unlock) and [command proofs](#command-proofs) authorize
-application access. The default firmware does not enable a pairing or bonding workflow, request link encryption,
-or persist peer keys. Pairing is not an alternative to the Control key. BLE cannot provision credentials, but its
-settings-save command can write the settings record. On USB-HID boards the Control key is provisioned through USB
-and loaded from boot settings. The ESP32-C6 has no native USB HID,
-so use [initial physical commissioning](../guides/esp32c6-commissioning.md).
-A fresh C6 image leaves Bluetooth off until a Control key is saved; this requirement is not bypassed with
-unauthenticated access.
+Encryption is mandatory on every BLE-capable target, including future board ports; there is no unencrypted
+management mode.
+
+The management service requires an encrypted link: every ZephyrForge characteristic uses encrypted read/write
+permissions, and the board requests encryption as soon as a central connects. Pairing is LE Secure Connections
+Just Works, so it needs no user interaction, and it is not bondable: keys stay in RAM and no peer keys are persisted.
+Just Works does not authenticate the peer, so it protects against passive observation but not an active
+man-in-the-middle during pairing. [Session unlock](#session-unlock) and [command proofs](#command-proofs) still
+authorize application access; pairing is not an alternative to the Control key. The Device Information service is
+readable without encryption. BLE cannot provision credentials, but its
+settings-save command can write the settings record. The Control key is provisioned through USB HID
+and loaded from boot settings; a fresh image leaves Bluetooth off until a key is saved, and this requirement is not
+bypassed with unauthenticated access.
 
 ## GATT layout
 
@@ -132,8 +138,7 @@ are rejected by the stack before the application callback, and Write Without Res
 client to inspect. The Control key is exactly 32 raw bytes (64 hexadecimal digits in the dashboard). Report `1`
 UID bytes are at payload offset 3, length 8, in report order. Clients MUST validate the ZephyrForge identity
 (`product_id = 0x0003`) and MCU/board-model consistency as described in the
-[USB identity contract](usb-hid.md#report-id-1-device-identity--capabilities). Current BLE targets report MCU `3`
-for ESP32-S3 or `4` for ESP32-C6.
+[USB identity contract](usb-hid.md#report-id-1-device-identity--capabilities). The only BLE target reports MCU `3` (ESP32-S3).
 The `0101` proof write is 16 bytes and the `0014` request is 9 bytes; both fit in the default ATT MTU of 23.
 Clients MUST use Write Requests, not Write Without Response or Prepare/Execute (long) writes.
 
@@ -366,7 +371,8 @@ the reset.
 | `0x0E` | Unlikely Error | `0014` write while a BLE settings save is pending; checked after the envelope and before the proof. |
 
 These ATT errors apply to requests that receive an ATT response. Standard GAP/GATT attributes, including CCCD
-validation and caching, are handled by the Bluetooth stack and can return stack-defined ATT errors. The server's
+validation, caching and Insufficient Encryption (`0x0f`) before the link is encrypted, are handled by the
+Bluetooth stack and can return stack-defined ATT errors. The server's
 application authorization callbacks use `0x80`, not Insufficient Authentication (`0x05`). A rejected Control-key
 proof is not an instruction to pair through the operating system.
 
@@ -374,7 +380,7 @@ proof is not an instruction to pair through the operating system.
 
 | Threat | Existing controls | Residual risk |
 | --- | --- | --- |
-| Passive traffic observation | The Control key never crosses the link. | The default link is not encrypted; observers within radio range can read unlocked status (including SSID and IPv4 address) and command traffic. |
+| Passive traffic observation | The Control key never crosses the link, and the link is encrypted. | The link is encrypted without peer authentication (Just Works), so an active man-in-the-middle present during pairing can still read status (including SSID and IPv4 address) and command traffic. |
 | Cross-session result disclosure | Session unlock is required to read `0014`. The result slot is shared across connections and survives disconnects. | A later authorized central can read the previous central's last admitted command result. Successful opcode `5` results include the saved clock, SD-card profile and switch mask; transaction IDs do not identify the originating connection. |
 | Proof replay or alteration | One-use challenges, a cryptographically secure random source and HMAC request binding prevent reuse of a proof for a different request. | Repeated or compromised nonces weaken replay protection; the application does not detect repeats. See [session unlock](#session-unlock). |
 | Cross-board or cross-protocol proof reuse | The proof binds the board UID and uses the fixed `PFBLECTL1` domain. | The proof does not authenticate the board; the client SHOULD verify the selected UID before trusting status. The domain is not a unique project identity; another protocol using the same key, UID and proof inputs is not isolated by it. |
@@ -404,9 +410,11 @@ Direct's polling windows, queued-command deadlines, and browser cache compatibil
 | BT-003 | Service Changed subscription/fallback, UUID lookup, proof signing and the restricted 9-byte command envelope. | Direct transport tests |
 | BT-004 | BLE opcode restrictions, save validation, result isolation and USB staging conflicts. | Firmware control tests |
 
-These tests use portable modules and simulated browser transports. They do not qualify the Zephyr GATT callbacks,
-controller startup, over-the-air advertising, negotiated MTU or live cache behavior; those require ESP32-S3 or
-ESP32-C6 hardware. See the [qualification gaps](../validation/README.md).
+Portable firmware tests and simulated browser transports do not exercise the Zephyr GATT callbacks. The native BLE
+GATT suite executes those production callbacks and lifecycle against mocked Zephyr stack calls, covering startup
+and advertising transitions, connection recycling, session reset and long-read snapshots. These software tests do
+not qualify controller startup, over-the-air advertising, negotiated MTU or live cache behavior; those require
+ESP32-S3 hardware. See the [qualification gaps](../validation/README.md).
 
 ## Specification history
 

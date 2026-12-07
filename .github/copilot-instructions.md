@@ -6,7 +6,8 @@
   first target; the Raspberry Pi Pico, Pico W, Pico 2 and Pico 2 W are also supported, with USB-only management.
   Add multi-target abstractions only when a target needs them.
 - Preserve the ESP32-S3-DevKitC-1 N16R8 target: 16 MB flash, 8 MB octal PSRAM and a single PROCPU application.
-- Management uses native USB HID and, on the ESP32-S3, authenticated Bluetooth LE. UART is for console logs and,
+- Every target has native USB HID, which is the management link; there are no BLE-only targets. The ESP32-S3
+  additionally offers authenticated Bluetooth LE. UART is for console logs and,
   on the ESP32-S3, flashing; the Pico boards flash UF2 images over USB.
 - Preserve native four-bit SDMMC, boot-time FAT mounting and no automatic formatting.
 - Do not introduce LED control, CDC/MSC interfaces, storage benchmarks, TCP CLI or file transfer unless requested.
@@ -17,6 +18,8 @@
 - Load boot settings before consumers start; serialize later shared settings, control and wireless access.
 - Python and .NET share the bridge dashboard; Direct is independent and owns its WebHID/Web Bluetooth frontend.
 - Coordinate wire changes across firmware and all affected hosts, including BLE report mirrors and validation.
+- Require LE Secure Connections encryption for BLE management on every current and future BLE-capable target.
+  Keep pairing non-bondable and without application passkey/confirmation prompts; retain Control-key authorization.
 - Never replay uncertain state-changing commands or invent successful fallback data. Preserve explicit recovery.
 - Keep local bridge hosts on loopback. Do not expose credentials in reports, logs or pending-operation journals.
 - Do not describe Control-key authentication as BLE encryption or the single-copy settings save as power-loss atomic.

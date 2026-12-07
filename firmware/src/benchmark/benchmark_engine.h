@@ -7,9 +7,14 @@
 
 #include "benchmark/benchmark.h"
 
-/** Aligned transfer size; each whole-MiB target contains complete chunks. */
+/** Maximum transfer size; the final transfer is bounded by the remaining target bytes. */
 #ifndef ZF_BENCHMARK_CHUNK_SIZE
 #define ZF_BENCHMARK_CHUNK_SIZE 32768u
+#endif
+
+/** Minimum required media-buffer address alignment in bytes. */
+#ifndef ZF_BENCHMARK_BUFFER_ALIGNMENT
+#define ZF_BENCHMARK_BUFFER_ALIGNMENT 16u
 #endif
 
 /** @brief Run while the caller exclusively owns the mounted medium.
@@ -30,7 +35,7 @@ int zf_benchmark_media_preflight(uint32_t size_mib);
 int zf_benchmark_media_open(bool writing);
 /** @brief Transfer one chunk without replaying short or failed I/O.
  * @param writing Write when true, otherwise read.
- * @param data Aligned chunk buffer.
+ * @param data Chunk buffer aligned to ZF_BENCHMARK_BUFFER_ALIGNMENT.
  * @param size Requested byte count.
  * @param transferred Receives actual byte count.
  * @return Zero or negative errno.

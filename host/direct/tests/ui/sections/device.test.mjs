@@ -57,6 +57,17 @@ test("board pin tables are reused until the displayed configuration changes", ()
   assert.equal(el("#board-storage-pins").children[1].children.at(-1).textContent, "GPIO8");
 }));
 
+test("STM32 pin tables display the encoded port and pin while existing targets keep GPIO labels", () => {
+  const state = snapshot();
+  state.hardware = { ...state.hardware, mcu_id: 5, mcu: "STM32F411", transport: "spi" };
+  state.settings = { ...state.settings, monitor_uart_index: 2, monitor_uart_tx_gpio: 2, monitor_uart_rx_gpio: 3,
+    storage_gpios: [5, 0x17, 0x2d, 0x70, 255, 255], card_detect_gpio: 0x71 };
+  const pins = deriveDeviceViewModel(state).pins;
+  assert.deepEqual(pins.uart, [["TX", "RX"], ["PA2", "PA3"]]);
+  assert.deepEqual(pins.storage, [["SCK", "MOSI", "MISO", "CS", "Card detect"],
+    ["PA5", "PB7", "PC13", "PH0", "PH1"]]);
+});
+
 test("SPI boards show four bus signals and retain card detection", () => withDocument((el, renderStatus) => {
   const state = snapshot();
   renderStatus(state);

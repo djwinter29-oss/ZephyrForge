@@ -38,7 +38,7 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; Boot configuration in Python/.NET | Next-boot clock and radio switches, plus reset cause |
+| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot clock and radio switches, plus reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |
@@ -62,7 +62,7 @@ select SDMMC, SPI, or no storage when [building the image](../development/firmwa
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** **Save&Reboot** confirms changes, saves, and schedules a reboot. See
+- **Save settings:** **Save&Reboot** (inside the Python/.NET **Configure Board** dialog) confirms changes, saves, and schedules a reboot. See
   [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
@@ -71,7 +71,7 @@ become available merely because the physical board has that peripheral.
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
 - **Set RGB color:** the Device information dropdown sends a volatile, low-intensity color request on supported
   boards. It needs a working reported driver and does not save a setting.
-- **Open the Wi-Fi shell:** follow [diagnostic shells](console.md#in-browser-terminal).
+- **Network diagnostics:** use an external client for optional [SSH diagnostics](console.md#ssh).
 
 Save confirmation identifies the board and summarizes boot/radio changes and whether credentials are unchanged,
 replaced, or erased. It may name the tested network but never displays passwords or Control keys. Return an

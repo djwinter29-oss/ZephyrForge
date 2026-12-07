@@ -1,0 +1,59 @@
+/*
+ * NUCLEO-H753ZI: native USB HID, USART3 PD8/PD9 console, 1920 KiB code and a final 128 KiB settings sector.
+ * PLL1 Q supplies 48 MHz to SDMMC while PLL1 P retains the board's 480 MHz CPU clock.
+ */
+#include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
+
+/ {
+	chosen {
+		zephyr,code-partition = &code_partition;
+	};
+};
+
+&pll {
+	div-q = <20>;
+};
+
+&usart3 {
+	pinctrl-0 = <&usart3_tx_pd8 &usart3_rx_pd9>;
+};
+
+&spi1 {
+	status = "disabled";
+};
+
+&mac {
+	status = "disabled";
+};
+
+&mdio {
+	status = "disabled";
+};
+
+&flash0 {
+	/delete-node/ partitions;
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		code_partition: partition@0 {
+			label = "code";
+			reg = <0x0 0x1e0000>;
+			read-only;
+		};
+		storage_partition: partition@1e0000 {
+			label = "storage";
+			reg = <0x1e0000 0x20000>;
+		};
+	};
+};
+
+&zephyr_udc0 {
+	zephyrforge_hid: hid_dev_0 {
+		compatible = "zephyr,hid-device";
+		label = "ZephyrForge";
+		protocol-code = "none";
+		in-report-size = <64>;
+		in-polling-period-us = <4000>;
+	};
+};

@@ -23,18 +23,23 @@ function formatManufacturer(manufacturer) {
  * operation eligibility.
  */
 export function deriveStorageViewModel(state, previous = {}) {
-  let memory = state.memory;
+  const stale = state.freshness?.[REPORT.STORAGE] === "stale" || !state.memory;
+  const current = state.connected && !stale ? state.memory : null;
+  let memory = current;
   let filesystemFormat = state.filesystem_format;
   const detected = state.connected && memory && memory.sample_valid !== false
     ? memory.presence_known === true ? memory.present === true : memory.initialized === true
     : state.connected ? previous.detected ?? false : false;
   const busy = memory?.configured && memory.sample_valid === false;
   const details = memory?.sample_valid && memory.initialized
-    ? { memory, filesystemFormat } : busy && state.connected ? previous.details : null;
-  const label = busy ? "Busy" : memory?.initialized
+    ? { memory, filesystemFormat } : (busy || stale) && state.connected ? previous.details : null;
+  const benchmarking = state.connected && state.freshness?.[REPORT.BENCHMARK] === "fresh" && state.self_test?.active;
+  const label = benchmarking ? "Busy (benchmarking)" : stale && details ? "Waiting for storage status"
+    : busy ? "Busy" : memory?.initialized
     ? filesystemFormat && filesystemFormat !== "unknown" ? "Ready" : "Not mounted"
     : memory?.configured ? "Not initialized" : "Unavailable";
-  const note = !memory ? "Waiting for fresh storage status."
+  const note = !memory ? details ? "Showing last-known card details; waiting for fresh storage status."
+    : "Waiting for fresh storage status."
     : !memory.sample_valid ? "" : !memory.configured ? "No SD-card transport configured"
       : memory.presence_known && !memory.present
         ? "No card detected. Check card insertion and SD-card wiring."
@@ -44,18 +49,18 @@ export function deriveStorageViewModel(state, previous = {}) {
             ? filesystemFormat && filesystemFormat !== "unknown" ? ""
               : "Card initialized but filesystem not mounted; check UART logs."
             : "No card mounted; check card insertion and SD-card wiring.";
-  if (busy && details) ({ memory, filesystemFormat } = details);
+  if ((busy || stale) && details) ({ memory, filesystemFormat } = details);
   const manufacturer = memory?.manufacturer;
   const filesystemLabels = { unknown: "Unknown", fat12: "FAT12", fat16: "FAT16", fat32: "FAT32", exfat: "exFAT" };
   return {
     retained: { detected, details },
-    hidden: !(detected || state.memory?.msc?.enabled || state.memory?.msc?.transition_pending),
+    hidden: !(detected || current?.msc?.enabled || current?.msc?.transition_pending),
     text: {
-      "memory-state": state.memory?.msc?.transition_pending ? "Changing ownership"
-        : state.memory?.msc?.enabled ? "USB drive" : label,
-      "memory-note": state.memory?.msc?.transition_pending ? "Waiting for storage handoff."
-        : state.memory?.msc?.enabled ? "Safely eject in Linux/Windows before returning the card to firmware."
-          : state.memory?.msc?.request_rejected
+      "memory-state": current?.msc?.transition_pending ? "Changing ownership"
+        : current?.msc?.enabled ? "USB drive" : label,
+      "memory-note": current?.msc?.transition_pending ? "Waiting for storage handoff."
+        : current?.msc?.enabled ? "Safely eject in Linux/Windows before returning the card to firmware."
+          : current?.msc?.request_rejected
             ? "Storage handoff failed or the card changed. Check UART logs and retry explicitly."
             : note,
       "memory-speed": memory?.sample_valid !== false && memory?.initialized && memory?.bus_clock_hz
@@ -71,7 +76,7 @@ export function deriveStorageViewModel(state, previous = {}) {
   };
 }
 
-/** @brief Create the storage and benchmark renderer; it retains card details across busy samples. */
+/** @brief Create the storage renderer; retained card details never imply current readiness. */
 export function createStorageSection() {
   let previous = {};
   return state => {

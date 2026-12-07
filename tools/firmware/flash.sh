@@ -3,13 +3,13 @@ set -euo pipefail
 
 usage() {
 	cat <<'EOF'
-Usage: bash tools/firmware/flash.sh [--board esp32s3|esp32c6] [--storage sdmmc|sd-spi|none]
+Usage: bash tools/firmware/flash.sh [--board esp32s3] [--storage sdmmc|sd-spi|none]
                                     [--port PORT] [--baud BAUD] [--dry-run]
 
 Flash ZephyrForge through the USB-to-UART connector; build first if artifacts are missing.
 Missing workspace, Python dependencies and build tools are prepared automatically.
   --storage     Image profile: sdmmc (default), sd-spi or none
-  --board       ESP32 target (default: esp32s3; ESP32-C6 defaults to no storage)
+  --board       ESP32 target (default: esp32s3)
   --port PORT   Serial port, e.g. /dev/ttyUSB0 or COM4 (auto-detected if omitted)
   --baud BAUD   Positive upload baud rate (default: 460800)
   --dry-run     Validate prerequisites and print the command; do not flash
@@ -59,17 +59,11 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 case "$board" in
 	esp32s3) target=esp32s3_devkitc/esp32s3/procpu; build_name=firmware
 		toolchain=xtensa-espressif_esp32s3_zephyr-elf ;;
-	esp32c6) target=esp32c6_devkitc/esp32c6/hpcore; build_name=firmware-esp32c6
-		toolchain=riscv64-zephyr-elf ;;
-	*) fail "--board must be esp32s3 or esp32c6" ;;
+	*) fail "--board must be esp32s3" ;;
 esac
-if [[ -z "$storage" ]]; then
-	storage=sdmmc
-	[[ "$board" != esp32c6 ]] || storage=none
-fi
+[[ -n "$storage" ]] || storage=sdmmc
 case "$storage" in
 	sdmmc)
-		[[ "$board" == esp32s3 ]] || fail "ESP32-C6 does not support native SDMMC"
 		driver=SDHC_ESP32 ;;
 	sd-spi) build_name+="-sd-spi"; driver=SPI_SDHC ;;
 	none) build_name+="-no-storage"; driver=none ;;
@@ -141,7 +135,7 @@ else
 		fail "Build does not match --storage $storage; rebuild the selected image"
 fi
 
-command=(python -m west flash -d "$build" --skip-rebuild -r esp32
+command=(python -m west flash -d "$build" --no-rebuild -r esp32
 	--esp-device "$port" --esp-baud-rate "$baud" --no-erase)
 
 if "$dry_run"; then

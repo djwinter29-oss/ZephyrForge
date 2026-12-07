@@ -15,6 +15,12 @@ if [ -n "$SOURCE_SHA" ] && [ "$tag_sha" != "$SOURCE_SHA" ]; then
   printf 'Error: published tag does not match the release workflow source commit.\n' >&2
   exit 1
 fi
+release_source=$(gh release view "$RELEASE_TAG" --json body --jq '.body' |
+  sed -n 's/^ZephyrForge-Source-Commit: //p')
+if [ "$release_source" != "$tag_sha" ]; then
+  printf 'Error: published release source does not match the tag commit.\n' >&2
+  exit 1
+fi
 mkdir incoming
 gh release download "$RELEASE_TAG" --pattern "zephyrforge-direct-v$version.zip" \
   --pattern SHA256SUMS.txt --dir incoming

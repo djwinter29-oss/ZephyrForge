@@ -7,11 +7,11 @@ Direct connects to a ZephyrForge board from desktop Chrome or Edge using USB (We
 
 ## Choose how to run it
 
-| Option | Start | Wi-Fi shell link |
-| --- | --- | --- |
-| Hosted page | [Open Direct](https://djwinter29-oss.github.io/ZephyrForge/) | Not available |
-| Repository checkout | Run `bash tools/host/run-direct.sh --port 8000` from the repository root | Included |
-| Release ZIP | Extract `zephyrforge-direct-vX.Y.Z.zip`, then run `python3 server.py --port 8000` | Included |
+| Option | Start |
+| --- | --- |
+| Hosted page | [Open Direct](https://djwinter29-oss.github.io/ZephyrForge/) |
+| Repository checkout | Run `bash tools/host/run-direct.sh --port 8000` from the repository root |
+| Release ZIP | Extract `zephyrforge-direct-vX.Y.Z.zip`, then run `python3 server.py --port 8000` |
 
 The hosted page follows a published release. For firmware built from a checkout, or a board/image variant the hosted
 page does not support, run Direct from the firmware's matching checkout.
@@ -31,4 +31,4 @@ The version tooltip shows the source commit. For version rules and development c
 
 Follow [USB connection](../dashboard-use.md#connect-over-usb) or [Bluetooth connection](../wireless.md#bluetooth-le).
 The shared [dashboard guide](../dashboard-use.md) covers status, settings, and recovery.
-For the optional terminal, follow [in-browser Wi-Fi shell](../console.md#in-browser-terminal).
+Optional [SSH diagnostics](../console.md#ssh) use an external SSH client, not the dashboard.

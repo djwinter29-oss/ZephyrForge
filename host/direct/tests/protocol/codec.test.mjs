@@ -108,6 +108,41 @@ test("Pico identities require their board MCU and limit GPIOs to the package", (
   assert.throws(() => decodeConfigReport(pins, unspecified));
 });
 
+test("STM32 identities validate board capabilities, encoded pins and fixed clocks", () => {
+  for (const [mcu, board, capabilities, uart, validPin, invalidPin] of [
+    [5, 7, 0x0a, 2, 0x71, 0x20], [6, 8, 0x12, 3, 0x71, 0x72],
+  ]) {
+    const report = identity(capabilities);
+    report[14] = mcu; report[15] = board;
+    const id = decodeIdentityReport(report);
+    assert.deepEqual([id.mcu, id.board_name], [
+      mcu === 5 ? "STM32F411" : "STM32H753",
+      board === 7 ? "WeAct Blackpill F411CE" : "NUCLEO-H753ZI",
+    ]);
+    const [tx, rx] = mcu === 5 ? [2, 3] : [0x38, 0x39];
+    const storagePins = mcu === 5 ? [5, 0x17, 0x2d, 0x70, 255, 255] : [5, 0x38, 0x29, 0x3b, 0x4d, 0x5f];
+    const pins = Uint8Array.from([1, 0, 0, 0, uart, tx, rx, ...storagePins, 4, 1, 255, 255]);
+    const decoded = decodeConfigReport(pins, id);
+    assert.equal(decoded.monitor_uart_rx_gpio, rx);
+    pins[7] = validPin;
+    assert.equal(decodeConfigReport(pins, id).storage_gpios[0], validPin);
+    pins[7] = invalidPin;
+    assert.throws(() => decodeConfigReport(pins, id));
+    for (const clock of [80, 160, 240]) {
+      const badClock = pins.slice(); badClock[7] = validPin; badClock[1] = clock;
+      assert.throws(() => decodeConfigReport(badClock, id), `clock ${clock}`);
+    }
+  }
+  for (const [mcu, board, capabilities] of [
+    [5, 8, 0x0a], [6, 7, 0x12], [6, 8, 0x92],
+  ]) {
+    const report = identity(capabilities); report[14] = mcu; report[15] = board;
+    assert.throws(() => decodeIdentityReport(report));
+  }
+  const blackpillSdmmc = identity(0x12); blackpillSdmmc[14] = 5; blackpillSdmmc[15] = 7;
+  assert.equal(decodeIdentityReport(blackpillSdmmc).transport, "sdmmc");
+});
+
 test("ESP32-C6 identity allows no storage, uses its GPIO range and rejects 240 MHz", () => {
   const report = identity(0x86); report[14] = 4; report[15] = 6;
   const id = decodeIdentityReport(report);

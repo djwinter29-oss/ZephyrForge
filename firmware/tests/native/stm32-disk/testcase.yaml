@@ -1,0 +1,6 @@
+tests:
+  zephyrforge.stm32_disk:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - storage

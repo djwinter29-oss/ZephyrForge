@@ -34,11 +34,10 @@ wire fields.
 
 ## USB interface and discovery
 
-ESP32-S3 and Raspberry Pi Pico images expose one vendor-defined HID interface with no boot protocol. Storage-enabled
+ESP32-S3, Raspberry Pi Pico and STM32 images expose one vendor-defined HID interface with no boot protocol. Storage-enabled
 images can also expose native USB mass storage when MSC is included in the build; storage support alone does not
-imply MSC. No-storage images expose HID only. There is no CDC ACM interface. ESP32-C6 has no native USB HID or MSC
-interface; its BLE transport mirrors the reports defined here. Hosts identify HID by its usage collection, not a
-fixed composite interface number.
+imply MSC. No-storage images expose HID only. There is no CDC ACM interface.
+Hosts identify HID by its usage collection, not a fixed composite interface number.
 
 | Item | Value |
 | --- | --- |
@@ -115,11 +114,11 @@ Read after connection. Identity and capabilities remain stable for that boot.
 | 11 | 1 | `firmware_major` | Firmware semantic-version major |
 | 12 | 1 | `firmware_minor` | Firmware semantic-version minor |
 | 13 | 1 | `firmware_patch` | Firmware semantic-version patch |
-| 14 | 1 | `mcu` | `1` RP2040, `2` RP2350, `3` ESP32-S3, `4` ESP32-C6; other values unassigned |
-| 15 | 1 | `board_model` | `0` unspecified; `1`-`6` per [board models](#board-models) |
+| 14 | 1 | `mcu` | `1` RP2040, `2` RP2350, `3` ESP32-S3, `4` retired, reserved; never reused, `5` STM32F411, `6` STM32H753 |
+| 15 | 1 | `board_model` | `0` unspecified; `1`-`8` per [board models](#board-models) |
 | 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13` |
 | 17 | 1 | `capabilities` | Static capabilities and selected storage transport |
-| 18 | 4 | `ram_total_bytes` | Total internal SRAM, not free memory or PSRAM |
+| 18 | 4 | `ram_total_bytes` | Internal SRAM covered by reservation accounting, not free memory or PSRAM |
 | 22 | 4 | `ram_reserved_bytes` | Statically linked/reserved internal SRAM |
 | **Total** | **26** | | **27 bytes including report ID** |
 
@@ -131,6 +130,9 @@ Product IDs identify families, not releases, MCU types or individual devices.
 Format the UID as 16 uppercase hexadecimal digits in byte order; it is not an integer or a host-generated
 identifier. Espressif boards use their six-byte eFuse base MAC followed by two zero bytes; the Raspberry Pi Pico
 boards use the eight-byte unique ID of their flash chip.
+STM32 boards use the first eight SHA-256 digest bytes of the complete twelve-byte hardware UID returned by Zephyr
+(UID words 2, 1, 0 in big-endian byte order). This fingerprint is opaque, not the raw silicon UID or an
+authentication secret. Unassigned MCU values remain reserved.
 Clients MUST preserve the eight reported bytes for identity matching and BLE proofs.
 Unknown MCU or board-model values MAY be retained for diagnostics, but MUST NOT be guessed or corrected.
 Each nonzero board model requires the MCU listed under [board models](#board-models); model `0` makes no board claim.
@@ -143,16 +145,19 @@ Each nonzero board model requires the MCU listed under [board models](#board-mod
 | `0x0003` | ZephyrForge |
 | Other | Not a supported project identity |
 
-| Capability bit | Meaning | ESP32-S3 | ESP32-C6 | Raspberry Pi Pico boards |
-| ---: | --- | --- | --- | --- |
-| 0 | RGB LED control | Set | Clear | Clear |
-| 1 | Confirmed standalone reboot | Set | Set | Set |
-| 2 | Persistent boot-settings save | Set | Set | `settings-save` image only |
-| 3 | SPI storage transport | SD-over-SPI only | SD-over-SPI only | SD-over-SPI only |
-| 4 | Native SDMMC storage transport | Native image only | Clear | Native image only |
-| 5 | Storage benchmark | Optional | Clear | Optional |
-| 6 | USB mass-storage ownership control | Optional | Clear | Optional |
-| 7 | Wireless capability | Set | Set | W boards only |
+| Capability bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
+| ---: | --- | --- | --- |
+| 0 | RGB LED control | Set | Clear |
+| 1 | Confirmed standalone reboot | Set | Set |
+| 2 | Persistent boot-settings save | Set | `settings-save` image only |
+| 3 | SPI storage transport | SD-over-SPI only | SD-over-SPI only |
+| 4 | Native SDMMC storage transport | Native image only | Native image only |
+| 5 | Storage benchmark | Optional | Optional |
+| 6 | USB mass-storage ownership control | Optional | Optional |
+| 7 | Wireless capability | Set | W boards only |
+
+STM32 has bits 0 and 7 clear, bit 1 set, bit 2 only in opt-in settings-save images, and bits 3-6 according to
+the selected storage transport and optional modules.
 
 Exactly one storage capability is set in SD-enabled images; both bits are clear when storage is omitted.
 Capability bit 6 independently advertises USB mass-storage ownership control; it is clear when MSC is omitted or
@@ -188,8 +193,10 @@ opcode `8` (Control-key staging) returns Unsupported/error `4` before argument v
 | `3` | `1` RP2040 | Configured Raspberry Pi Pico W target |
 | `4` | `2` RP2350 | Configured Raspberry Pi Pico 2 target |
 | `5` | `2` RP2350 | Configured Raspberry Pi Pico 2 W target |
-| `6` | `4` ESP32-C6 | Configured ESP32-C6-DevKitC-1 N8 target |
-| `7`-`255` | Unassigned | Reserved |
+| `6` | Retired | Retired, reserved; never reused |
+| `7` | `5` STM32F411 | Configured WeAct Blackpill F411CE target |
+| `8` | `6` STM32H753 | Configured NUCLEO-H753ZI target |
+| `9`-`255` | Unassigned | Reserved |
 
 The board model is the configured build target, not automatic hardware detection.
 Pico W and Pico 2 W builds enable Wi-Fi scans and temporary candidate joins; BLE remains unavailable.
@@ -201,8 +208,10 @@ Display **Firmware RAM reserved / total**, in KiB and optionally as a percentage
 or a reservation greater than total. This is build accounting, not free heap, stack high-water use or runtime
 memory pressure.
 
-The ESP32-S3 and ESP32-C6 boards report 524288 bytes of internal SRAM; RP2040 boards report 270336 and RP2350
+The ESP32-S3 board reports 524288 bytes of internal SRAM; RP2040 boards report 270336 and RP2350
 boards report 532480.
+STM32F411 reports 131072 bytes; STM32H753 reports its 524288-byte AXI SRAM bank, not additional SRAM/DTCM/ITCM
+banks outside this image's reservation accounting.
 Reservation covers statically linked RAM,
 including the reserved Zephyr heap pool and thread stacks. PSRAM is separate and
 is not represented by these fields. Count each reservation once; do not infer live allocations.
@@ -215,7 +224,7 @@ Settings describe the next boot, while GPIOs describe configured board facts.
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |
-| 1 | 2 | `stored_sysclk_profile` | Stored clock in MHz: `0` build default, `80`, `160` or `240` (C6 maximum `160`) |
+| 1 | 2 | `stored_sysclk_profile` | Stored clock in MHz: `0` build default, `80`, `160` or `240` |
 | 3 | 1 | `stored_sdcard_profile` | `0` Standard; other values unsupported |
 | 4 | 1 | `monitor_uart_index` | Hardware UART index; `255` unavailable |
 | 5 | 1 | `monitor_uart_tx_gpio` | TX GPIO; `255` unassigned |
@@ -224,28 +233,33 @@ Settings describe the next boot, while GPIOs describe configured board facts.
 | 13 | 1 | `board_flags` | Flags below |
 | 14 | 1 | `reset_cause` | Reset enum below |
 | 15 | 1 | `led_gpio` | Configured RGB data GPIO; `255` if unallocated |
-| 16 | 1 | `card_detect_gpio` | Card-detect input GPIO: `8` on S3/Pico, `3` on C6; `255` when unallocated or not reported by older firmware |
+| 16 | 1 | `card_detect_gpio` | Card-detect input in the board's GPIO encoding; `255` when unallocated or not reported by older firmware |
 | **Total** | **17** | | **18 bytes including report ID** |
 
-| Board flag bit | Meaning | ESP32-S3 | ESP32-C6 | Raspberry Pi Pico boards |
-| ---: | --- | --- | --- | --- |
-| 0 | Card detect configured | Set with storage | Set with SPI storage | Set with storage |
-| 1 | RGB LED data GPIO allocated | Set | Clear | Clear |
-| 2 | Monitor UART enabled | Set | Set | Set |
-| 3 | Wi-Fi enabled for next boot | Saved switch | Saved switch | Saved switch on W boards; clear on non-W |
-| 4 | BLE enabled for next boot | Saved switch | Saved switch | Clear |
-| 5 | Reserved | Clear | Clear | Clear |
-| 6 | Native USB MSC with explicit ownership handoff | Set when MSC and storage are built | Clear | Set when MSC and storage are built |
-| 7 | Reserved | Zero | Zero | Zero |
+| Board flag bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
+| ---: | --- | --- | --- |
+| 0 | Card detect configured | Set with storage | Set with storage |
+| 1 | RGB LED data GPIO allocated | Set | Clear |
+| 2 | Monitor UART enabled | Set | Set |
+| 3 | Wi-Fi enabled for next boot | Saved switch | Saved switch on W boards; clear on non-W |
+| 4 | BLE enabled for next boot | Saved switch | Clear |
+| 5 | Reserved | Clear | Clear |
+| 6 | Native USB MSC with explicit ownership handoff | Set when MSC and storage are built | Set when MSC and storage are built |
+| 7 | Reserved | Zero | Zero |
 
-The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44, and C6 reports its board UART pin allocation; Pico boards
+The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44. Pico boards
 report UART0 TX GPIO0 / RX GPIO1 and LED GPIO `255`. Card detect is active-low on Espressif boards and active-high
 on the Pico boards.
+STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO, with LED `255` and active-low card detect.
+STM32 board flags 0-5 and 7 are clear; bit 6 follows storage/MSC availability.
 GPIO values are signal numbers, not physical header positions. The
 [SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
-Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3, `0`-`30` for the ESP32-C6,
+Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
 `0`-`29` for the RP2040 and
 board models `4` and `5`, and `0`-`47` for an RP2350 without a board claim.
+STM32 encodes pins as `16 * port_index + pin`, with A=0, B=1, etc.; display port names such as PA5 rather than GPIO5.
+F411CE permits PA0-PB15 (`0`-`31`), PC13-PC15 (`45`-`47`) and PH0-PH1 (`112`-`113`).
+H753ZI permits PA0-PG15 (`0`-`111`) and PH0-PH1 (`112`-`113`). `255` remains unassigned.
 An enabled UART requires its index and both pins;
 TX/RX MUST both be assigned or both unavailable. Native four-bit SDMMC requires all six storage pins assigned.
 SPI requires its first four pins assigned and its final two slots unassigned.
@@ -256,6 +270,7 @@ Hosts MUST reject unsupported stored profiles and inconsistent flags/pins.
 Report `3` carries the running CPU clock; Report `10` carries storage status. Clock `0` selects the build default;
 see [boot settings](boot-settings.md#system-clock) for current defaults. Images without settings save cannot store
 another profile. The SD profile does not promise a clock rate or performance.
+Pico and STM32 images accept only stored clock `0`, even when an opt-in writer is built.
 
 A successful opcode `5` returns verified saved settings and schedules reboot. During the 1000 ms grace period,
 USB remains available for the result read. Hosts MUST NOT send a second reboot command or require a configuration
@@ -272,6 +287,13 @@ Temperature and CPU-load sampling pause when neither HID is configured nor a BLE
 active poll refreshes the cached measurements. Uptime and clock are encoded from the current snapshot.
 Publication sequences wrap modulo 256 and advance only when HID accepts a submission. Sequences are not delivery
 acknowledgements.
+
+An accepted Input report remains owned by the HID driver until its completion callback or interface disconnect.
+If completion has not arrived after 1000 ms, firmware marks the submission stuck and logs the fault;
+`zf_usb_device_submission_stuck()` exposes that state. This deadline does not release or reuse the input buffer;
+polling stops until completion or disconnect confirms release. The `zf_usb_device_submission_failures()` counter
+tracks immediate submission rejections, which retain the normal bounded publication retry schedule. Neither
+acceptance nor completion proves that a host application consumed the report.
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
@@ -479,6 +501,7 @@ Report `1` SRAM accounting remains internal-only. Reserved RAM is linker account
 free heap. Flash capacity is physical chip size, not application image size, free filesystem space or remaining
 settings capacity. The ESP32-S3 has no on-chip flash: N16R8 module flash is external to the SoC, and PSRAM is RAM.
 The Pico boards have no PSRAM; their flash capacity comes from the JEDEC ID of the board's external QSPI flash.
+STM32 boards have no PSRAM; internal flash capacity comes from the factory size register.
 
 ## Report ID 20: Control command & result
 
@@ -571,7 +594,7 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 Credential staging, test and scan are USB-only; BLE has its restricted control form.
 Wireless capability does not imply that either radio is currently enabled or connected.
-The separate [diagnostic TCP shell](../guides/console.md) has no HID switch or USB proof-signing operation.
+The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` stage values in RAM; they do not write flash or reboot.
 Opcode `5` flag bit 1 commits staged wireless values with board settings in one verified flash save.

@@ -21,9 +21,10 @@ export const SAVE_SETTINGS_COMMIT = 2;
  * @brief Whether settings are savable. `radios` holds RADIOS bits. ZephyrForge has one SD-card profile
  * (0, Standard) and no TCP CLI switch.
  */
-/** @param {Settings | null | undefined} settings */
-export const validSettings = settings => settings != null && CLOCKS_MHZ.includes(settings.system_clock_mhz)
-  && settings.sdcard_profile === 0 && [undefined, 0, 1, 2, 3].includes(settings.radios);
+/** @param {Settings | null | undefined} settings @param {number | undefined} [mcuId] */
+export const validSettings = (settings, mcuId) => settings != null && CLOCKS_MHZ.includes(settings.system_clock_mhz)
+  && settings.sdcard_profile === 0 && [undefined, 0, 1, 2, 3].includes(settings.radios)
+  && (mcuId !== 5 && mcuId !== 6 || settings.system_clock_mhz === 0 && (settings.radios ?? 0) === 0);
 /** @brief Encode save-settings arguments: clock (LE16), SD profile, radio switches. */
 /** @param {Settings} settings */
 export const encodeSettings = settings => [settings.system_clock_mhz & 255,

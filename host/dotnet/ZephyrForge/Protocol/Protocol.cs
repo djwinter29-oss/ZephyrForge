@@ -188,12 +188,16 @@ internal static partial class HidProtocol
     public const byte McuRp2350 = 2;
     public const byte McuEsp32S3 = 3;
     public const byte McuEsp32C6 = 4;
+    public const byte McuStm32F411 = 5;
+    public const byte McuStm32H753 = 6;
     public const byte BoardEsp32S3DevKitC1 = 1;
     public const byte BoardPico = 2;
     public const byte BoardPicoW = 3;
     public const byte BoardPico2 = 4;
     public const byte BoardPico2W = 5;
     public const byte BoardEsp32C6DevKitC1 = 6;
+    public const byte BoardWeActBlackpillF411CE = 7;
+    public const byte BoardNucleoH753ZI = 8;
     public const uint Usage = 0xFF000001;
     public const byte IdentityReportId = 1;
     public const byte MemoryReportId = 13;
@@ -242,11 +246,14 @@ internal static partial class HidProtocol
     /// <summary>
     /// Throws <see cref="ArgumentException"/> unless every next-boot value is one the firmware accepts.
     /// </summary>
-    public static void ValidateSettings(BootSettingsResponse settings)
+    public static void ValidateSettings(BootSettingsResponse settings, HardwareInfoResponse? identity = null)
     {
         if (!IsValidClock(settings.SystemClockMhz) || settings.SdCardProfile != 0 ||
             settings.Radios is < 0 or > 3)
             throw new ArgumentException("Unsupported next-boot settings value");
+        if (identity?.McuId is McuStm32F411 or McuStm32H753 &&
+            (settings.SystemClockMhz != 0 || settings.Radios != 0))
+            throw new ArgumentException("STM32 boards support only the default clock and disabled radios");
     }
 
     /// <summary>Opcode 5 arguments: clock (LE16), SD profile and the switches byte.</summary>
@@ -286,9 +293,13 @@ internal static partial class HidProtocol
             BoardPico or BoardPicoW => McuRp2040,
             BoardPico2 or BoardPico2W => McuRp2350,
             BoardEsp32C6DevKitC1 => McuEsp32C6,
+            BoardWeActBlackpillF411CE => McuStm32F411,
+            BoardNucleoH753ZI => McuStm32H753,
             _ => null,
         };
         Require(boardMcu is null || mcuId == boardMcu, "board model and MCU do not match");
+        Require(mcuId is not (McuStm32F411 or McuStm32H753)
+            || (capabilities & CapabilityWireless) == 0, "STM32 identity reports wireless capability");
         var ramTotal = BinaryPrimitives.ReadUInt32LittleEndian(payload[18..]);
         var ramReserved = BinaryPrimitives.ReadUInt32LittleEndian(payload[22..]);
         Require(ramTotal != 0 && ramReserved <= ramTotal, "invalid firmware RAM reservation");
@@ -299,6 +310,8 @@ internal static partial class HidProtocol
             McuRp2350 => "RP2350",
             McuEsp32S3 => "ESP32-S3",
             McuEsp32C6 => "ESP32-C6",
+            McuStm32F411 => "STM32F411",
+            McuStm32H753 => "STM32H753",
             _ => $"Unknown MCU ({mcuId})",
         };
         return new("ZephyrForge", mcu, mcuId, uid,
@@ -340,14 +353,21 @@ internal static partial class HidProtocol
         const int wirelessFlags = BoardFlagWifi | BoardFlagBle;
         Require(IsValidClock(clock), "unsupported persisted system-clock profile");
         Require(identity.McuId != McuEsp32C6 || clock <= 160, "clock exceeds the ESP32-C6 limit");
+        Require(identity.McuId is not (McuStm32F411 or McuStm32H753) || clock == 0,
+            "STM32 boards support only the default system clock");
         Require(sdProfile == 0, "unsupported persisted SD-card profile");
         Require((flags & ~(BoardFlagLed | BoardFlagMonitorUart | BoardFlagCardDetect | BoardFlagMsc | wirelessFlags)) == 0,
             "unknown board-configuration flags");
         Require((flags & wirelessFlags) == 0 || identity.WirelessSupported,
             "wireless service switches reported without wireless capability");
-        Require((uartIndex <= 1 || uartIndex == byte.MaxValue)
+        var uartValid = identity.McuId == McuStm32F411
+            ? uartIndex is 2 or byte.MaxValue
+            : identity.McuId == McuStm32H753
+                ? uartIndex is 3 or byte.MaxValue
+            : uartIndex <= 1 || uartIndex == byte.MaxValue;
+        Require(uartValid
             && ((tx == byte.MaxValue) == (rx == byte.MaxValue)), "invalid monitor UART assignment");
-        Require(((flags & BoardFlagMonitorUart) == 0 || (uartIndex <= 1 && tx != byte.MaxValue
+        Require(((flags & BoardFlagMonitorUart) == 0 || (uartValid && tx != byte.MaxValue
                 && rx != byte.MaxValue)), "enabled monitor UART requires assigned pins");
         Require(((flags & BoardFlagCardDetect) != 0) == (detectGpio != byte.MaxValue)
             && ((flags & BoardFlagLed) != 0) == (ledGpio != byte.MaxValue)
@@ -363,7 +383,12 @@ internal static partial class HidProtocol
             _ => 256,
         };
         foreach (var pin in gpios.Concat([tx, rx, ledGpio, detectGpio]))
-            Require(pin == byte.MaxValue || pin < gpioLimit, "GPIO is invalid for the reported MCU");
+        {
+            var validPin = pin == byte.MaxValue || (identity.McuId == McuStm32F411
+                ? pin <= 31 || pin >= 45 && pin <= 47 || pin == 112 || pin == 113
+                : identity.McuId == McuStm32H753 ? pin <= 113 : pin < gpioLimit);
+            Require(validPin, "GPIO is invalid for the reported MCU");
+        }
         var assignedCount = (identity.Capabilities & CapabilitySpi) != 0 ? 4
             : (identity.Capabilities & CapabilitySdmmc) != 0 ? 6 : 0;
         Require(gpios.Take(assignedCount).All(pin => pin != byte.MaxValue)

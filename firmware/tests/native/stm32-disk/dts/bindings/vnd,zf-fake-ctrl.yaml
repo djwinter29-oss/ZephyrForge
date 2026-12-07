@@ -1,0 +1,6 @@
+description: Fake clock controller for the STM32 disk driver test
+compatible: "vnd,zf-fake-ctrl"
+include: base.yaml
+clock-cells:
+  - bus
+  - bits

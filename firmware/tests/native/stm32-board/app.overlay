@@ -1,0 +1,116 @@
+#include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
+
+/ {
+	chosen {
+		zephyr,sram = &test_sram;
+	};
+
+	test_sram: memory@24000000 {
+		compatible = "mmio-sram";
+		reg = <0x24000000 0x80000>;
+	};
+
+	aliases {
+		zephyrforge-sd = &sd_spi;
+	};
+
+	rcc: test-clock {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <480000000>;
+	};
+
+	zephyr,user {
+		sd-detect-gpios = <&gpiog 2 GPIO_ACTIVE_LOW>;
+	};
+
+	gpioa: gpio@40020000 {
+		compatible = "zephyr,gpio-emul";
+		reg = <0x40020000 0x400>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	gpiod: gpio@40020c00 {
+		compatible = "zephyr,gpio-emul";
+		reg = <0x40020c00 0x400>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	gpiog: gpio@40021800 {
+		compatible = "zephyr,gpio-emul";
+		reg = <0x40021800 0x400>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	tx: tx-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('D', 8, AF7)>;
+	};
+	rx: rx-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('D', 9, AF7)>;
+	};
+	sck: sck-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('A', 5, AF5)>;
+	};
+	mosi: mosi-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('B', 5, AF5)>;
+	};
+	miso: miso-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('A', 6, AF5)>;
+	};
+	sdclk: sd-clock-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('C', 12, AF12)>;
+	};
+	cmd: cmd-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('D', 2, AF12)>;
+	};
+	d0: d0-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('C', 8, AF12)>;
+	};
+	d1: d1-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('C', 9, AF12)>;
+	};
+	d2: d2-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('C', 10, AF12)>;
+	};
+	d3: d3-pin {
+		compatible = "test,stm32-board-pins";
+		pinmux = <STM32_PINMUX('C', 11, AF12)>;
+	};
+
+	test-spi {
+		compatible = "test,stm32-board-pins";
+		pinctrl-0 = <&sck &mosi &miso>;
+		pinctrl-names = "default";
+		cs-gpios = <&gpiod 14 GPIO_ACTIVE_LOW>;
+		sd_spi: sd {
+		};
+	};
+
+	sd_native: native-sd {
+		compatible = "test,stm32-board-pins";
+		pinctrl-0 = <&sdclk &cmd &d0 &d1 &d2 &d3>;
+		pinctrl-names = "default";
+	};
+};
+
+usart3: &uart0 {
+	compatible = "test,stm32-console", "zephyr,native-pty-uart";
+	pinctrl-0 = <&tx &rx>;
+	pinctrl-names = "default";
+};

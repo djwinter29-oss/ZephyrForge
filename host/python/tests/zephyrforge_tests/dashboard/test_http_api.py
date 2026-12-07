@@ -107,6 +107,8 @@ class FalseyBoards(FakeBoards):
 
 DROPPED_ROUTES = [
     ("POST", "/api/msc/force-return"), ("POST", "/api/self-test"),
+    ("GET", "/console"), ("POST", "/api/console"), ("GET", "/api/console"), ("DELETE", "/api/console"),
+    ("POST", "/api/console/input"),
 ]
 
 

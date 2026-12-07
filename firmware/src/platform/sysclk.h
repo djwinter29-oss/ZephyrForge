@@ -9,13 +9,13 @@
 
 /** User-selected CPU clock profile; flash stores its ID, while host protocols carry MHz. */
 typedef enum {
-	ZF_SYSCLK_DEFAULT = 0, /**< Keep the board build clock (240 MHz on S3, 160 MHz on C6). */
+	ZF_SYSCLK_DEFAULT = 0, /**< Keep the board build clock (240 MHz on S3). */
 	ZF_SYSCLK_80MHZ = 1,   /**< 80 MHz. */
 	ZF_SYSCLK_160MHZ = 2,  /**< 160 MHz. */
 	ZF_SYSCLK_240MHZ = 3,  /**< 240 MHz. */
 } zf_sysclk_profile_t;
 
-/** Highest clock-profile ID accepted by this build; C6 builds cap it at 160 MHz. */
+/** Highest clock-profile ID accepted by this build; fixed-clock STM32 accepts default only. */
 #ifndef ZF_SYSCLK_MAX_PROFILE
 #define ZF_SYSCLK_MAX_PROFILE 3u
 #endif
@@ -51,7 +51,7 @@ static inline zf_sysclk_profile_t zf_sysclk_profile_from_mhz(uint16_t mhz)
  * @return Zero on success or no change, otherwise a negative errno.
  */
 int zf_sysclk_apply(uint16_t mhz);
-/** Running CPU clock in Hz, or the devicetree default when the clock driver cannot report it. */
+/** Running CPU clock in Hz; fixed-clock platforms report their build clock. */
 uint32_t zf_sysclk_hz(void);
 
 #endif

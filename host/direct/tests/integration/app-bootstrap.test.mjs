@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDocument } from "../support/dom.mjs";
 
-async function bootApp(t, { hostname = "localhost", response = { ok: false, status: 404 } } = {}) {
+async function bootApp(t, { hostname = "localhost" } = {}) {
   const saved = {
     document: globalThis.document,
     window: globalThis.window,
@@ -28,7 +28,7 @@ async function bootApp(t, { hostname = "localhost", response = { ok: false, stat
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: null });
   t.mock.method(globalThis, "fetch", async url => {
     calls.push(url);
-    return response;
+    return { ok: false, status: 404 };
   });
   t.mock.method(console, "error", (...args) => errors.push(args));
   await import(`../../web/js/app.mjs?bootstrap=${Date.now()}-${Math.random()}`);
@@ -55,22 +55,14 @@ async function bootApp(t, { hostname = "localhost", response = { ok: false, stat
   };
 }
 
-test("app capability discovery is loopback-only, tolerates missing endpoints and reports invalid responses", async t => {
-  const missing = await bootApp(t);
-  assert.deepEqual(missing.calls, ["/api/console/capabilities"]);
-  assert.deepEqual(missing.errors, [], "a missing optional endpoint is not an error");
-  await missing.dispose();
-
-  const remote = await bootApp(t, { hostname: "192.0.2.10" });
-  assert.deepEqual(remote.calls, [], "remote pages do not discover a loopback console relay");
-  remote.pagehide();
-  remote.handlers.get("pageshow")?.({ persisted: true });
-  assert.equal(remote.reloads, 1, "a restored page reloads after pagehide disposed its session");
-  await remote.dispose();
-
-  const invalid = await bootApp(t, { response: { ok: false, status: 500 } });
-  assert.deepEqual(invalid.calls, ["/api/console/capabilities"]);
-  assert.equal(invalid.errors.length, 1, "invalid local capability responses are surfaced");
-  assert.match(invalid.errors[0][0], /console relay discovery failed/);
-  await invalid.dispose();
+test("app boot makes no network request and restores cached pages by reloading", async t => {
+  for (const hostname of ["localhost", "192.0.2.10"]) {
+    const app = await bootApp(t, { hostname });
+    assert.deepEqual(app.calls, [], "the page has no local relay to discover");
+    assert.deepEqual(app.errors, []);
+    app.pagehide();
+    app.handlers.get("pageshow")?.({ persisted: true });
+    assert.equal(app.reloads, 1, "a restored page reloads after pagehide disposed its session");
+    await app.dispose();
+  }
 });

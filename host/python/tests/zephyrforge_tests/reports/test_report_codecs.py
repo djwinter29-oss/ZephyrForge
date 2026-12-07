@@ -22,6 +22,7 @@ from zephyrforge.reports import (
     STORAGE_PAYLOAD_SIZE,
     CONTROL_PAYLOAD_SIZE,
 )
+from zephyrforge.reports.common import InvalidRequest, validate_settings
 from zephyrforge.reports.wireless import WIRELESS_STATUS_SIZE
 from zephyrforge.reports.identity import parse_memory_inventory_report
 from zephyrforge_tests.support.paths import REPO_ROOT
@@ -177,6 +178,41 @@ class ProtocolTests(unittest.TestCase):
         invalid_clock[2:4] = struct.pack("<H", 240)
         with self.assertRaisesRegex(ValueError, "profile"):
             parse_configuration_report(invalid_clock, identity)
+
+    def test_stm32_identity_configuration_and_fixed_clock_profiles(self):
+        for mcu, board, capabilities, name, board_name, uart in (
+                (5, 7, 0x0A, "STM32F411", "WeAct Blackpill F411CE", 2),
+                (6, 8, 0x12, "STM32H753", "NUCLEO-H753ZI", 3)):
+            with self.subTest(board=board):
+                identity = parse_identity_report(identity_report(capabilities, mcu, board))
+                self.assertEqual((identity["mcu"], identity["board_model"]), (name, board_name))
+                self.assertFalse(identity["wireless_supported"])
+                config = bytearray(configuration_report(clock=0))
+                uart_tx, uart_rx = (0x02, 0x03) if mcu == 5 else (0x38, 0x39)
+                config[5:8] = bytes([uart, uart_tx, uart_rx])
+                config[8:14] = bytes([0x05, 0x17, 0x2D, 0x70, 255, 255]
+                                     if mcu == 5 else [0x05, 0x38, 0x29, 0x3B, 0x4D, 0x5F])
+                self.assertEqual(parse_configuration_report(config, identity)["monitor_uart_index"], uart)
+                self.assertEqual(parse_configuration_report(config, identity)["monitor_uart_rx_gpio"], uart_rx)
+                with self.assertRaisesRegex(ValueError, "profile"):
+                    parse_configuration_report(configuration_report(clock=80), identity)
+                self.assertEqual(validate_settings({"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0}, mcu),
+                                 (0, 0, 0))
+                for settings in (
+                        {"system_clock_mhz": 80, "sdcard_profile": 0, "radios": 0},
+                        {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 1}):
+                    with self.assertRaises(InvalidRequest):
+                        validate_settings(settings, mcu)
+                invalid_pin = bytearray(config)
+                invalid_pin[8] = 0x20 if mcu == 5 else 0x72
+                with self.assertRaisesRegex(ValueError, "GPIO"):
+                    parse_configuration_report(invalid_pin, identity)
+        self.assertEqual(parse_identity_report(identity_report(0x12, 5, 7))["storage_transport"], "sdmmc")
+        with self.assertRaisesRegex(ValueError, "wireless"):
+            parse_identity_report(identity_report(0x92, 6, 8))
+        for board, mcu in ((7, 6), (8, 5)):
+            with self.subTest(board=board, mcu=mcu), self.assertRaisesRegex(ValueError, "disagree"):
+                parse_identity_report(identity_report(0x0A, mcu, board))
 
     def test_identity_accepts_only_the_zephyrforge_product_and_profile(self):
         for product, name in ((2, "PicoForge"), (1, "PicoUart"), (0x1234, "Unknown product (0x1234)")):

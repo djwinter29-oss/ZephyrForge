@@ -188,6 +188,64 @@ public sealed class ProtocolTests
         Assert.Throws<InvalidDataException>(() => HidProtocol.ParseConfigurationReport(config, identity));
     }
 
+    [Theory]
+    [InlineData(HidProtocol.McuStm32F411, HidProtocol.BoardWeActBlackpillF411CE, 0x0a, 2, 0x71, 0x20)]
+    [InlineData(HidProtocol.McuStm32H753, HidProtocol.BoardNucleoH753ZI, 0x12, 3, 0x71, 0x72)]
+    public void Stm32IdentityUsesPortEncodedPinsAndOnlyTheBuildClock(
+        byte mcu, byte board, byte capabilities, byte uart, byte validPin, byte invalidPin)
+    {
+        var report = IdentityReport();
+        report[15] = mcu;
+        report[16] = board;
+        report[18] = capabilities;
+        var identity = HidProtocol.ParseIdentityReport(report);
+        Assert.Equal(mcu == HidProtocol.McuStm32F411 ? "STM32F411" : "STM32H753", identity.Mcu);
+        Assert.False(identity.WirelessSupported);
+
+        var config = ConfigurationReport();
+        BinaryPrimitives.WriteUInt16LittleEndian(config.AsSpan(2), 0);
+        config[5] = uart;
+        config[6] = mcu == HidProtocol.McuStm32F411 ? (byte)0x02 : (byte)0x38;
+        config[7] = mcu == HidProtocol.McuStm32F411 ? (byte)0x03 : (byte)0x39;
+        if (mcu == HidProtocol.McuStm32F411)
+            new byte[] { 0x05, 0x17, 0x2d, 0x70, 255, 255 }.CopyTo(config, 8);
+        else
+            new byte[] { 0x05, 0x38, 0x29, 0x3b, 0x4d, 0x5f }.CopyTo(config, 8);
+        var parsed = HidProtocol.ParseConfigurationReport(config, identity);
+        Assert.Equal(uart, parsed.MonitorUartIndex);
+        Assert.Equal(mcu == HidProtocol.McuStm32F411 ? (byte)0x03 : (byte)0x39, parsed.MonitorUartRxGpio);
+        var highPin = (byte[])config.Clone();
+        highPin[8] = validPin;
+        Assert.Equal(validPin, HidProtocol.ParseConfigurationReport(highPin, identity).StorageGpios[0]);
+        highPin[8] = invalidPin;
+        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseConfigurationReport(highPin, identity));
+
+        HidProtocol.ValidateSettings(new(0, 0, 0), identity);
+        Assert.Throws<ArgumentException>(() => HidProtocol.ValidateSettings(new(80, 0, 0), identity));
+        Assert.Throws<ArgumentException>(() => HidProtocol.ValidateSettings(new(0, 0, 1), identity));
+        BinaryPrimitives.WriteUInt16LittleEndian(config.AsSpan(2), 80);
+        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseConfigurationReport(config, identity));
+
+        if (mcu == HidProtocol.McuStm32F411)
+        {
+            report[18] = HidProtocol.CapabilityReboot | HidProtocol.CapabilitySdmmc;
+            Assert.Equal(HidProtocol.CapabilitySdmmc,
+                (byte)(HidProtocol.ParseIdentityReport(report).Capabilities & HidProtocol.CapabilitySdmmc));
+        }
+    }
+
+    [Theory]
+    [InlineData(HidProtocol.McuStm32H753, HidProtocol.BoardWeActBlackpillF411CE)]
+    [InlineData(HidProtocol.McuStm32F411, HidProtocol.BoardNucleoH753ZI)]
+    public void Stm32BoardsRequireTheirMcu(byte mcu, byte board)
+    {
+        var report = IdentityReport();
+        report[15] = mcu;
+        report[16] = board;
+        report[18] = HidProtocol.CapabilityReboot | HidProtocol.CapabilitySpi;
+        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseIdentityReport(report));
+    }
+
     [Fact]
     public void BoardModelRequiresEsp32S3AndUnknownMcusAreLabelled()
     {

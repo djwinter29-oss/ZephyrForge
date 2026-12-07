@@ -1,0 +1,19 @@
+diff --git a/subsys/sd/sd_ops.c b/subsys/sd/sd_ops.c
+--- a/subsys/sd/sd_ops.c
++++ b/subsys/sd/sd_ops.c
+@@ -664,13 +664,14 @@ static int card_write(struct sd_card *card, const uint8_t *wbuf, uint32_t start_block,
+ 	 */
+ 	cmd.opcode = (num_blocks == 1) ? SD_WRITE_SINGLE_BLOCK : SD_WRITE_MULTIPLE_BLOCK;
+ 	if (!(card->flags & SD_HIGH_CAPACITY_FLAG)) {
+ 		/* SDSC cards require block size in bytes, not blocks */
+ 		cmd.arg = start_block * card->block_size;
+ 	} else {
+ 		cmd.arg = start_block;
+ 	}
+ 	cmd.response_type = (SD_RSP_TYPE_R1 | SD_SPI_RSP_TYPE_R1);
+-	cmd.retries = CONFIG_SD_DATA_RETRIES;
++	/* A failed write may already have accepted blocks; do not replay an uncertain outcome. */
++	cmd.retries = 0;
+ 	cmd.timeout_ms = CONFIG_SD_CMD_TIMEOUT;
+ 
+ 	data.block_addr = start_block;

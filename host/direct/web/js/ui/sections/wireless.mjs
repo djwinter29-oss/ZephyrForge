@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-/** @file Device-information Wi-Fi and Bluetooth status rows, including the optional Wi-Fi shell link. */
+/** @file Device-information Wi-Fi and Bluetooth status rows */
 import { CAP } from "../../protocol/constants.mjs";
 import { queryElement } from "../dom.mjs";
-import { consoleTarget } from "../console/console-target.mjs";
 
 /**
  * @brief Display text for the wireless status rows. Unavailable reports stay distinct from disabled radios.
@@ -30,30 +29,15 @@ export function deriveWirelessViewModel(state) {
 }
 
 /**
- * @brief Render both wireless rows. The Wi-Fi row becomes a shell link only while a console URL is served and the
- * board reports a fresh connected station; an existing link is updated in place so focus survives polling.
+ * @brief Render both wireless rows.
  * @param {import("./status-model.mjs").DashboardPresentation} state
- * @param {string | null} [consoleUrl] Same-origin console page for the current board, or null when not served.
  */
-export function renderWirelessStatus(state, consoleUrl = null) {
+export function renderWirelessStatus(state) {
   const model = deriveWirelessViewModel(state);
   for (const name of ["wifi", "ble"]) {
     queryElement(`#direct-${name}-diagnostics`).hidden = model.hidden;
     const status = queryElement(`#direct-${name}-state`);
     status.title = model[`${name}Title`];
-    if (name !== "wifi" || !consoleUrl || !consoleTarget(state)) {
-      status.textContent = model[name];
-      continue;
-    }
-    let link = /** @type {HTMLAnchorElement | undefined} */ (status.children[0]);
-    if (status.children.length !== 1 || link?.localName !== "a") {
-      link = document.createElement("a");
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.title = "Open the unauthenticated Wi-Fi shell; keep this dashboard open";
-      status.replaceChildren(link);
-    }
-    link.href = consoleUrl;
-    link.textContent = model.wifi;
+    status.textContent = model[name];
   }
 }

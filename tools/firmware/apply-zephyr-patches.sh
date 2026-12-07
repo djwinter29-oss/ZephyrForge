@@ -8,11 +8,11 @@ expected="$(python -m west list zephyr -f '{abspath}')"
 	printf 'Error: refusing to patch a Zephyr checkout outside this workspace.\n' >&2
 	exit 1
 }
-[[ "$(git -C "$zephyr" rev-parse HEAD)" == 28af05ca658cbacf745fd5b099566311c58ccb1d ]] || {
-	printf 'Error: ZephyrForge SD patches require Zephyr v4.3.2.\n' >&2
+[[ "$(git -C "$zephyr" rev-parse HEAD)" == 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 ]] || {
+	printf 'Error: ZephyrForge SD patches require Zephyr v4.5.0.\n' >&2
 	exit 1
 }
-for patch in "$root"/patches/zephyr/v4.3.2/*.patch; do
+for patch in "$root"/patches/zephyr/v4.5.0/*.patch; do
 	if git -C "$zephyr" apply --check "$patch" 2>/dev/null; then
 		git -C "$zephyr" apply "$patch"
 	elif git -C "$zephyr" apply --reverse --check "$patch" 2>/dev/null; then

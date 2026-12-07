@@ -45,36 +45,6 @@ test("Wi-Fi-only boards retain temporary scans while hiding Bluetooth provisioni
   assert.equal(scans, 1);
 });
 
-test("fresh connected Wi-Fi exposes a named shell action only for the selected board", context => {
-  const previous = globalThis.document;
-  const fixture = domFixture();
-  globalThis.document = fixture.document;
-  context.after(() => { globalThis.document = previous; });
-  const state = { connected: true, hardware: { capabilities: 128 }, wireless: {
-    wifi_enabled: true, wifi_state: "connected", ssid: "<script>", ipv4: "192.168.1.9",
-  } };
-  const shellLink = fixture.el("#wifi-shell-action");
-  shellLink.textContent = "Open Wi-Fi shell";
-  shellLink.setAttribute("target", "_blank");
-  shellLink.setAttribute("rel", "noopener noreferrer");
-  renderStatus({ ...state, console_url: "/console?board=selected" });
-  const status = fixture.el("#wifi-state");
-  assert.equal(status.textContent, "<script> (192.168.1.9)");
-  assert.equal(shellLink.href, "/console?board=selected");
-  assert.equal(shellLink.textContent, "Open Wi-Fi shell");
-  assert.equal(shellLink.hidden, false);
-  assert.equal(shellLink.getAttribute("target"), "_blank");
-  assert.equal(shellLink.getAttribute("rel"), "noopener noreferrer");
-  renderStatus({ ...state, console_url: "/console?board=selected" });
-  assert.equal(fixture.el("#wifi-shell-action"), shellLink, "unchanged polling preserves the focused shell link");
-  for (const changed of [{ ...state, connected: false }, { ...state, wireless_error: "Stale" },
-    { ...state, wireless: { ...state.wireless, stale: true } },
-    { ...state, wireless: { ...state.wireless, wifi_state: "connecting" } }]) {
-    renderStatus({ ...changed, console_url: "/console?board=selected" });
-    assert.equal(shellLink.hidden, true);
-  }
-});
-
 test("Configure opens radio dialogs without changing saved or drafted radio choices", async context => {
   let changes = 0;
   const { form, el } = formFixture(context, { changed: () => { changes++; } });
@@ -904,28 +874,4 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
   } finally {
     globalThis.document = previous;
   }
-});
-
-test("Wi-Fi label stays plain text without a selected console URL", () => {
-  const saved = globalThis.document;
-  const elements = new Map();
-  const element = selector => {
-    if (!elements.has(selector)) elements.set(selector, {
-      children: [],
-      set textContent(value) { this.text = value; this.children = []; },
-      get textContent() { return this.text; },
-      querySelector() { return this.children[0]; },
-      replaceChildren(...children) { this.children = children; },
-    });
-    return elements.get(selector);
-  };
-  globalThis.document = { querySelector: element, createElement: () => ({}) };
-  try {
-    const state = { connected: true, hardware: { capabilities: 128 },
-      wireless: { wifi_enabled: true, wifi_state: "connected", tcp_cli_started: true,
-        ssid: "HomeDev", ipv4: "192.168.66.87" } };
-    renderWirelessStatus(state);
-    assert.equal(element("#wifi-state").textContent, "HomeDev (192.168.66.87)");
-    assert.equal(element("#wifi-state").children.length, 0);
-  } finally { globalThis.document = saved; }
 });

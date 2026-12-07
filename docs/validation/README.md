@@ -3,8 +3,9 @@
 [Documentation](../README.md) / Validation
 
 This page summarizes recorded hardware results and the checks still needed. ESP32-S3 N16R8 has limited functional
-checks and measurements for selected setups. Pico-family and ESP32-C6 images have software checks only; none of
-these targets has production qualification.
+checks and measurements for selected setups. Pico-family and STM32 images have software checks only; none of
+these targets has production qualification. ESP32-C6 support was retired; its history remains in the dated
+[validation records](#validation-records).
 
 - [Board coverage](#board-coverage) and [open S3 checks](#esp32-s3-checks-still-needed)
 - [Run and record qualification](firmware-qualification.md)
@@ -12,11 +13,18 @@ these targets has production qualification.
 
 ## Board coverage
 
+Support claims use three evidence levels:
+
+- **Software/build tested:** automated policy, integration, and target-build checks; no physical behavior implied.
+- **Hardware functional:** dated observations tied to the tested image and setup; valid only for the recorded checks.
+- **Product qualified:** all required board-specific matrices and acceptance criteria pass for the identified release,
+  including recovery, compatibility, endurance, and sustained-load checks. No target currently meets this level.
+
 | Target | Hardware evidence |
 | --- | --- |
 | ESP32-S3-DevKitC-1 N16R8 | Flashing and boot reported working in the [2026-11-14 report](records/2026-11-14-hardware-tests.md). That report lacks firmware revision, image hashes, and PSRAM memory-test output. The later [native SDMMC record](records/2026-11-20-sdmmc-performance.md) identifies its flashed image by hash. |
-| ESP32-C6-DevKitC-1 N8 | No recorded flashing, boot, BLE, Wi-Fi, or card checks on hardware. [First-key commissioning](../guides/esp32c6-commissioning.md) has software tests only. |
 | Pico, Pico W, Pico 2, Pico 2 W | No recorded UF2 flashing, boot, USB HID/MSC, UART, PIO SD, SPI storage, or W-board Wi-Fi checks on hardware. |
+| Blackpill F411CE, NUCLEO-H753ZI | No recorded SWD flashing, boot, USB HID/MSC, UART, native SDMMC, SPI storage, or settings-save checks on hardware. |
 
 ## ESP32-S3 checks still needed
 
@@ -31,7 +39,7 @@ an independently measured stress test. Linked follow-up records identify their o
 | Boot settings | Save and reboot reported working | Interrupted erase/program, endurance, and individual CPU-clock profiles |
 | SD card | Native SDMMC, SPI, detection, and replacement reported working; [write failures and the 10 mA pad-drive fix](records/2026-11-20-sd-write-reliability.md) recorded on one card | Card/wiring matrix, sustained I/O, and fault recovery |
 | USB MSC | Handoff and return reported working | OS/card matrix, repeated cycles, data integrity, and interrupted handoff |
-| Diagnostic shells | UART and Wi-Fi TCP shells reported working | Admission/reconnect stress and concurrent HID/BLE responsiveness |
+| Diagnostic shells | UART and the previous plaintext TCP shell reported working | SSH hardware qualification, reconnect stress and concurrent HID/BLE responsiveness |
 | Storage benchmark | [Installed-image](records/2026-11-20-firmware-qualification.md) and [40 MHz image](records/2026-11-20-sdmmc-performance.md) checks recorded on one card | Removal/fault cleanup and additional cards |
 | Onboard RGB LED | LED controls reported working | Exact board revision/pin, waveform timing, and optical measurements |
 | Module memory inventory | Live diagnostics reported working | Raw PSRAM/flash values, reservations, and memory-accounting checks |
@@ -45,7 +53,8 @@ host, has no hardware records.
 ## What software checks establish
 
 The [firmware tests](../development/firmware.md) cover portable policy and report handling with fake flash and
-platform hooks, and Wi-Fi lifecycles with controlled Zephyr native interfaces. Portable SD encoding tests do not
+platform hooks, asynchronous runtime/storage and USB publication, and Wi-Fi lifecycles with controlled Zephyr
+native interfaces. Portable SD encoding tests do not
 exercise PIO timing. [Host tests](../development/host-tools.md) cover codecs, command recovery, and dashboard behavior
 with fake devices. Benchmark safety checks use simulated media.
 

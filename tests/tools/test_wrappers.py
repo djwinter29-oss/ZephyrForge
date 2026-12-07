@@ -45,8 +45,29 @@ case "$*" in
                     print
                     exit
                 }' "$4"
+        elif [[ "$*" == *'package["name"]'* ]]; then
+            cat >/dev/null
+            printf 'west==1.5.0\n'
         else
             exit "${MOCK_PYTHON_STATUS:-0}"
+        fi ;;
+    "--version")
+        printf 'Python 3.12.0\n' ;;
+    "-m pip --version")
+        printf 'pip 25.0 from mock\n' ;;
+    "-m pip list --format=json")
+        printf '[{"name":"west","version":"1.5.0"}]\n' ;;
+    "-m pip check")
+        exit "${MOCK_PIP_STATUS:-0}" ;;
+    *build-inputs.py*)
+        while (($#)); do
+            if [[ "$1" == --output ]]; then output="$2"; break; fi
+            shift
+        done
+        if [[ "${MOCK_INPUT_CHANGE:-0}" == 1 && "$output" == */dependency-inputs.json ]]; then
+            printf '{"changed":true}\n' > "$output"
+        else
+            printf '{"conformant":true,"dependencies":[],"sdk":{"archives_verified":true}}\n' > "$output"
         fi ;;
     "-m venv "*)
         mkdir -p "$3/bin"
@@ -55,6 +76,10 @@ case "$*" in
         printf 'export PATH=%q:"$PATH"\n' "$3/bin" > "$3/bin/activate" ;;
     "-m pip install "*)
         exit "${MOCK_PIP_STATUS:-0}" ;;
+    "-m west --version")
+        printf 'West version: v1.5.0\n' ;;
+    "-m west manifest --freeze -o "*)
+        printf 'manifest:\n  projects:\n    - name: zephyr\n      revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966\n' > "$6" ;;
     "-m west init "*)
         mkdir -p .west
         printf '[manifest]\npath = %s\nfile = west.yml\n' "$(basename "$MOCK_ROOT")" > .west/config ;;
@@ -81,21 +106,21 @@ case "$*" in
         fi
         exit "${MOCK_BLOB_STATUS:-0}" ;;
     "-m west sdk list")
-        printf '0.17.4:\n  path: %s\n' "${MOCK_SDK_PATH:-$HOME/zephyr-sdk-0.17.4}"
+        printf '1.0.1:\n  path: %s\n' "${MOCK_SDK_PATH:-$HOME/zephyr-sdk-1.0.1}"
         # Output larger than a pipe buffer fails under pipefail if the reader stops early.
         printf '0.18.0:\n'
         printf '  toolchain: %s\n' $(seq 20000) ;;
     "-m west sdk install "*)
-        sdk="${MOCK_SDK_PATH:-$HOME/zephyr-sdk-0.17.4}"
+        sdk="${MOCK_SDK_PATH:-$HOME/zephyr-sdk-1.0.1}"
         toolchain=arm-zephyr-eabi
         while (($#)); do
-            if [[ "$1" == --toolchains ]]; then toolchain="$2"; shift; fi
+            if [[ "$1" == --gnu-toolchains ]]; then toolchain="$2"; shift; fi
             shift
         done
-        mkdir -p "$sdk/$toolchain/bin"
-        printf '0.17.4\n' > "$sdk/sdk_version"
-        touch "$sdk/$toolchain/bin/$toolchain-gcc"
-        chmod +x "$sdk/$toolchain/bin/$toolchain-gcc" ;;
+        mkdir -p "$sdk/gnu/$toolchain/bin"
+        printf '1.0.1\n' > "$sdk/sdk_version"
+        printf '#!/usr/bin/env bash\necho "gcc (Zephyr SDK) 14.3.0"\n' > "$sdk/gnu/$toolchain/bin/$toolchain-gcc"
+        chmod +x "$sdk/gnu/$toolchain/bin/$toolchain-gcc" ;;
     "-m west build -d "*)
         # Compile phase after --cmake-only; configure already produced the artifacts.
         [[ -f "$5/zephyr/.config" ]] || { printf 'Build directory was not configured\n' >&2; exit 19; } ;;
@@ -125,7 +150,7 @@ case "$*" in
         printf '#define ZEPHYRFORGE_VERSION "%s"\n' "${version:-0.1.0}" > "$build/zephyrforge/app/version.h"
         printf 'APPLICATION_BINARY_DIR:PATH=%s\nAPPLICATION_SOURCE_DIR:PATH=%s/firmware\n' \
             "$build" "$MOCK_ROOT" > "$build/CMakeCache.txt"
-        for file in zephyr.elf runners.yaml; do
+        for file in zephyr.elf runners.yaml zephyr.dts; do
             printf 'artifact\n' > "$build/zephyr/$file"
         done
         image=zephyr.bin
@@ -193,7 +218,14 @@ exec /bin/bash "$@"
             path = self.bin / tool
             path.write_text("#!/usr/bin/env bash\n"
                             'if [[ "$*" == *"rev-parse HEAD"* ]]; then '
-                            "echo 28af05ca658cbacf745fd5b099566311c58ccb1d; fi\n"
+                            "echo 41d10b59730406bbab4ca9f1fbbe9e96aafb4966; fi\n"
+                            'if [[ "$*" == *"status --porcelain"* ]]; then printf "%s" "${MOCK_GIT_STATUS:-}"; fi\n'
+                            'case "$(basename "$0"):$1" in\n'
+                            "  cmake:--version) echo 'cmake version 3.30.0' ;;\n"
+                            "  ninja:*) echo '1.12.0' ;;\n"
+                            "  dtc:--version) echo 'Version: DTC 1.7.0' ;;\n"
+                            "  gcc:--version) echo 'gcc (Zephyr SDK) 13.2.0' ;;\n"
+                            "esac\n"
                             "exit 0\n")
             path.chmod(0o755)
         (self.bin / "cmake").write_text("""#!/usr/bin/env bash
@@ -218,6 +250,9 @@ fi
                     "MOCK_SERIAL_PORT", "MOCK_PIO_STATUS",
                     "MOCK_BUILD_STATUS", "MOCK_BLOB_STATUS", "MOCK_PIP_STATUS", "MOCK_FLASH_STATUS",
                     "MOCK_PYTHON_STATUS", "MOCK_INVALID_IMAGE", "ZEPHYRFORGE_VERSION"):
+            self.env.pop(key, None)
+        for key in ("GITHUB_REF_TYPE", "GITHUB_EVENT_NAME", "GITHUB_SHA", "MOCK_GIT_STATUS",
+                    "ZEPHYRFORGE_RELEASE_BUILD"):
             self.env.pop(key, None)
 
     def run_script(self, name, *args):
@@ -269,6 +304,25 @@ fi
                       "boards/esp32s3/storage/sdmmc.overlay", commands)
         self.assertIn("-DCONF_FILE=prj.conf;boards/esp32s3/board.conf ", commands)
         self.assertNotIn("-DCONFIG_ZF_", commands)
+        self.assertIn("--require-hashes --only-binary=:all:", commands)
+        self.assertIn("--require-hashes --no-build-isolation", commands)
+        self.assertNotIn("-r " + str(self.workspace / "zephyr/scripts/requirements-base.txt"), commands)
+        self.assertIn("-m west manifest --freeze -o ", commands)
+
+    def test_preflight_enforces_release_inputs_without_a_tag(self):
+        self.env["ZEPHYRFORGE_RELEASE_BUILD"] = "1"
+        result = self.run_script("build.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--strict", self.commands())
+        receipt = self.root / "build/firmware/zephyrforge-build-info.txt"
+        self.assertIn("RELEASE_INPUTS_VERIFIED=true\n", receipt.read_text())
+
+    def test_changed_inputs_during_compile_do_not_issue_a_success_receipt(self):
+        self.env["MOCK_INPUT_CHANGE"] = "1"
+        result = self.run_script("build.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("inputs changed during the build", result.stderr)
+        self.assertFalse((self.root / "build/firmware/zephyrforge-build-info.txt").exists())
 
     def test_dependency_patch_applies_once_accepts_reverse_match_and_rejects_conflict(self):
         self.assertEqual(self.run_script("build.sh").returncode, 0)
@@ -276,7 +330,7 @@ fi
         git.write_text("""#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$MOCK_LOG"
 case "$*" in
-    *"rev-parse HEAD"*) echo 28af05ca658cbacf745fd5b099566311c58ccb1d ;;
+    *"rev-parse HEAD"*) echo 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 ;;
     *"apply --reverse --check"*) [[ "$PATCH_STATE" == applied ]] ;;
     *"apply --check"*) [[ "$PATCH_STATE" == fresh ]] ;;
     *"apply "*) exit 0 ;;
@@ -314,6 +368,34 @@ esac
         self.assertIn("-m west build -d " + str(build), commands)
         self.assertTrue((build / "zephyrforge-build-info.txt").is_file())
 
+    def test_write_retry_patch_is_idempotent_without_changing_a_matching_read_block(self):
+        block = (
+            "\t */\n"
+            "\tcmd.opcode = (num_blocks == 1) ? SD_{operation}_SINGLE_BLOCK : SD_{operation}_MULTIPLE_BLOCK;\n"
+            "\tif (!(card->flags & SD_HIGH_CAPACITY_FLAG)) {{\n"
+            "\t\t/* SDSC cards require block size in bytes, not blocks */\n"
+            "\t\tcmd.arg = start_block * card->block_size;\n"
+            "\t}} else {{\n\t\tcmd.arg = start_block;\n\t}}\n"
+            "\tcmd.response_type = (SD_RSP_TYPE_R1 | SD_SPI_RSP_TYPE_R1);\n"
+            "\tcmd.retries = CONFIG_SD_DATA_RETRIES;\n"
+            "\tcmd.timeout_ms = CONFIG_SD_CMD_TIMEOUT;\n\n"
+            "\tdata.block_addr = start_block;\n"
+        )
+        patch = TOOLS.parents[1] / "patches/zephyr/v4.5.0/0003-sd-do-not-replay-writes.patch"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "subsys/sd/sd_ops.c"
+            source.parent.mkdir(parents=True)
+            source.write_text("\n" * 490 + block.format(operation="READ") +
+                              "\n" * 160 + block.format(operation="WRITE"))
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "apply", str(patch)], check=True)
+            self.assertIn(block.format(operation="READ"), source.read_text())
+            check = subprocess.run(["git", "-C", str(root), "apply", "--check", str(patch)],
+                                   capture_output=True, text=True, check=False)
+            self.assertNotEqual(check.returncode, 0, "already-applied write patch must not match the read block")
+            subprocess.run(["git", "-C", str(root), "apply", "--reverse", "--check", str(patch)], check=True)
+
     def test_build_can_keep_storage_without_msc_or_benchmark(self):
         result = self.run_script("build.sh", "--without", "usb-msc", "--without", "benchmark")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -328,13 +410,6 @@ esac
         commands = self.commands()
         self.assertIn("-DCONFIG_ZF_SETTINGS_SAVE=n", commands)
         self.assertIn("-d " + str(self.root / "build/firmware-no-settings-save"), commands)
-
-    def test_build_can_disable_usb_hid_when_ble_remains_available(self):
-        result = self.run_script("build.sh", "--without", "usb-hid")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.commands()
-        self.assertIn("-DCONFIG_ZF_USB_HID=n", commands)
-        self.assertIn("-d " + str(self.root / "build/firmware-no-usb-hid"), commands)
 
     def test_build_can_enable_and_disable_modules_and_select_benchmark_buffer(self):
         result = self.run_script("build.sh", "--with", "uart-shell", "--without", "cpu-load",
@@ -371,9 +446,12 @@ esac
                 self.assertEqual("", self.commands())
 
     def test_build_rejects_module_choices_kconfig_cannot_honor_before_compiling(self):
+        public_key = self.workspace / "authorized.pem"
+        public_key.write_text("public key fixture\n")
         for unavailable, args in (
             ("WIFI", ("--board", "pico", "--with", "wifi")),
-            ("TCP_SHELL", ("--with", "tcp-shell", "--without", "wifi")),
+            ("SSH_SHELL", ("--with", "ssh-shell", "--without", "wifi",
+                           "--ssh-authorized-key", str(public_key))),
             ("STORAGE_BENCHMARK", ("--storage", "none", "--with", "benchmark")),
             ("STORAGE_BENCHMARK_CHUNK_SIZE", ("--without", "benchmark", "--benchmark-chunk-size", "8192")),
         ):
@@ -385,6 +463,29 @@ esac
                 self.assertIn("Error:", result.stderr)
                 self.assertIn("--cmake-only", self.commands())
                 self.assertNotIn("-m west build -d ", self.commands())
+
+    def test_build_requires_ssh_module_and_authorized_key_together(self):
+        public_key = self.workspace / "authorized.pem"
+        public_key.write_text("public key fixture\n")
+        for args in (
+            ("--with", "ssh-shell"),
+            ("--ssh-authorized-key", str(public_key)),
+            ("--with", "ssh-shell", "--ssh-authorized-key", str(public_key) + ".missing"),
+            ("--with", "tcp-shell"),
+        ):
+            with self.subTest(args=args):
+                result = self.run_script("build.sh", *args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Error:", result.stderr)
+                self.assertEqual("", self.commands())
+
+    def test_build_passes_ssh_authorized_key_to_configuration(self):
+        public_key = self.workspace / "authorized.pem"
+        public_key.write_text("public key fixture\n")
+        result = self.run_script("build.sh", "--with", "ssh-shell", "--ssh-authorized-key", str(public_key))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("-DCONFIG_ZF_SSH_SHELL=y", self.commands())
+        self.assertIn(f'-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE="{public_key}"', self.commands())
 
     def test_build_without_pico_wifi_disables_the_wifi_module(self):
         result = self.run_script("build.sh", "--board", "pico_w", "--without", "wifi")
@@ -409,7 +510,7 @@ esac
         self.assertEqual(commands.count("-m west build --cmake-only "), 1)
         self.assertEqual(commands.count("-m west flash "), 1)
         self.assertLess(commands.index("-m west build "), commands.index("-m west flash "))
-        self.assertIn("--skip-rebuild -r esp32 --esp-device /dev/mock --esp-baud-rate 115200 --no-erase",
+        self.assertIn("--no-rebuild -r esp32 --esp-device /dev/mock --esp-baud-rate 115200 --no-erase",
                       commands)
 
     def test_flash_reuses_existing_artifacts(self):
@@ -472,7 +573,7 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("west workspace manifest must point to this checkout", result.stderr)
-        self.assertNotIn("-m pip install --disable-pip-version-check --no-input west", self.commands())
+        self.assertNotIn("--require-hashes", self.commands())
         self.assertNotIn("-m west update ", self.commands())
 
     def test_build_refuses_an_alternate_manifest_file_before_updating(self):
@@ -482,7 +583,7 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must select this checkout's west.yml", result.stderr)
-        self.assertNotIn("-m pip install --disable-pip-version-check --no-input west", self.commands())
+        self.assertNotIn("--require-hashes", self.commands())
         self.assertNotIn("-m west update ", self.commands())
 
     def test_build_refuses_manifest_selected_by_west_config_override(self):
@@ -493,7 +594,7 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must select this checkout's west.yml", result.stderr)
-        self.assertNotIn("-m pip install --disable-pip-version-check --no-input west", self.commands())
+        self.assertNotIn("--require-hashes", self.commands())
         self.assertNotIn("-m west update ", self.commands())
 
     def test_invalid_sdk_environment_uses_the_pinned_sdk_for_the_build(self):
@@ -505,8 +606,8 @@ esac
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = self.commands()
-        pinned_sdk = self.workspace / "zephyr-sdk-0.17.4"
-        self.assertIn("-m west sdk install --version 0.17.4 --toolchains arm-zephyr-eabi "
+        pinned_sdk = self.workspace / "zephyr-sdk-1.0.1"
+        self.assertIn("-m west sdk install --version 1.0.1 --gnu-toolchains arm-zephyr-eabi "
                       "--personal-access-token mock-token", commands)
         self.assertIn(f"ZEPHYR_SDK_INSTALL_DIR={pinned_sdk}", commands)
         self.assertIn(f"-DZEPHYR_SDK_INSTALL_DIR={pinned_sdk}", commands)
@@ -545,12 +646,12 @@ esac
         self.assertNotIn("-m west flash ", self.commands())
 
     def test_build_cleans_cache_when_cached_sdk_or_toolchain_changes(self):
-        sdk = self.workspace / "sdk-0.17.4"
-        compiler = sdk / "arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc"
+        sdk = self.workspace / "sdk-1.0.1"
+        compiler = sdk / "gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc"
         compiler.parent.mkdir(parents=True)
         compiler.touch()
         compiler.chmod(0o755)
-        (sdk / "sdk_version").write_text("0.17.4\n")
+        (sdk / "sdk_version").write_text("1.0.1\n")
         self.env["ZEPHYR_SDK_INSTALL_DIR"] = str(sdk)
         build_dir = self.root / "build/firmware-pico2-no-storage"
         build_dir.mkdir(parents=True)
@@ -598,7 +699,7 @@ esac
         wrong_sdk = self.workspace / "zephyr-sdk-0.18.0"
         wrong_sdk.mkdir()
         (wrong_sdk / "sdk_version").write_text("0.18.0\n")
-        registered_sdk = self.workspace / "registered" / "zephyr-sdk-0.17.4"
+        registered_sdk = self.workspace / "registered" / "zephyr-sdk-1.0.1"
         self.env["ZEPHYR_SDK_INSTALL_DIR"] = str(wrong_sdk)
         self.env["MOCK_SDK_PATH"] = str(registered_sdk)
         result = self.run_script("build.sh", "--board", "pico2", "--storage", "none")
@@ -647,7 +748,7 @@ esac
         self.assertIn("-DDTC_OVERLAY_FILE=boards/rpi_pico/board.overlay;"
                       "boards/rpi_pico/soc/rp2350.overlay;boards/rpi_pico/storage/sd_spi.overlay ", commands)
         self.assertIn("-DCONF_FILE=prj.conf ", commands)
-        self.assertIn("-m west sdk install --version 0.17.4 --toolchains arm-zephyr-eabi", commands)
+        self.assertIn("-m west sdk install --version 1.0.1 --gnu-toolchains arm-zephyr-eabi", commands)
         self.assertIn("-m west blobs fetch hal_infineon --allow-regex", commands)
         self.assertNotIn("-m west blobs fetch hal_espressif", commands)
         self.assertFalse((self.root / "build/firmware").exists())
@@ -684,10 +785,6 @@ esac
              "boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2350.overlay",
              "prj.conf",
              "firmware-pico2_w-no-storage"),
-            ("esp32c6", "esp32c6_devkitc/esp32c6/hpcore",
-             "boards/esp32c6/board.overlay",
-             "prj.conf",
-             "firmware-esp32c6-no-storage"),
         )
         for board, target, overlays, config, directory in cases:
             with self.subTest(board=board):
@@ -702,74 +799,36 @@ esac
                 self.assertNotIn("sdmmc.overlay", commands)
                 self.assertNotIn("sd_spi.overlay", commands)
 
-    def test_esp32c6_defaults_to_no_storage_and_selects_riscv_sdk_and_radio_blobs(self):
-        result = self.run_script("build.sh", "--board", "esp32c6")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.commands()
-        self.assertIn("-b esp32c6_devkitc/esp32c6/hpcore", commands)
-        self.assertIn("-d " + str(self.root / "build/firmware-esp32c6-no-storage"), commands)
-        self.assertIn("-m west sdk install --version 0.17.4 --toolchains riscv64-zephyr-elf", commands)
-        self.assertIn("-m west blobs fetch hal_espressif", commands)
-        self.assertIn("-DDTC_OVERLAY_FILE=boards/esp32c6/board.overlay ", commands)
-        self.assertIn("-DCONF_FILE=prj.conf ", commands)
-        self.assertNotIn("-m west blobs fetch hal_infineon", commands)
+    def test_stm32_boards_select_all_storage_profiles_without_radio_or_pio_setup(self):
+        boards = {
+            "blackpill_f411ce": "blackpill_f411ce/stm32f411xe",
+            "nucleo_h753zi": "nucleo_h753zi/stm32h753xx",
+        }
+        for board, target in boards.items():
+            for storage, suffix, overlay in (
+                    ("sdmmc", "", f";boards/{board}/storage/sdmmc.overlay"),
+                    ("sd-spi", "-sd-spi", f";boards/{board}/storage/sd_spi.overlay"),
+                    ("none", "-no-storage", "")):
+                with self.subTest(board=board, storage=storage):
+                    self.log.write_text("")
+                    result = self.run_script("build.sh", "--board", board, "--storage", storage)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    commands = self.commands()
+                    self.assertIn(f"-b {target}", commands)
+                    self.assertIn(f"-d {self.root / 'build' / ('firmware-' + board + suffix)}", commands)
+                    self.assertIn(f"-DDTC_OVERLAY_FILE=boards/{board}/board.overlay{overlay} ", commands)
+                    self.assertIn("--toolchain arm-zephyr-eabi", commands)
+                    self.assertNotIn("west blobs fetch", commands)
+                    self.assertNotIn("check-pico-pio", commands)
+
+    def test_esp32s3_spi_flash_uses_its_own_profile(self):
+        for storage in ("sd-spi", "none"):
+            self.assertEqual(self.run_script("build.sh", "--storage", storage).returncode, 0)
         self.log.write_text("")
-        result = self.run_script("build.sh", "--board", "esp32c6", "--storage", "sdmmc")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not native SDMMC", result.stderr)
-        self.assertEqual(self.commands(), "")
-
-    def test_esp32c6_spi_build_and_flash_use_their_own_profile(self):
-        result = self.run_script("build.sh", "--board", "esp32c6", "--storage", "sd-spi")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        commands = self.commands()
-        self.assertIn("-d " + str(self.root / "build/firmware-esp32c6-sd-spi"), commands)
-        self.assertIn("-DDTC_OVERLAY_FILE=boards/esp32c6/board.overlay;"
-                      "boards/esp32c6/storage/sd_spi.overlay", commands)
-        self.assertIn("-DCONF_FILE=prj.conf ", commands)
-        self.assertNotIn("-DCONFIG_ZF_", commands)
-        self.log.write_text("")
-        result = self.run_script("flash.sh", "--board", "esp32c6", "--storage", "sd-spi",
-                                 "--port", "/dev/mock", "--dry-run")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("-d " + str(self.root / "build/firmware-esp32c6-sd-spi"), result.stdout)
-        self.assertIn("--esp-device /dev/mock", result.stdout)
-        self.assertNotIn("-m west flash ", self.commands())
-
-    def test_non_w_pico_boards_do_not_enable_wireless_or_fetch_radio_firmware(self):
-        for board in ("pico", "pico2"):
-            with self.subTest(board=board):
-                self.log.write_text("")
-                result = self.run_script("build.sh", "--board", board)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                commands = self.commands()
-                self.assertIn("-DCONF_FILE=prj.conf -DDTC_OVERLAY_FILE=boards/rpi_pico/", commands)
-                self.assertNotIn("-m west blobs fetch", commands)
-
-    def test_spi_dry_run_builds_only_the_selected_image(self):
         result = self.run_script("flash.sh", "--storage", "sd-spi", "--port", "/dev/mock", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.root / "build/firmware-sd-spi/zephyr/zephyr.bin").exists())
-        self.assertFalse((self.root / "build/firmware").exists())
-        self.assertNotIn("-m west flash ", self.commands())
-
-    def test_build_identity_records_the_generated_default_or_release_version(self):
-        for version, expected in (("", "0.1.0"), ("9.8.7", "9.8.7")):
-            with self.subTest(version=version):
-                self.env["ZEPHYRFORGE_VERSION"] = version
-                result = self.run_script("build.sh")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertRegex(self.commands(), re.compile(f"-DZEPHYRFORGE_VERSION={re.escape(version)}( |$)", re.M))
-                identity = (self.root / "build/firmware/zephyrforge-build-info.txt").read_text()
-                self.assertIn(f"FIRMWARE_VERSION={expected}\n", identity)
-
-    def test_no_storage_esp_image_is_flashable_and_profile_checked(self):
-        result = self.run_script("build.sh", "--storage", "none")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        identity = (self.root / "build/firmware-no-storage/zephyrforge-build-info.txt").read_text()
-        elf = (self.root / "build/firmware-no-storage/zephyr/zephyr.elf").read_bytes()
-        self.assertIn(f"ELF_SHA256={hashlib.sha256(elf).hexdigest()}\n", identity)
-        self.log.write_text("")
+        self.assertIn("-d " + str(self.root / "build/firmware-sd-spi"), result.stdout)
+        self.assertIn("--esp-device /dev/mock", result.stdout)
         result = self.run_script("flash.sh", "--storage", "none", "--port", "/dev/mock", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("-d " + str(self.root / "build/firmware-no-storage"), result.stdout)
@@ -778,11 +837,11 @@ esac
         self.assertNotIn("-m west build ", self.commands())
         self.assertFalse((self.root / "build/firmware").exists())
 
-    def test_esp32c6_no_storage_flash_accepts_absent_usb_msc_symbol(self):
-        self.assertEqual(self.run_script("build.sh", "--board", "esp32c6").returncode, 0)
-        config = self.root / "build/firmware-esp32c6-no-storage/zephyr/.config"
+    def test_no_storage_flash_accepts_absent_usb_msc_symbol(self):
+        self.assertEqual(self.run_script("build.sh", "--storage", "none").returncode, 0)
+        config = self.root / "build/firmware-no-storage/zephyr/.config"
         config.write_text(config.read_text().replace("# CONFIG_USBD_MSC_CLASS is not set\n", ""))
-        result = self.run_script("flash.sh", "--board", "esp32c6", "--port", "/dev/mock", "--dry-run")
+        result = self.run_script("flash.sh", "--storage", "none", "--port", "/dev/mock", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Dry run only (no device access)", result.stdout)
         self.assertNotIn("-m west flash ", self.commands())

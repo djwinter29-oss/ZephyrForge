@@ -615,8 +615,10 @@ static int write_blocks(struct zf_sdhc_data *data, struct sdhc_command *cmd, str
 static int zf_sdhc_request(const struct device *dev, struct sdhc_command *cmd, struct sdhc_data *transfer)
 {
 	struct zf_sdhc_data *data = dev->data;
-	/* Same attempt counts as Zephyr's SPI host: data retries count attempts, command retries are extra. */
-	unsigned int attempts = transfer == NULL ? cmd->retries + 1 : MAX(cmd->retries, 1u);
+	bool writing = transfer != NULL &&
+		       (cmd->opcode == SD_WRITE_SINGLE_BLOCK || cmd->opcode == SD_WRITE_MULTIPLE_BLOCK);
+	/* Only reads and command-only requests may be retried; failed writes can already have accepted blocks. */
+	unsigned int attempts = writing ? 1u : transfer == NULL ? cmd->retries + 1 : MAX(cmd->retries, 1u);
 	int ret;
 
 	if (!data->running) {
@@ -698,7 +700,7 @@ static int zf_sdhc_get_host_props(const struct device *dev, struct sdhc_host_pro
 	props->f_min = DT_INST_PROP(0, min_bus_freq);
 	props->power_delay = DT_INST_PROP(0, power_delay_ms);
 	props->host_caps.vol_330_support = true;
-	props->host_caps.bus_4_bit_support = true;
+	props->bus_4_bit_support = true;
 	/* Zephyr widens the bus to four bits only after switching the card to High Speed. */
 	props->host_caps.high_spd_support = data->hs_capable;
 	return 0;

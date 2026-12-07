@@ -1,0 +1,12 @@
+mainmenu "ZephyrForge runtime integration tests"
+
+config ZF_TEST_SDHC
+	bool
+	default y
+	select SDHC_SUPPORTS_NATIVE_MODE
+
+config ZF_LOCK_TIMING
+	bool
+	default y
+
+source "Kconfig.zephyr"

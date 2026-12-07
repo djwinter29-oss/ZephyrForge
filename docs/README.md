@@ -14,7 +14,6 @@
 | --- | --- |
 | Identify a board, connector, or reserved pin | [Boards and connections](hardware/README.md) |
 | Install or replace firmware | [Flash firmware](guides/flashing.md) |
-| Set the first Control key on a C6 | [Commission an ESP32-C6](guides/esp32c6-commissioning.md) |
 | Read status, save settings, or recover a command | [Use a dashboard](guides/dashboard-use.md) |
 | Prepare a card, export it over USB, or run a benchmark | [Use an SD card](guides/sd-card.md) |
 | Set up Wi-Fi or Bluetooth | [Wireless setup](guides/wireless.md) |

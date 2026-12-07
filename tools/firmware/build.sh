@@ -7,10 +7,11 @@ conf=prj.conf
 disabled=()
 enabled=()
 benchmark_chunk_size=""
-module_names=(wifi bluetooth tcp-shell uart-shell cpu-load temperature settings-save usb-hid usb-msc benchmark led)
+ssh_authorized_key=""
+module_names=(wifi bluetooth ssh-shell uart-shell cpu-load temperature settings-save usb-msc benchmark led)
 module_symbols=(
-	WIFI BLUETOOTH TCP_SHELL UART_SHELL CPU_LOAD TEMPERATURE SETTINGS_SAVE
-	USB_HID USB_MSC STORAGE_BENCHMARK LED
+	WIFI BLUETOOTH SSH_SHELL UART_SHELL CPU_LOAD TEMPERATURE SETTINGS_SAVE
+	USB_MSC STORAGE_BENCHMARK LED
 )
 
 module_symbol()
@@ -29,7 +30,7 @@ module_symbol()
 while (($#)); do
 	case "$1" in
 		--board)
-			(($# >= 2)) || { printf 'Error: --board requires esp32s3, esp32c6, pico, pico_w, pico2 or pico2_w.\n' >&2; exit 1; }
+			(($# >= 2)) || { printf 'Error: --board requires a supported board name (see --help).\n' >&2; exit 1; }
 			board="$2"; shift 2 ;;
 		--storage)
 			(($# >= 2)) || { printf 'Error: --storage requires sdmmc, sd-spi or none.\n' >&2; exit 1; }
@@ -50,6 +51,15 @@ while (($#)); do
 			}
 			enabled+=("$2")
 			shift 2 ;;
+		--ssh-authorized-key)
+			(($# >= 2)) || { printf 'Error: --ssh-authorized-key requires a PEM public key file.\n' >&2; exit 1; }
+			[[ -f "$2" ]] || { printf 'Error: SSH public key file not found: %s\n' "$2" >&2; exit 1; }
+			ssh_authorized_key="$(realpath "$2")"
+			[[ "$ssh_authorized_key" != *\"* && "$ssh_authorized_key" != *\\* &&
+			   "$ssh_authorized_key" != *$'\n'* && "$ssh_authorized_key" != *';'* ]] || {
+				printf 'Error: unsupported characters in SSH public key path.\n' >&2; exit 1;
+			}
+			shift 2 ;;
 		--benchmark-chunk-size)
 			(($# >= 2)) || { printf 'Error: --benchmark-chunk-size requires a byte count.\n' >&2; exit 1; }
 			if [[ ! "$2" =~ ^[0-9]+$ ]]; then
@@ -67,14 +77,21 @@ while (($#)); do
 				'Usage: bash tools/firmware/build.sh [--board BOARD] [--storage PROFILE]' \
 				'       [--with MODULE | --without MODULE] (repeatable)' \
 				'       [--benchmark-chunk-size BYTES]' \
-				'       Modules: wifi bluetooth tcp-shell uart-shell cpu-load temperature' \
-				'               settings-save usb-hid usb-msc benchmark led'
+				'       [--ssh-authorized-key PEM_FILE] (requires --with ssh-shell)' \
+				'       Boards: esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
+				'       Modules: wifi bluetooth ssh-shell uart-shell cpu-load temperature' \
+				'               settings-save usb-msc benchmark led'
 			exit 0 ;;
 		*) printf 'Error: unknown argument: %s\n' "$1" >&2; exit 1 ;;
 	esac
 done
-if [[ "$board" == esp32c6 && "$storage_selected" == false ]]; then
-	storage=none
+if [[ " ${enabled[*]} " == *" ssh-shell "* ]]; then
+	[[ -n "$ssh_authorized_key" ]] || {
+		printf 'Error: --with ssh-shell requires --ssh-authorized-key PEM_FILE.\n' >&2; exit 1;
+	}
+elif [[ -n "$ssh_authorized_key" ]]; then
+	printf 'Error: --ssh-authorized-key requires --with ssh-shell.\n' >&2
+	exit 1
 fi
 case "$storage" in
 	sdmmc) build=firmware; mode=sdmmc ;;
@@ -86,19 +103,15 @@ case "$board" in
 	esp32s3) target=esp32s3_devkitc/esp32s3/procpu; family=esp32s3
 		conf+=";boards/esp32s3/board.conf"
 		toolchain=xtensa-espressif_esp32s3_zephyr-elf ;;
-	esp32c6) family=esp32c6
-		[[ "$storage" != sdmmc ]] || {
-			printf 'Error: ESP32-C6 supports SD over SPI or no storage, not native SDMMC.\n' >&2
-			exit 1
-		}
-		target=esp32c6_devkitc/esp32c6/hpcore
-		build="${build/firmware/firmware-esp32c6}"
-		toolchain=riscv64-zephyr-elf ;;
 	pico) target=rpi_pico/rp2040; soc=rp2040 ;;
 	pico_w) target=rpi_pico/rp2040/w; soc=rp2040 ;;
 	pico2) target=rpi_pico2/rp2350a/m33; soc=rp2350 ;;
 	pico2_w) target=rpi_pico2/rp2350a/m33/w; soc=rp2350 ;;
-	*) printf 'Error: --board must be esp32s3, esp32c6, pico, pico_w, pico2 or pico2_w.\n' >&2; exit 1 ;;
+	blackpill_f411ce) target=blackpill_f411ce/stm32f411xe; family="$board"; toolchain=arm-zephyr-eabi
+		build="${build/firmware/firmware-$board}" ;;
+	nucleo_h753zi) target=nucleo_h753zi/stm32h753xx; family="$board"; toolchain=arm-zephyr-eabi
+		build="${build/firmware/firmware-$board}" ;;
+	*) printf 'Error: unsupported --board: %s (see --help).\n' "$board" >&2; exit 1 ;;
 esac
 [[ "$board" != pico* ]] || family=rpi_pico
 # Overlays describe hardware: family board, Pico SoC flash layout, then SD card wiring. Kconfig enables each module
@@ -125,6 +138,9 @@ for feature in "${enabled[@]}"; do
 	fi
 done
 kconfig=()
+if [[ -n "$ssh_authorized_key" ]]; then
+	kconfig+=("-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE=\"$ssh_authorized_key\"")
+fi
 # Keep customized images separate from the default directories used by flashing and release wrappers.
 for i in "${!module_names[@]}"; do
 	feature=${module_names[$i]}
@@ -157,7 +173,7 @@ if [[ -f "$cache" ]]; then
 	cached_home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")"
 	cached_toolchain="$(sed -n 's/^ZEPHYR_TOOLCHAIN_VARIANT:[^=]*=//p' "$cache")"
 	cached_compiler="$(sed -n 's/^CMAKE_C_COMPILER:[^=]*=//p' "$cache")"
-	expected_compiler="$ZEPHYR_SDK_INSTALL_DIR/$toolchain/bin/$toolchain-gcc"
+	expected_compiler="$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc"
 	expected_zephyr_dir="$ZEPHYR_BASE/share/zephyr-package/cmake"
 	needs_pristine=false
 	if [[ -n "$cached_build" && "$cached_build" != "$root/build/$build" ]]; then
@@ -211,6 +227,37 @@ image_file=zephyr.bin
 [[ "$board" != pico* ]] || image_file=zephyr.uf2
 mkdir -p "$build_dir"
 rm -f "$build_identity" "$build_identity.tmp"
+release_build=false
+if [[ "${ZEPHYRFORGE_RELEASE_BUILD:-0}" == 1 ||
+	"${GITHUB_REF_TYPE:-}" == tag && "${GITHUB_EVENT_NAME:-}" == push ]]; then
+	release_build=true
+fi
+if "$release_build" && "$source_dirty"; then
+	printf 'Error: tagged release builds require a clean ZephyrForge source tree.\n' >&2
+	exit 1
+fi
+python -m west manifest --freeze -o "$build_dir/west-manifest.yml"
+input_args=(--root "$root" --workspace "$workspace" --sdk "$ZEPHYR_SDK_INSTALL_DIR"
+	--toolchain "$toolchain")
+if [[ -n "$ssh_authorized_key" ]]; then
+	input_args+=(--ssh-authorized-key "$ssh_authorized_key")
+fi
+if "$release_build"; then
+	input_args+=(--strict)
+fi
+python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.initial.json"
+python -m pip list --format=json | python -c '
+import json
+import sys
+
+packages = json.load(sys.stdin)
+for package in sorted(packages, key=lambda item: item["name"].lower()):
+    print("{}=={}".format(package["name"], package["version"]))
+' > "$build_dir/python-tooling.lock"
+if ! grep -Eiq '^west==1\.5\.0$' "$build_dir/python-tooling.lock"; then
+	printf 'Error: resolved Python tooling lock does not contain west 1.5.0.\n' >&2
+	exit 1
+fi
 # Select configuration explicitly because Zephyr does not discover nested board folders.
 python -m west build --cmake-only --pristine auto --no-sysbuild -b "$target" "$root/firmware" \
   -d "$root/build/$build" -- \
@@ -235,12 +282,33 @@ for i in "${!module_names[@]}"; do
 		exit 1
 	fi
 done
+config="$build_dir/zephyr/.config"
+devicetree="$build_dir/zephyr/zephyr.dts"
+for input in "$config" "$devicetree"; do
+	if [[ ! -s "$input" ]]; then
+		printf 'Error: build did not generate required input receipt file: %s\n' "$input" >&2
+		exit 1
+	fi
+done
 if [[ -n "$benchmark_chunk_size" ]] &&
 	! grep -Fxq "CONFIG_ZF_STORAGE_BENCHMARK_CHUNK_SIZE=$benchmark_chunk_size" "$config"; then
 	printf 'Error: --benchmark-chunk-size requires the benchmark module.\n' >&2
 	exit 1
 fi
 python -m west build -d "$root/build/$build"
+python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.json"
+if ! cmp -s "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json"; then
+	printf 'Error: dependency or SDK inputs changed during the build; no identity receipt will be issued.\n' >&2
+	diff -u "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json" >&2 || true
+	diff -u "$build_dir/dependency-inputs.initial.sdk-files" "$build_dir/dependency-inputs.sdk-files" >&2 || true
+	exit 1
+fi
+rm -f "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.initial.sdk-files" "$build_dir/dependency-inputs.sdk-files"
+if "$release_build" && [[ "$(git -C "$root" rev-parse HEAD)" != "$source_commit" ||
+	-n "$(git -C "$root" status --porcelain)" ]]; then
+	printf 'Error: release source changed during the build; no identity receipt will be issued.\n' >&2
+	exit 1
+fi
 # Record the version CMake generated, which is the default when ZEPHYRFORGE_VERSION is unset.
 firmware_version="$(sed -n 's/^#define ZEPHYRFORGE_VERSION "\(.*\)"/\1/p' "$build_dir/zephyrforge/app/version.h")"
 [[ -n "$firmware_version" ]] || {
@@ -249,10 +317,36 @@ firmware_version="$(sed -n 's/^#define ZEPHYRFORGE_VERSION "\(.*\)"/\1/p' "$buil
 }
 image_hash="$(sha256sum "$build_dir/zephyr/$image_file" | awk '{print $1}')"
 elf_hash="$(sha256sum "$build_dir/zephyr/zephyr.elf" | awk '{print $1}')"
+config_hash="$(sha256sum "$config" | awk '{print $1}')"
+devicetree_hash="$(sha256sum "$devicetree" | awk '{print $1}')"
+manifest_hash="$(sha256sum "$build_dir/west-manifest.yml" | awk '{print $1}')"
+python_lock_hash="$(sha256sum "$build_dir/python-tooling.lock" | awk '{print $1}')"
+dependency_inputs_hash="$(sha256sum "$build_dir/dependency-inputs.json" | awk '{print $1}')"
+requirements_hash="$(sha256sum "$root/tools/firmware/requirements.lock" | awk '{print $1}')"
+patch_set_hash="$(cd "$root" && find patches/zephyr/v4.5.0 -type f -print0 |
+	sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
+compiler="$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc"
+compiler_version="$("$compiler" --version | sed -n '1p')"
+python_version="$(python --version 2>&1)"
+pip_version="$(python -m pip --version)"
+west_version_output="$(python -m west --version)"
+cmake_version="$(cmake --version | sed -n '1p')"
+ninja_version="$(ninja --version)"
+dtc_version="$(dtc --version | sed -n '1p')"
+sdk_version="$(<"$ZEPHYR_SDK_INSTALL_DIR/sdk_version")"
 {
 	printf 'FIRMWARE_VERSION=%s\nSOURCE_COMMIT=%s\nSOURCE_DIRTY=%s\nBOARD=%s\nTARGET=%s\nSTORAGE=%s\nIMAGE_SHA256=%s\n' \
 		"$firmware_version" "$source_commit" "$source_dirty" "$board" "$target" "$storage" "$image_hash"
 	printf 'ELF_SHA256=%s\n' "$elf_hash"
+	printf 'WEST_MANIFEST_SHA256=%s\nCONFIG_SHA256=%s\nDEVICETREE_SHA256=%s\n' \
+		"$manifest_hash" "$config_hash" "$devicetree_hash"
+	printf 'PYTHON_TOOLING_LOCK_SHA256=%s\nPATCH_SET_SHA256=%s\n' "$python_lock_hash" "$patch_set_hash"
+	printf 'DEPENDENCY_INPUTS_SHA256=%s\nREQUIREMENTS_LOCK_SHA256=%s\nRELEASE_INPUTS_VERIFIED=%s\n' \
+		"$dependency_inputs_hash" "$requirements_hash" "$release_build"
+	printf 'COMPILER=%s\nCOMPILER_VERSION=%s\nPYTHON_VERSION=%s\nPIP_VERSION=%s\n' \
+		"$compiler" "$compiler_version" "$python_version" "$pip_version"
+	printf 'WEST_VERSION=%s\nCMAKE_VERSION=%s\nNINJA_VERSION=%s\nDTC_VERSION=%s\nSDK_VERSION=%s\n' \
+		"$west_version_output" "$cmake_version" "$ninja_version" "$dtc_version" "$sdk_version"
 	if [[ -n "$radio_firmware_hash" ]]; then
 		printf 'RADIO_FIRMWARE_SHA256=%s\nRADIO_CLM_SHA256=%s\n' "$radio_firmware_hash" "$radio_clm_hash"
 	fi

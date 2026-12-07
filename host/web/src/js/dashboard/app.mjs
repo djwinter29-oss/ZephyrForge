@@ -28,6 +28,7 @@ const boardSelect = /** @type {HTMLSelectElement} */ (element("board-select"));
 const rescanBoardsButton = /** @type {HTMLButtonElement} */ (element("rescan-boards"));
 const clockControl = /** @type {HTMLSelectElement} */ (element("settings-clock"));
 const rebootControl = /** @type {HTMLButtonElement} */ (element("reboot-control"));
+const settingsDialog = dialog("settings-dialog");
 const configurationDialog = dialog("configuration-dialog");
 const rebootDialog = dialog("reboot-dialog");
 const mscDialog = dialog("msc-dialog");
@@ -89,6 +90,7 @@ const boardSession = createBoardSession({
   },
   onSelectionChanged: (boardId, source) => {
     configurationDialog.close();
+    settingsDialog.close();
     rebootDialog.close();
     mscDialog.close();
     boardSwitchDialog.close();
@@ -208,6 +210,7 @@ function acceptConnection(snapshot) {
     disconnectedUi = true;
     connectionGeneration++;
     configurationDialog.close();
+    settingsDialog.close();
     rebootDialog.close();
     mscDialog.close();
     deviceActions.invalidateConfirmation();
@@ -261,7 +264,6 @@ function renderStatus(snapshot) {
     ...snapshot,
     error: snapshot.error ?? recoveryMessage ?? commands.commandFailure?.message ?? session.scanWarning,
     no_board_selected: !session.selectedBoard,
-    console_url: session.selectedBoard && session.statusError === null ? boardSession.boardUrl("/console") : null,
     ...settingsEditState(),
     wireless_dirty: wirelessForm.dirty(),
     wireless_draft_dirty: wirelessForm.hasDraftEdits(),
@@ -298,6 +300,8 @@ element("cancel-msc").addEventListener("click", () => mscDialog.close());
 element("confirm-msc").addEventListener("click", deviceActions.setMsc);
 rescanBoardsButton.addEventListener("click", boardSession.rescanBoards);
 clockControl.addEventListener("change", () => settings.setClock(clockControl.value));
+element("settings-open").addEventListener("click", () => settingsDialog.showModal());
+element("settings-close").addEventListener("click", () => settingsDialog.close());
 element("settings-save").addEventListener("click", settings.confirm);
 element("confirm-configuration").addEventListener("click", settings.save);
 element("cancel-configuration").addEventListener("click", () => configurationDialog.close());

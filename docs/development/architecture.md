@@ -38,7 +38,7 @@ flowchart LR
     BLE --> App
     UART --> Console
     UART --> ROM
-    TCP["Raw TCP diagnostic client"] -->|Wi-Fi| Console
+    SSH["SSH diagnostic client"] -->|SSH over Wi-Fi| Console
 ```
 
 USB HID and BLE share ZephyrForge report payloads and Control semantics, defined by the
@@ -61,7 +61,7 @@ their driver integration.
 | USB HID and BLE | Transport framing, read snapshots, publication/polling, and connection lifecycle |
 | BLE authentication | Session unlock and per-command HMAC proofs |
 | Wi-Fi | Saved-network joins, candidate tests and scans |
-| Diagnostic shells | Native UART and raw TCP inspection without application mutations ([console](../guides/console.md)) |
+| Diagnostic shells | Native UART and authenticated SSH inspection without application mutations ([console](../guides/console.md)) |
 | Telemetry | CPU load, temperature and clock sampling |
 | Storage | Runtime SD detection, disk/FAT lifecycle and exclusive ownership for USB or media jobs |
 | Benchmark | Request/status ownership, portable transfer/verification engine and FatFs file adapter |
@@ -73,12 +73,12 @@ See [host development](host-tools.md) for these boundaries.
 
 ## Platform integration
 
-| Integration | ESP32-S3 | ESP32-C6 | Pico family |
-| --- | --- | --- | --- |
-| Application core | PROCPU only | High-performance core | Core 0 only |
-| USB device stack | Zephyr `device_next`, native OTG | No native HID/MSC | Zephyr `device_next`, native device controller |
-| Wi-Fi | Espressif network management and DHCP | Espressif network management and DHCP | AIROC/WHD and DHCP on W boards; none on non-W boards |
-| Bluetooth | Zephyr host and SoC controller | Zephyr host and SoC controller | Not included |
+| Integration | ESP32-S3 | Pico family |
+| --- | --- | --- |
+| Application core | PROCPU only | Core 0 only |
+| USB device stack | Zephyr `device_next`, native OTG | Zephyr `device_next`, native device controller |
+| Wi-Fi | Espressif network management and DHCP | AIROC/WHD and DHCP on W boards; none on non-W boards |
+| Bluetooth | Zephyr host and SoC controller | Not included |
 
 Storage uses Zephyr disk access and FatFs over the selected native or SPI host. The Pico native host implements
 the Zephyr SDHC API on PIO. The [SD reference](../reference/sd-storage.md) covers driver configuration and limits.
@@ -123,8 +123,8 @@ Keep this order when adding cross-service calls.
 - **Settings saves** are owned by the settings service. It prepares the record under the application mutex, then
   erases, writes, and verifies flash on a dedicated low-priority work queue without it. USB reports Pending until
   completion and holds the final result until read. The BLE write response acknowledges admission; clients poll its
-  result until terminal. Wi-Fi events wake the main loop, which services the earliest module deadline and uses a
-  one-second maximum idle wait. This is not a response-time guarantee. The
+  result until terminal. Module events wake the main loop, which services the earliest armed deadline and waits
+  indefinitely when none is armed. This is not a response-time guarantee. The
   [flash-operation timing log](../reference/boot-settings.md#saving) excludes lock wait and full callback latency;
   save responsiveness and contention have not been hardware-qualified.
 - **Wi-Fi events** are queued and wake the main loop; module state is guarded by its own mutex. Connect, disconnect,
@@ -134,6 +134,8 @@ Keep this order when adding cross-service calls.
   latency-sensitive system work queue. Stack budgets are not reduced until high-water measurements cover supported
   targets and worst-case operations; native simulation cannot establish MCU stack requirements. The
   [UART diagnostic shell](firmware-build.md#optional-modules) reports them.
+- **SSH** initializes its persistent host identity on a dedicated startup thread outside the application lock.
+  Initialization failure leaves SSH unavailable without disabling USB management.
 
 ### Command completion and recovery
 

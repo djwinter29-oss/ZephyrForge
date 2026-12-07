@@ -1,0 +1,7 @@
+tests:
+  zephyrforge.usb.msc.proxy:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - usb
+      - msc

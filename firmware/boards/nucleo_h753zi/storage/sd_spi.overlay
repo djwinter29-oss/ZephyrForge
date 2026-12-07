@@ -1,0 +1,28 @@
+/* NUCLEO SPI1: PA5 SCK, PB5 MOSI, PA6 MISO, PD14 CS, PG2 detect (active low, pull-up). */
+#include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
+
+/ {
+	aliases {
+		zephyrforge-sd = &zephyrforge_sd_spi;
+	};
+	zephyr,user {
+		sd-detect-gpios = <&gpiog 2 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+};
+
+&spi1 {
+	status = "okay";
+	pinctrl-0 = <&spi1_sck_pa5 &spi1_mosi_pb5 &spi1_miso_pa6>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpiod 14 GPIO_ACTIVE_LOW>;
+	zephyrforge_sd_spi: sdhc@0 {
+		compatible = "zephyr,sdhc-spi-slot";
+		reg = <0>;
+		spi-max-frequency = <24000000>;
+		mmc {
+			compatible = "zephyr,sdmmc-disk";
+			disk-name = "SD";
+			status = "okay";
+		};
+	};
+};

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeStatus, renderStatus as renderServerStatus } from "../../src/js/dashboard/view.mjs";
+import { initializeSettings, normalizeStatus, renderStatus as renderServerStatus } from "../../src/js/dashboard/view.mjs";
 import { operationState } from "../../src/js/dashboard/operation-state.mjs";
 import { statusResponse } from "../../src/js/dashboard/api.mjs";
 
@@ -66,6 +66,37 @@ test("SPI boards show four bus signals and retain card detection", () => withDoc
   assert.equal(el("#board-storage-title").textContent, "Storage (SPI)");
   assert.deepEqual(el("#board-storage-pins").children.map(row => row.children.map(cell => cell.textContent)),
     [["SCK", "MOSI", "MISO", "CS", "Card detect"], ["GPIO12", "GPIO11", "GPIO13", "GPIO10", "GPIO8"]]);
+}));
+
+test("STM32 settings use the fixed build clock and decode multi-port pin assignments", () => withDocument(el => {
+  const state = snapshot();
+  state.hardware = { ...state.hardware, board_model: 7, mcu_id: 5, mcu: "STM32F411", capabilities: 0x8e };
+  const configuration = { ...state.settings, system_clock_mhz: 0, monitor_uart_index: 2,
+    monitor_uart_tx_gpio: 2, monitor_uart_rx_gpio: 3,
+    storage_gpios: [5, 0x17, 0x2d, 0x70, 255, 255], card_detect_gpio: 0x71 };
+  initializeSettings({ ...state, settings: configuration });
+  renderServerStatus({ ...state, settings_supported: true, board_configuration: configuration });
+  assert.deepEqual(el("#settings-clock").children.map(option => [option.value, option.textContent]),
+    [["0", "Default (96 MHz)"]]);
+  assert.deepEqual(el("#board-uart").children.map(row => row.children.map(cell => cell.textContent)),
+    [["TX", "RX"], ["PA2", "PA3"]]);
+  assert.deepEqual(el("#board-storage-pins").children.map(row => row.children.map(cell => cell.textContent)),
+    [["SCK", "MOSI", "MISO", "CS", "Card detect"], ["PA5", "PB7", "PC13", "PH0", "PH1"]]);
+}));
+
+test("STM32 build-clock options remain default-only for an unspecified board model", () => withDocument(el => {
+  for (const [mcuId, mcu, label] of [
+    [5, "STM32F411", "Default (96 MHz)"],
+    [6, "STM32H753", "Default (480 MHz)"],
+  ]) {
+    const state = snapshot();
+    state.hardware = { ...state.hardware, board_model: 0, mcu_id: mcuId, mcu, capabilities: 0x16 };
+    const configuration = { ...state.settings, system_clock_mhz: 0 };
+    initializeSettings({ ...state, settings: configuration });
+    renderServerStatus({ ...state, settings_supported: true, board_configuration: configuration });
+    assert.deepEqual(el("#settings-clock").children.map(option => [option.value, option.textContent]),
+      [["0", label]]);
+  }
 }));
 
 test("presentation uses the supplied operation projection consistently without reconstructing admission", () =>
@@ -149,7 +180,7 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
   }
 }));
 
-test("server dashboard retains storage visibility through stale reports without showing cached readings", () =>
+test("server dashboard retains storage visibility through stale reports without claiming readiness", () =>
   withDocument(el => {
     for (const render of [renderServerStatus]) {
       render({ connected: false });
@@ -178,6 +209,53 @@ test("server dashboard retains storage visibility through stale reports without 
       assert.equal(el('[aria-labelledby="memory-title"]').hidden, true, "Disconnect must clear confirmed presence");
     }
   }));
+
+test("card details survive stale benchmark admission without enabling storage operations", () => withDocument(el => {
+  renderServerStatus({ connected: false });
+  const state = snapshot();
+  state.hardware.capabilities |= 32;
+  state.board_configuration = { board_flags: 64 };
+  state.self_test_stale = false;
+  state.self_test = { active: false, state: "idle" };
+  state.memory = { ...state.memory, bus_clock_hz: 40000000, capacity_bytes: 64 * 1024 ** 3,
+    manufacturer: { id: 3, product_name: "SD64G", product_revision: "1.0",
+      manufacture_year: 2026, manufacture_month: 11, serial_number: 0x12345678 } };
+  renderServerStatus(state);
+  assert.equal(el("#benchmark-start").disabled, false);
+  assert.equal(el("#msc-enable").disabled, false);
+  const ids = ["#memory-speed", "#memory-size", "#memory-filesystem",
+    "#memory-manufacturer", "#memory-product", "#memory-serial"];
+  const details = ids.map(id => el(id).textContent);
+  const stale = { ...state, storage_stale: true, memory: null, msc: null, filesystem_format: null };
+  renderServerStatus(stale);
+  assert.deepEqual(ids.map(id => el(id).textContent), details);
+  assert.notEqual(el("#memory-state").textContent, "Ready");
+  assert.match(el("#memory-note").textContent, /last-known.*fresh storage status/);
+  assert.equal(el("#benchmark-start").disabled, true);
+  assert.equal(el("#msc-enable").disabled, true);
+  const busy = { ...state, memory: { configured: true, sample_valid: false },
+    self_test: { active: true, state: "writing" } };
+  renderServerStatus(busy);
+  assert.deepEqual(ids.map(id => el(id).textContent), details);
+  assert.equal(el("#memory-state").textContent, "Busy (benchmarking)");
+  assert.equal(el("#benchmark-start").disabled, true);
+  assert.equal(el("#msc-enable").disabled, true);
+  for (const invalidation of [
+    { connected: false },
+    { ...state, memory: { configured: true, sample_valid: true, presence_known: true, present: false } },
+    { ...state, memory: { configured: true, sample_valid: true, present: true, initialized: false } },
+  ]) {
+    renderServerStatus(state);
+    renderServerStatus(invalidation);
+    renderServerStatus(busy);
+    assert.equal(el("#memory-size").textContent, "--");
+    assert.equal(el("#memory-product").textContent, "--");
+  }
+  renderServerStatus({ ...state, memory: { ...state.memory, capacity_bytes: 2 * 1024 ** 3,
+    manufacturer: { ...state.memory.manufacturer, product_name: "NEWSD" } } });
+  assert.equal(el("#memory-size").textContent, "2.00 GiB");
+  assert.match(el("#memory-product").textContent, /NEWSD/);
+}));
 
 test("storage stays hidden until detected but keeps detected initialization failures visible", () => withDocument(el => {
   const section = el('[aria-labelledby="memory-title"]');

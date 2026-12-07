@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20.0)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(stm32_disk)
+target_sources(app PRIVATE main.c)
+target_include_directories(app PRIVATE include ${ZEPHYR_BASE}/drivers/disk)
+target_compile_definitions(app PRIVATE CONFIG_SD_INIT_PRIORITY=90 CONFIG_SDMMC_LOG_LEVEL=1)
+target_compile_options(app PRIVATE -Wno-incompatible-pointer-types)

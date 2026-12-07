@@ -84,6 +84,12 @@ suite checks the failure result and confirms that no files were opened or delete
 ceedling test:test_benchmark_engine
 ```
 
+Also exercise the SPI driver's one-byte minimum alignment; the buffer must retain its element alignment:
+
+```sh
+ceedling --mixin '={project: {build_root: build/ceedling-benchmark-spi}, defines: {test: [ZF_BENCHMARK_BUFFER_ALIGNMENT=1]}}' test:test_benchmark_engine
+```
+
 Images include this module when `CONFIG_ZF_STORAGE_BENCHMARK` is set, its default when storage and USB HID are
 built; the build wrapper can omit it with `--without benchmark`. In a disabled build, the `test_control` suite
 checks that the command returns unsupported, and `test_report_builder` checks that the capability is not advertised.
@@ -93,10 +99,10 @@ Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as we
 ## Host-native unit tests
 
 Portable C tests use Ceedling, Unity, and CMock; they need neither Zephyr nor hardware.
-Install Ruby 3.3 and GCC (`gcc` on `PATH`), then install the latest Ceedling. From the repository root:
+Install Ruby 3.3 and GCC (`gcc` on `PATH`), then install the CI-selected Ceedling. From the repository root:
 
 ```sh
-gem install ceedling
+gem install ceedling --version 1.2.3
 ceedling test:all
 ```
 
@@ -127,6 +133,60 @@ ceedling --mixin '={project: {build_root: build/ceedling-no-msc}, defines: {test
 
 The no-MSC configuration retains storage while checking that card-export commands are unsupported.
 The portable disabled-Wi-Fi suite also checks BLE and credential-staging reports without a network driver.
+
+### Benchmark transfer boundaries
+
+Check non-divisor and non-power-of-two buffer lengths as well as the default suite:
+
+```sh
+ceedling --mixin '={project: {build_root: build/ceedling-benchmark-12000}, defines: {test: [ZF_BENCHMARK_CHUNK_SIZE=12000]}}' test:test_benchmark_engine
+ceedling --mixin '={project: {build_root: build/ceedling-benchmark-32764}, defines: {test: [ZF_BENCHMARK_CHUNK_SIZE=32764]}}' test:test_benchmark_engine
+```
+
+These checks enforce exact byte counts and phase timing through final close/sync, including cancellation and failures.
+
+## Zephyr native runtime, transport and filesystem tests
+
+In an initialized workspace, apply the maintained Zephyr patches before testing the production SD stack:
+
+```sh
+bash tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
+west build -b native_sim/native/64 firmware/tests/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-runtime/zephyr/zephyr.exe --flash_in_ram
+west build -b native_sim/native/64 firmware/tests/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-usb-publication/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/ble-gatt -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-ble-gatt/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/filesystem-benchmark -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-filesystem-benchmark/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/usb-msc -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-usb-msc/zephyr/zephyr.exe
+```
+
+The runtime suite exercises current CPU-clock reporting when the clock driver is unavailable, real application
+synchronization, asynchronous settings with simulated flash, storage ownership with controlled media,
+recursive-lock timing, and the production SD stack's no-write-replay policy.
+USB tests exercise publication, descriptors, Feature callbacks and delayed completion with controlled stack boundaries.
+BLE tests exercise advertising, connection/session reset and long-read snapshots; they require no radio adapter.
+The filesystem suite runs the actual benchmark engine and FatFs adapter on a RAM disk, including short I/O and cleanup
+failures. Only its simulated disk is formatted during setup. MSC tests exercise actual disk callbacks, ownership and
+deferred detach/reattach failures. These suites do not establish physical flash durability, SD electrical behavior,
+RF performance or USB host compatibility.
+
+STM32 boundary tests compile the production board/clock/flash hooks and the patched native disk driver:
+
+```sh
+west build -b native_sim/native/64 firmware/tests/native/stm32-board -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-stm32-board-spi/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/stm32-board -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
+build/native-stm32-board-sdmmc/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-stm32-disk/zephyr/zephyr.exe
+```
+
+These check full-UID fingerprints, GPIO port/signal order, fixed-clock admission, factory flash readings,
+CID validity/order, bounded waits and no write replay with narrow HAL doubles. They do not test STM32 electrical
+behavior or physical interrupt timing.
 
 ## Zephyr native Wi-Fi tests
 
@@ -159,10 +219,11 @@ and compare it with the checked-in output, ignoring only the assembler version b
 The build, flash, packaging, and workspace wrappers have software-only tests:
 
 ```sh
+python3 -m pip install -r tests/tools/requirements.txt
 python3 -m unittest discover -s tests/tools -v
 ```
 
-[Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native Wi-Fi suites separately
+[Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately
 from the reusable [target builds](../../.github/workflows/firmware-build.yml).
 
 ## Target qualification

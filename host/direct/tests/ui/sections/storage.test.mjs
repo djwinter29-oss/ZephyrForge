@@ -42,7 +42,7 @@ test("storage does not infer absence from an unavailable sample or mount from ca
   assert.equal(el("#memory-note").textContent, "No card mounted; check card insertion and SD-card wiring.");
 }));
 
-test("Direct dashboard retains storage visibility through stale reports without showing cached readings", () =>
+test("Direct dashboard retains storage visibility through stale reports without claiming readiness", () =>
   withDocument((el, renderStatus) => {
     for (const render of [renderStatus]) {
       render({ connected: false });
@@ -100,7 +100,7 @@ test("storage stays hidden until detected but keeps detected initialization fail
     assert.equal(section.hidden, false, "Successful initialization establishes card detection");
   }));
 
-test("busy storage retains card details without a message, but stale or replaced media clears them", () =>
+test("busy storage retains card details without a message, but disconnected or replaced media clears them", () =>
   withDocument((el, renderStatus) => {
     const state = snapshot();
     state.memory = { ...state.memory, mode: "sdmmc", bus_clock_hz: 25000000, speed_mode: 1,
@@ -122,7 +122,6 @@ test("busy storage retains card details without a message, but stale or replaced
     }
     for (const invalidation of [
       { ...state, connected: false, memory: null },
-      { ...state, memory: null, freshness: { 10: "stale" } },
       { ...state, memory: { configured: true, sample_valid: true, initialized: false, present: false } },
     ]) {
       renderStatus(state);
@@ -130,6 +129,45 @@ test("busy storage retains card details without a message, but stale or replaced
       renderStatus(busy);
       assert.equal(el("#memory-speed").textContent, "--");
     }
+  }));
+
+test("card details survive stale benchmark admission and clear on removal or disconnect", () =>
+  withDocument((el, renderStatus) => {
+    const state = snapshot();
+    state.memory = { ...state.memory, bus_clock_hz: 40000000, capacity_bytes: 64 * 1024 ** 3,
+      manufacturer: { id: 3, product_name: "SD64G", product_revision: "1.0",
+        manufacture_year: 2026, manufacture_month: 11, serial_number: 0x12345678 } };
+    renderStatus(state);
+    const ids = ["#memory-speed", "#memory-size", "#memory-filesystem",
+      "#memory-manufacturer", "#memory-product", "#memory-serial"];
+    const details = ids.map(id => el(id).textContent);
+    const stale = { ...state, memory: null, filesystem_format: null, freshness: { 10: "stale" } };
+    renderStatus(stale);
+    assert.deepEqual(ids.map(id => el(id).textContent), details);
+    assert.notEqual(el("#memory-state").textContent, "Ready");
+    assert.match(el("#memory-note").textContent, /last-known.*fresh storage status/);
+    assert.equal(stale.memory, null, "Display history must not replace live operation state");
+    const busy = { ...state, memory: { configured: true, sample_valid: false },
+      freshness: { 10: "fresh", 11: "fresh" },
+      self_test: { active: true, state: "writing", progress_percent: 1, mismatch_count: 0 } };
+    renderStatus(busy);
+    assert.deepEqual(ids.map(id => el(id).textContent), details);
+    assert.equal(el("#memory-state").textContent, "Busy (benchmarking)");
+    for (const invalidation of [
+      { ...state, connected: false, memory: null },
+      { ...state, memory: { configured: true, sample_valid: true, presence_known: true, present: false } },
+      { ...state, memory: { configured: true, sample_valid: true, present: true, initialized: false } },
+    ]) {
+      renderStatus(state);
+      renderStatus(invalidation);
+      renderStatus(busy);
+      assert.equal(el("#memory-size").textContent, "--");
+      assert.equal(el("#memory-product").textContent, "--");
+    }
+    renderStatus({ ...state, memory: { ...state.memory, capacity_bytes: 2 * 1024 ** 3,
+      manufacturer: { ...state.memory.manufacturer, product_name: "NEWSD" } } });
+    assert.equal(el("#memory-size").textContent, "2.00 GiB");
+    assert.match(el("#memory-product").textContent, /NEWSD/);
   }));
 
 test("storage view models retain only their explicitly supplied display history", () => {

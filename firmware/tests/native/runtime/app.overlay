@@ -1,0 +1,18 @@
+/ {
+	clock: test-clock {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <240000000>;
+	};
+
+	zephyr,user {
+		sd-detect-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&cpu0 {
+	compatible = "zephyr,native-sim-cpu-clock-test", "zephyr,native-sim-cpu";
+	clock-source = <0>;
+	clock-frequency = <240000000>;
+	xtal-freq = <40>;
+};

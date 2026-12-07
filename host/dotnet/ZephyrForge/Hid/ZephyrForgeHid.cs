@@ -146,6 +146,7 @@ internal sealed class ZephyrForgeHid : IHidClient
     public BootSettingsResponse SetSettings(BootSettingsResponse settings)
     {
         EnsureCapability(HidProtocol.CapabilitySettings, "persistent settings");
+        HidProtocol.ValidateSettings(settings, identity);
         var arguments = HidProtocol.EncodeSettings(settings);
         SaveSettings(arguments, 0, 0,
             "Firmware did not confirm the selected next-boot settings");

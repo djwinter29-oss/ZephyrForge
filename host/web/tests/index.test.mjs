@@ -8,7 +8,11 @@ import test from "node:test";
 test("server dashboard keeps radio dialogs and confirmation controls without dropped features", () => {
   for (const path of ["../src/index.html"]) {
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
-    const settings = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
+    const section = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
+    const settings = dashboard.split('id="settings-dialog"')[1].split("</dialog>")[0];
+    assert.match(section, /id="settings-open"[^>]*>Configure Board/);
+    assert.doesNotMatch(section, /id="settings-save"|settings-controls/);
+    assert.match(settings, /id="settings-save"/);
     const footer = dashboard.split('<footer class="status-line"')[1].split("</footer>")[0];
     assert.doesNotMatch(settings, /id="settings-note"/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
@@ -37,7 +41,7 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.doesNotMatch(footer, /<footer[^>]*role="status"/);
     assert.match(footer, /id="status-message" role="status" aria-live="polite"/);
     assert.match(footer, /id="settings-note" role="status" aria-live="polite"/);
-    assert.match(settings, /id="settings-dirty-indicator" hidden>Unsaved changes/);
+    assert.match(section, /id="settings-dirty-indicator" hidden>Unsaved changes/);
     assert.match(dashboard, /<dialog[^>]*id="board-switch-dialog"/);
     assert.match(dashboard, /id="reboot-board-target"/);
     assert.equal([...dashboard.matchAll(/id="settings-note"/g)].length, 1);

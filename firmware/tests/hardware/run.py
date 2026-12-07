@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import json
+from pathlib import Path
+import re
 from time import monotonic
 from typing import Callable
 
@@ -17,6 +20,8 @@ from zephyrforge.reports.models import BenchmarkStatus, MemoryStatus
 def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True, help="Exact board serial; never select the first available board")
+    parser.add_argument("--image", type=Path, help="Operator-confirmed installed image; used only for attribution")
+    parser.add_argument("--build-info", type=Path, help="Matching machine-readable BUILD-RECEIPT.txt")
     parser.add_argument("--cycles", type=int, default=100, help="Fresh-report samples on the initial connection")
     parser.add_argument("--reopens", type=int, default=10, help="Close/reopen the HID handle without resetting USB")
     parser.add_argument("--wifi-scans", type=int, default=0)
@@ -26,6 +31,8 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-latency-ms", type=int, default=1000, help="Maximum sampled Feature/Input read latency")
     parser.add_argument("--timeout-seconds", type=int, default=900, help="Benchmark deadline between completed reads")
     args = parser.parse_args(argv)
+    if (args.image is None) != (args.build_info is None):
+        parser.error("--image and --build-info must be supplied together")
     if not args.serial or args.cycles < 1 or args.reopens < 0 or args.wifi_scans < 0:
         parser.error("serial must be nonempty, cycles positive, and reopens/wifi-scans nonnegative")
     if args.max_latency_ms < 1 or args.timeout_seconds < 1:
@@ -37,6 +44,30 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     if args.benchmark_mib and not args.allow_card_writes:
         parser.error("benchmarks require --allow-card-writes and a backed-up dedicated card")
     return args
+
+
+def image_attribution(args: argparse.Namespace) -> dict[str, str] | None:
+    if args.image is None:
+        return None
+    receipt_bytes = args.build_info.read_bytes()
+    receipt: dict[str, str] = {}
+    for line in receipt_bytes.decode("utf-8").splitlines():
+        key, separator, value = line.partition("=")
+        if not separator or not key or key in receipt:
+            raise ValueError("Malformed or duplicate build receipt field")
+        receipt[key] = value
+    source = receipt.get("SOURCE_COMMIT", "")
+    version = receipt.get("FIRMWARE_VERSION", "")
+    expected = receipt.get("IMAGE_SHA256", "")
+    if not re.fullmatch("[0-9a-f]{40}", source) or not version or not re.fullmatch("[0-9a-f]{64}", expected):
+        raise ValueError("Build receipt requires valid source, firmware version and image SHA-256")
+    image = args.image.read_bytes()
+    if not image or sha256(image).hexdigest() != expected:
+        raise ValueError("Image does not match its build receipt")
+    return {
+        "confirmation": "operator-supplied", "source_commit": source, "firmware_version": version,
+        "image_sha256": expected, "build_info_sha256": sha256(receipt_bytes).hexdigest(),
+    }
 
 
 def features(client: ZephyrForgeHid, metrics: dict[str, int | float], limit_ms: int) -> None:
@@ -145,6 +176,7 @@ def benchmark(
 
 
 def run(args: argparse.Namespace) -> dict[str, object]:
+    attribution = image_attribution(args)
     metrics: dict[str, int | float] = {}
     identity: dict[str, str | None] = {}
     benchmark_result: dict[str, object] | None = None
@@ -154,6 +186,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             info = client.read_info()
             if info["supported"] is not True:
                 raise RuntimeError("The selected firmware identity is unsupported")
+            if attribution is not None and info["firmware_version"] != attribution["firmware_version"]:
+                raise RuntimeError("Reported firmware version differs from the attributed image")
             current = {key: info[key] for key in (
                 "serial_number", "firmware_version", "board_model", "storage_transport",
             )}
@@ -178,7 +212,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         finally:
             client.close()
     return {
-        "schema_version": 1, "result": "passed", "identity": identity,
+        "schema_version": 2, "result": "passed", "identity": identity, "image_attribution": attribution,
         "checks": {"samples": args.cycles + args.reopens, "hid_handle_reopens": args.reopens,
                    "wifi_scans": args.wifi_scans, "benchmark_mib": args.benchmark_mib},
         "max_read_latency_ms": args.max_latency_ms, "metrics": metrics, "benchmark": benchmark_result,

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: BSD-3-Clause
+description: Native CPU with Espressif clock configuration inputs for platform tests
+compatible: "zephyr,native-sim-cpu-clock-test"
+include: zephyr,native-sim-cpu.yaml
+
+properties:
+  clock-source:
+    type: int
+    required: true
+  xtal-freq:
+    type: int
+    required: true

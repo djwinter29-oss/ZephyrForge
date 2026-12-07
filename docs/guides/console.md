@@ -2,76 +2,81 @@
 
 [Documentation](../README.md) / Guides / Diagnostic shells
 
-ZephyrForge can enable Zephyr's native diagnostic shell on the UART connector or, on the ESP32-S3, as a raw TCP
-stream on port **2323**. Both are disabled by default.
-Enable `CONFIG_ZF_UART_SHELL` or `CONFIG_ZF_TCP_SHELL` in the firmware Kconfig configuration only when needed.
-Neither shell carries dashboard commands or changes saved settings, wireless credentials or SD ownership.
-USB HID and authenticated BLE remain the management interfaces.
+ZephyrForge offers optional UART diagnostics and an authenticated SSH shell on Wi-Fi-capable images with a
+dedicated SSH key partition. Both are disabled by default. USB HID remains mandatory dashboard management;
+SSH does not replace USB HID or BLE authorization.
+
+The plaintext TCP shell and its browser relays have been removed. Use an ordinary SSH client, not the dashboard,
+for network diagnostics.
 
 ## UART
 
-Open the board's USB-to-UART bridge port in a serial terminal at **115200 baud, 8N1**, with flow control and local
-echo disabled. The Raspberry Pi Pico boards have no bridge; use a 3.3 V USB-UART adapter on UART0, wired as in the
-[hardware guide](../hardware/README.md#raspberry-pi-pico-targets). The prompt is `ZephyrForge> `.
-Enter submits a command; Tab lists or completes native commands.
-Boot messages and logs share this UART and may interrupt the prompt. Close the terminal before flashing.
-The native USB connector has HID, plus MSC when included, not a CDC serial shell.
+Enable `--with uart-shell`. Open the board's console at **115200 baud, 8N1**, without flow control or local echo.
+Pico boards need a 3.3 V USB-UART adapter; see the [hardware guide](../hardware/README.md#raspberry-pi-pico-targets).
+The prompt is `ZephyrForge> `. Logs share the UART and may interrupt it. Close the terminal before UART flashing.
+The native USB interface is HID, plus optional MSC, not a CDC serial shell.
 
-## Raw TCP
+UART access is unauthenticated and requires trusted physical access.
 
-The TCP shell needs Wi-Fi, so only the ESP32-S3 image includes it.
-First provision Wi-Fi through a dashboard and wait for an IPv4 address in its live wireless diagnostics.
-Connect to that address:
+## SSH
+
+The initial supported SSH target is ESP32-S3. Native Zephyr SSH is Apache-2.0 licensed and remains an experimental
+upstream subsystem. It uses public-key authentication only, with one client and one shell channel at a time.
+There is no password login, file transfer, or browser SSH terminal.
+
+### Prepare an authorized client key
+
+Keep the private key on your computer. Export only the RSA public key in PEM format for the firmware build:
 
 ```sh
-nc <board-ip> 2323
+ssh-keygen -t rsa -b 3072 -f ~/.ssh/zephyrforge
+ssh-keygen -e -m PKCS8 -f ~/.ssh/zephyrforge.pub > /tmp/zephyrforge-authorized.pem
+bash tools/firmware/build.sh --board esp32s3 --with ssh-shell \
+  --ssh-authorized-key /tmp/zephyrforge-authorized.pem
 ```
 
-In PuTTY select **Raw**, port `2323`, and enable local echo and local line editing. Do not use Telnet negotiation.
-Enter ordinary ASCII command lines. TCP echo is disabled on connection, so a normal line-buffered terminal provides
-local editing.
-Press Enter once if no prompt appears after connecting. Close and reconnect the client after network loss.
+The build requires the explicit public-key file. Never pass a private key or use shared sample credentials.
+The authorized public key is part of the image; changing authorized access requires building and flashing a new
+image. Firmware built with the same public key authorizes that client on each device.
+Retain the exported public key with the build inputs so that the image can be rebuilt.
 
-One TCP client is accepted at a time. UART and TCP have independent shell contexts and may be used concurrently.
-The listener is available whenever the board has a usable IPv4 connection, including during a temporary Wi-Fi test.
-Disabling automatic Wi-Fi joining does not disable it.
+### Connect
 
-**TCP is unauthenticated and unencrypted.** Any reachable network peer can use the diagnostic shell; the BLE
-Control key does not protect it. Use only on a trusted, isolated network, never port-forward it, and do not enter
-secrets. Logs are not forwarded to TCP, and command history is disabled on both shells.
+Provision Wi-Fi through USB HID and wait for an IPv4 address in the dashboard. Connect with:
 
-### In-browser terminal
+```sh
+ssh -i ~/.ssh/zephyrforge zephyrforge@BOARD_IP
+```
 
-With fresh connected Wi-Fi status, open the shell link in the dashboard. Python and .NET provide a relay.
-Direct needs its [local server](dashboards/direct.md#choose-how-to-run-it); static pages, including GitHub Pages,
-show Wi-Fi status without the shell link. The terminal uses the board's reported
-IPv4 address and shows an error if the shell is unreachable.
+The server listens on port **22**, including while a temporary Wi-Fi test is active. The Wi-Fi switch controls
+connectivity, not whether SSH is compiled. UART and SSH may be enabled together.
 
-For Direct, keep the originating dashboard tab open and connected. Its relay checks the board identity, address,
-and status freshness before each operation, and accepts only private LAN IPv4 targets on port `2323` through
-same-origin loopback requests.
+Each device generates a unique 2048-bit RSA host key after its first IPv4 connection in an SSH-enabled image.
+Initialization and key generation run outside the management loop. On ESP32-S3, SSH images disable Wi-Fi modem
+sleep so the RF entropy source remains active; SSH waits for an IPv4 link before initializing cryptographic keys.
+This increases wireless power consumption. Images without SSH retain the normal Wi-Fi power-saving policy.
+The key persists across reboots and ordinary firmware uploads.
+On the N16R8 target, SSH images place network buffers in PSRAM to leave internal heap space for cryptography.
+The first SSH connection uses the client's normal trust-on-first-use host-key workflow: establish that trust on
+a trusted connection. Keep host-key checking enabled, and investigate unexpected key changes rather than deleting
+known-host entries automatically.
 
-Apply the [TCP shell security limits](../reference/security.md#management-links) before opening a session.
+### Key storage and recovery
 
-Click the terminal to type. It displays plain text and supports native editing, including arrows, Tab and
-Control keys. Use Shift+Tab to leave the terminal and confirm multiline paste before sending. Opening a
-session clears unfinished input from the previous client and enables echo for the session.
+The ESP32-S3 reserves flash `0xFB1000` through `0xFB3FFF` for SSH keys, separate from the boot-settings sector.
+NVS stores the private host key with data-integrity checks; it is **not encrypted at rest**. Protect physical
+flash, UART-download and JTAG access. Keys never enter dashboard reports or application logs.
 
-Close the tab to disconnect. The relay closes the session after 15 seconds without requests. If a send
-fails or its outcome is uncertain, close the session and check the board. Avoid replaying uncertain input.
-For the bridge endpoints and session rules, see the [HTTP contract](../reference/http-api.md#browser-shell).
+Only a completely erased SSH partition permits generation of a new identity. An unreadable, invalid or incomplete
+key store leaves SSH unavailable and logs an error; USB HID remains available. Do not automatically erase or
+regenerate keys to recover. A maintainer-approved erase of this partition, or a full-chip erase, resets the SSH
+identity and requires deliberate client trust renewal. Clearing ordinary boot settings does not clear SSH keys.
 
 ## Commands and limits
 
-Start with `help` to list the compiled native commands, or `device --help` for device inspection:
+Use `help` and `device list` for native diagnostics. Use the dashboard for settings, wireless and SD ownership.
+The network shell excludes kernel thread/reboot controls, memory access, flash, filesystem, network configuration,
+and Bluetooth commands. The kernel shell is available only in UART-only diagnostic builds.
 
-```text
-help
-device list
-```
-
-Native shell utilities manage the current terminal and report shell statistics. Use the dashboard for board,
-settings, wireless, and storage management.
-
-The kernel shell is disabled because its reboot and thread-control commands bypass management and storage safety
-gates. The shell also excludes memory, flash, filesystem, network-configuration, and Bluetooth commands.
+Logs are not forwarded to the network shell, and command history is disabled. Authentication does not make
+arbitrary downstream shell commands safe: review every additional command before exposing it over SSH.

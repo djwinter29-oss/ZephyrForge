@@ -1,0 +1,5 @@
+# Release bootstrap inputs; regenerate the hash lock after explicit dependency upgrades.
+-r ../../../zephyr/scripts/requirements-base.txt
+-r ../../../modules/hal/espressif/zephyr/requirements.txt
+-r bootstrap.in
+west==1.5.0

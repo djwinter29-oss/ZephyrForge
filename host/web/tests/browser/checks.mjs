@@ -22,6 +22,8 @@ const waitFor = async (condition, message) => {
 };
 const run = async (name, action) => {
   try {
+    const settingsDialog = page?.querySelector("#settings-dialog");
+    if (settingsDialog && !settingsDialog.open) settingsDialog.show();
     await action();
     report(name);
   } catch (error) {
@@ -189,6 +191,8 @@ dashboardWindow = dashboard.contentWindow;
 }
 await waitFor(() => page.querySelector("#connection-label").textContent === "Connected",
   "mock board did not connect");
+// Non-modal keeps the page controls reachable while the settings controls are shown.
+page.querySelector("#settings-dialog").show();
 
 const configureRadio = radio => {
   const name = radio.id.slice("settings-".length);
@@ -262,6 +266,18 @@ await run("command lifecycle gates, restart recovery, and confirmation focus", a
   page.activeElement.dispatchEvent(escape);
   check(escape.defaultPrevented && !dialog.open, "Escape did not close the dialog");
   check(page.activeElement === opener, "focus was not restored to the opener");
+});
+
+await run("Configure Board opens the settings modal and Close keeps unsaved edits", async () => {
+  const el = id => page.querySelector(`#${id}`);
+  const dialog = el("settings-dialog");
+  dialog.close();
+  check(!el("settings-open").disabled && el("settings-save").closest("dialog") === dialog,
+    "Configure Board is unavailable or Save&Reboot is outside the modal");
+  el("settings-open").click();
+  check(dialog.open && dialog.matches(":modal"), "Configure Board did not open a modal");
+  el("settings-close").click();
+  check(!dialog.open, "Close did not dismiss the settings modal");
 });
 
 await run("narrow viewport does not overflow horizontally", async () => {
