@@ -48,8 +48,8 @@ case "$board" in
     components=(zephyr modules/hal/espressif modules/crypto/mbedtls) ;;
   pico) target=rpi_pico/rp2040 ;;
   pico_w) target=rpi_pico/rp2040/w ;;
-  pico2) target=rpi_pico2/rp2350a/m33 ;;
-  pico2_w) target=rpi_pico2/rp2350a/m33/w ;;
+  pico2) target=rpi_pico2/rp2350a/m33_0 ;;
+  pico2_w) target=rpi_pico2/rp2350a/m33_0/w ;;
   blackpill_f411ce) target=blackpill_f411ce/stm32f411xe; flash_size=512; code_size=0x60000 ;;
   nucleo_h753zi) target=nucleo_h753zi/stm32h753xx; flash_size=2048; code_size=0x1e0000 ;;
   *) printf 'Error: unsupported BOARD: %s.\n' "$board" >&2; exit 1 ;;
@@ -222,7 +222,7 @@ cp "$build_identity" "$staging/build-inputs/BUILD-RECEIPT.txt"
 cp "$FIRMWARE_BUILD/dependency-inputs.json" zephyrforge/tools/firmware/requirements.lock "$staging/build-inputs/"
 inventory_args=(--inputs "$FIRMWARE_BUILD/dependency-inputs.json" --workspace "$PWD"
   --board "$board" --storage "$STORAGE" --config "$config"
-  --sdk "$(dirname "$(dirname "$(dirname "$compiler")")")"
+  --sdk "$(dirname "$(dirname "$(dirname "$(dirname "$compiler")")")")"
   --toolchain "$(basename "$(dirname "$(dirname "$compiler")")")"
   --output "$staging/build-inputs/component-inventory.json" --licenses "$staging/licenses")
 if "$release_build"; then
