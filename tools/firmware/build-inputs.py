@@ -114,7 +114,7 @@ def verify_archive(archive, sdk, prefix=""):
                 raise ValueError(f"Unsupported SDK archive member: {member.name}")
 
 
-def sdk_identity(sdk, toolchain, checksums, cache, strict):
+def sdk_identity(sdk, toolchain, checksums, cache, strict, listing=None):
     content = hashlib.sha256()
     directories = [sdk / "gnu" / toolchain, sdk / "cmake"]
     host_tools = (sdk / "hosttools" / "sysroots").is_dir()
@@ -137,6 +137,8 @@ def sdk_identity(sdk, toolchain, checksums, cache, strict):
             else:
                 continue
             content.update(f"{relative}\0{value}\n".encode())
+            if listing is not None:
+                listing.write(f"{relative}\t{value}\n")
     archives = []
     if strict:
         architecture = platform.machine()
@@ -237,8 +239,10 @@ def main():
             print(f"{'Error' if args.strict else 'Warning'}: {issue}", file=sys.stderr)
         if args.strict:
             raise ValueError("Release dependencies/tooling do not match approved inputs")
-    identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/sdk-1.0.1.sha256",
-                            args.root / "build/sdk-cache", args.strict)
+    # The per-file listing lets the build report which SDK file changed when the receipt inputs drift.
+    with args.output.with_suffix(".sdk-files").open("w") as listing:
+        identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/sdk-1.0.1.sha256",
+                                args.root / "build/sdk-cache", args.strict, listing)
     receipt = {"schema_version": 1, "conformant": not issues, "dependencies": dependencies,
                "sdk": identity, "tooling": tooling, "issues": issues}
     if args.ssh_authorized_key is not None:

@@ -300,9 +300,10 @@ python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$buil
 if ! cmp -s "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json"; then
 	printf 'Error: dependency or SDK inputs changed during the build; no identity receipt will be issued.\n' >&2
 	diff -u "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json" >&2 || true
+	diff -u "$build_dir/dependency-inputs.initial.sdk-files" "$build_dir/dependency-inputs.sdk-files" >&2 || true
 	exit 1
 fi
-rm "$build_dir/dependency-inputs.initial.json"
+rm "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.initial.sdk-files" "$build_dir/dependency-inputs.sdk-files"
 if "$release_build" && [[ "$(git -C "$root" rev-parse HEAD)" != "$source_commit" ||
 	-n "$(git -C "$root" status --porcelain)" ]]; then
 	printf 'Error: release source changed during the build; no identity receipt will be issued.\n' >&2
