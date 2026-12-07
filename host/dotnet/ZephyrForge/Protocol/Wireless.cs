@@ -295,7 +295,7 @@ internal static partial class HidProtocol
             Error = payload[2] <= 6 ? payload[2] : (byte)0,
             BleState = (BleState)payload[3],
             TcpCliStarted = (flags & WirelessStatusFlags.TcpCliStarted) != 0,
-            TcpCliEnabled = (saved & BoardFlagTcpCli) != 0,
+            TcpCliEnabled = false,
             NetworkConfigured = (flags & WirelessStatusFlags.NetworkConfigured) != 0,
             BleKeyConfigured = (flags & WirelessStatusFlags.BleKeyConfigured) != 0,
             SsidHex = Convert.ToHexString(ssid),

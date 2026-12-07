@@ -233,6 +233,31 @@ Copyright (c) 2026 Ji Dong
         </div>
         <p id="ble-status" role="status" aria-live="polite"></p>
       </section>
+      <section class="wireless-panel shell-panel" id="shell-panel" aria-labelledby="shell-title" hidden>
+        <header class="panel-head">
+          <h3 id="shell-title">Diagnostic shells</h3>
+        </header>
+        <p>Both shells are off by default and change after the board reboots.</p>
+        <div class="shell-row" id="shell-ssh-row" hidden>
+          <label for="settings-ssh">SSH
+            <select id="settings-ssh" aria-describedby="shell-ssh-note" disabled>
+              <option value="1">Enabled</option>
+              <option value="0">Disabled</option>
+            </select>
+          </label>
+          <p id="shell-ssh-note">Public-key login as <code>zephyrforge</code> on port 22. The key is set when the
+            firmware is built.</p>
+        </div>
+        <div class="shell-row" id="shell-uart-row" hidden>
+          <label for="settings-uart">Serial terminal
+            <select id="settings-uart" aria-describedby="shell-uart-note" disabled>
+              <option value="1">Enabled</option>
+              <option value="0">Disabled</option>
+            </select>
+          </label>
+          <p id="shell-uart-note">Console UART with no login: anyone with the cable can run shell commands.</p>
+        </div>
+      </section>
       </div>
       <section class="wireless-panel" id="wifi-panel" aria-labelledby="wifi-dialog-title" hidden>
         <header class="panel-head">
@@ -286,6 +311,9 @@ Copyright (c) 2026 Ji Dong
       <dl class="configuration-summary" id="configuration-dialog-summary">
         <div><dt>Target board</dt><dd id="configuration-dialog-board"></dd></div>
         <div><dt>System clock (current to proposed)</dt><dd id="configuration-dialog-profile"></dd></div>
+        <div id="configuration-shell-row" hidden>
+          <dt>Diagnostic shells</dt><dd id="configuration-dialog-shells"></dd>
+        </div>
         <div id="configuration-wireless-row" hidden>
           <dt>Wireless changes</dt><dd id="configuration-dialog-wireless"></dd>
         </div>

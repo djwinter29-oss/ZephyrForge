@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 from zephyrforge.hid.device import ZephyrForgeHid
 
-BOARD = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 3, "tcp_cli_enabled": False}
+BOARD = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 3, "shells": 0, "tcp_cli_enabled": False}
 
 
 def settings(**overrides):
@@ -34,7 +34,7 @@ def make_wireless_client(reports=()):
     client.closed = False
     client._close_error = None
     client.identity = {"supported": True, "capabilities": 0x96, "serial_number": "0123456789ABCDEF"}
-    client.configuration = {"radios": 3, "tcp_cli_enabled": False}
+    client.configuration = {"radios": 3, "shells": 0, "tcp_cli_enabled": False}
     client._transaction_id = 0
     client._command_uncertain = False
     client._uncertain_command = None

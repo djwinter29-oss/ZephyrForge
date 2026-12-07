@@ -115,6 +115,22 @@ public sealed class ProtocolTests
         Assert.False(configuration.TcpCliEnabled);
     }
 
+    [Fact]
+    public void ShellSwitchesNeedABuiltShellAndTravelInTheSaveArguments()
+    {
+        var identity = HidProtocol.ParseIdentityReport(IdentityReport());
+        var built = identity with { ShellsSupported = 3 };
+        var report = ConfigurationReport();
+        report[14] |= HidProtocol.BoardFlagUartShell;
+        Assert.Equal(2, HidProtocol.ParseConfigurationReport(report, built).Shells);
+        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseConfigurationReport(report, identity));
+        var settings = new BootSettingsResponse(240, 0, 0, 3);
+        HidProtocol.ValidateSettings(settings, built);
+        Assert.Throws<ArgumentException>(() => HidProtocol.ValidateSettings(settings, identity));
+        Assert.Throws<ArgumentException>(() => HidProtocol.ValidateSettings(settings with { Shells = 4 }));
+        Assert.Equal(3, HidProtocol.EncodeSettings(settings)[4]);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(80)]

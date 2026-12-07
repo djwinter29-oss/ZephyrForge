@@ -106,7 +106,7 @@ reference lists commonly consumed Python fields and their JSON types:
 | `hardware` | `ram_total_bytes`, `ram_reserved_bytes` | integer when supported; absent when unsupported |
 | `hardware` | `psram_total_bytes`, `psram_reserved_bytes` | integer or `null`; supported identities only |
 | `hardware` | `flash_total_bytes` | integer or `null`; supported identities only |
-| `board_configuration` | `system_clock_mhz`, `sdcard_profile`, `radios`, `monitor_uart_index` | integer |
+| `board_configuration` | `system_clock_mhz`, `sdcard_profile`, `radios`, `shells`, `monitor_uart_index` | integer |
 | `board_configuration` | `monitor_uart_tx_gpio`, `monitor_uart_rx_gpio`, `led_gpio`, `card_detect_gpio` | integer |
 | `board_configuration` | `storage_gpios` | array of integers |
 | `board_configuration` | `tcp_cli_enabled` | boolean |
@@ -154,7 +154,8 @@ including heap pools, not live usage; flash capacity is not free space.
 ## Settings
 
 `POST /api/settings` requires integer `system_clock_mhz` (`0`, `80`, `160`, or `240`),
-`sdcard_profile` (`0`), and `radios` (`0`-`3`; bit 0 Wi-Fi, bit 1 BLE). `tcp_cli_enabled:false` is accepted for
+`sdcard_profile` (`0`), `radios` (`0`-`3`; bit 0 Wi-Fi, bit 1 BLE) and optional `shells` (`0`-`3`; bit 0 SSH,
+bit 1 UART; default `0`, bits for unbuilt shells are rejected). `tcp_cli_enabled:false` is accepted for
 compatibility; `true` is rejected. `confirm_data_loss` is optional and defaults to `false`; `true` is refused with
 HTTP 409 because forced saves are unavailable.
 

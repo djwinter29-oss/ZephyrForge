@@ -3,7 +3,9 @@
 [Documentation](../README.md) / Guides / Diagnostic shells
 
 ZephyrForge offers optional UART diagnostics and an authenticated SSH shell on Wi-Fi-capable images with a
-dedicated SSH key partition. Both are disabled by default. USB HID remains mandatory dashboard management;
+dedicated SSH key partition. Both are disabled by default and are switched on in the dashboard's
+**Configure Board** dialog (applied after reboot); images that do not save settings start every built shell.
+USB HID remains mandatory dashboard management;
 SSH does not replace USB HID or BLE authorization.
 
 The plaintext TCP shell and its browser relays have been removed. Use an ordinary SSH client, not the dashboard,
@@ -16,6 +18,7 @@ Pico boards need a 3.3 V USB-UART adapter; see the [hardware guide](../hardware/
 The prompt is `ZephyrForge> `. Logs share the UART and may interrupt it. Close the terminal before UART flashing.
 The native USB interface is HID, plus optional MSC, not a CDC serial shell.
 
+The dialog's serial-terminal switch gates the shell at boot; a brief prompt may precede the switch taking effect.
 UART access is unauthenticated and requires trusted physical access.
 
 ## SSH

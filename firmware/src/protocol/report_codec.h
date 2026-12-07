@@ -19,6 +19,7 @@ typedef struct {
 	uint8_t mcu; /**< ZF_MCU_* family of this image. */
 	uint8_t board_model; /**< ZF_BOARD_* model of this image. */
 	uint8_t capabilities; /**< ZF_CAP_* bits implemented by this image. */
+	uint8_t shells_settable; /**< ZF_SHELL_* shells built into this image whose switch can be saved. */
 	uint32_t ram_total_bytes; /**< Internal SRAM capacity covered by the image's reservation accounting. */
 	uint32_t ram_reserved_bytes; /**< Linked core RAM regions. */
 } zf_identity_t;
@@ -36,6 +37,7 @@ typedef struct {
 typedef struct {
 	uint16_t stored_clock_mhz; /**< Next-boot clock profile in MHz; zero selects the build default. */
 	uint8_t stored_radios; /**< Saved ZF_WIRELESS_* bits, limited to radios built into this image. */
+	uint8_t stored_shells; /**< Saved ZF_SHELL_* bits, limited to shells whose switch can be saved. */
 	uint8_t monitor_uart_index; /**< Console UART controller index, sampled from devicetree; 255 when unnamed. */
 	uint8_t monitor_uart_tx_gpio; /**< Console TX pin from the chosen console's devicetree pinctrl. */
 	uint8_t monitor_uart_rx_gpio; /**< Console RX pin from the chosen console's devicetree pinctrl. */

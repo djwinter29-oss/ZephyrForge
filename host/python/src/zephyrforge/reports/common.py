@@ -348,6 +348,9 @@ def validate_settings(settings: object, mcu_id: int | None = None) -> tuple[int,
         raise InvalidRequest("TCP CLI setting must be boolean")
     if settings.get("tcp_cli_enabled") is True:
         raise InvalidRequest("TCP CLI is not available on ZephyrForge")
-    if set(settings) - {"system_clock_mhz", "sdcard_profile", "radios", "tcp_cli_enabled"}:
+    shells = settings.get("shells", 0)
+    if type(shells) is not int or shells not in range(4):
+        raise InvalidRequest("shells must be a bitmask of SSH (1) and serial (2)")
+    if set(settings) - {"system_clock_mhz", "sdcard_profile", "radios", "shells", "tcp_cli_enabled"}:
         raise InvalidRequest("unknown boot settings field")
     return clock, profile, radios

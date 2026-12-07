@@ -46,6 +46,7 @@ void test_report_builder_dispatches_shared_and_transport_independent_payloads(vo
 	zf_app_lock_Expect();
 	zf_settings_sysclk_ExpectAndReturn(ZF_SYSCLK_DEFAULT);
 	zf_settings_radios_ExpectAndReturn(0);
+	zf_settings_shells_ExpectAndReturn(0);
 	zf_app_unlock_Expect();
 	TEST_ASSERT_EQUAL_UINT16(ZF_CONFIG_SIZE, zf_management_report_build(ZF_REPORT_CONFIG, 0, out));
 	zf_board_memory_snapshot_ExpectAnyArgs();
@@ -120,6 +121,7 @@ void test_configuration_assembly_merges_saved_policy_with_board_pins(void)
 	zf_app_lock_Expect();
 	zf_settings_sysclk_ExpectAndReturn(ZF_SYSCLK_160MHZ);
 	zf_settings_radios_ExpectAndReturn(3);
+	zf_settings_shells_ExpectAndReturn(3);
 	zf_app_unlock_Expect();
 	TEST_ASSERT_EQUAL_UINT16(sizeof(out), zf_management_report_build(ZF_REPORT_CONFIG, 0, out));
 	hardware.stored_clock_mhz = 160;

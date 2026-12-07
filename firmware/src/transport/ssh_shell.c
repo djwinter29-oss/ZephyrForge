@@ -166,7 +166,11 @@ static void ssh_start(void *a, void *b, void *c)
 
 K_THREAD_DEFINE(zf_ssh_start, 12288, ssh_start, NULL, NULL, NULL, 7, 0, SYS_FOREVER_MS);
 
-void zf_ssh_shell_init(void)
+void zf_ssh_shell_init(bool enabled)
 {
+	if (!enabled) {
+		LOG_INF("SSH diagnostics disabled by saved settings");
+		return;
+	}
 	k_thread_start(zf_ssh_start);
 }

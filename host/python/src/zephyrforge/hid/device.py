@@ -285,9 +285,9 @@ class ZephyrForgeHid:
         return saved
 
     def _complete_settings(self, settings: dict[str, object], mcu_id: int | None = None) -> dict[str, object]:
-        """ZephyrForge has no TCP CLI, so its saved switch is always clear."""
+        """ZephyrForge has no TCP CLI, so its saved switch is always clear; settings are the full next-boot state."""
         validate_settings(settings, mcu_id)
-        return {**settings, "tcp_cli_enabled": False}
+        return {**settings, "shells": settings.get("shells", 0), "tcp_cli_enabled": False}
 
     @_serialized
     def set_led_colour(self, colour: int) -> ControlResult:

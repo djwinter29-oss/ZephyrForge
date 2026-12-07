@@ -395,7 +395,8 @@ void test_save_rejects_bad_arguments_and_forced_flag(void)
 	const uint8_t bad_clock[4] = {100, 0, 0, 3};
 	const uint8_t sd_profile[4] = {0, 0, 1, 3};
 	const uint8_t switch_bits[4] = {0, 0, 0, 7};
-	uint8_t trailing[5] = {0, 0, 0, 3, 1};
+	uint8_t trailing[6] = {0, 0, 0, 3, 0, 1};
+	uint8_t unbuilt_shell[5] = {0, 0, 0, 3, ZF_SHELL_SSH};
 
 	assert_result(usb(ZF_OP_SAVE, 1, NULL, 0, 0), ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
 	assert_result(usb(ZF_OP_SAVE, 4, NULL, 0, 0), ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
@@ -403,6 +404,7 @@ void test_save_rejects_bad_arguments_and_forced_flag(void)
 	assert_result(usb(ZF_OP_SAVE, 0, bad_clock, 4, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 	assert_result(usb(ZF_OP_SAVE, 0, sd_profile, 4, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 	assert_result(usb(ZF_OP_SAVE, 0, switch_bits, 4, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
+	assert_result(usb(ZF_OP_SAVE, 0, unbuilt_shell, 5, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 	TEST_ASSERT_EQUAL_INT(0, write_calls);
 }
 

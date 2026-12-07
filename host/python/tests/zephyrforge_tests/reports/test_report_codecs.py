@@ -73,6 +73,21 @@ class ProtocolTests(unittest.TestCase):
         advertised = bytearray(identity_report()); advertised[17] = 1
         self.assertTrue(parse_identity_report(advertised)["memory_report_supported"])
 
+    def test_shell_switches_need_a_built_shell_and_round_trip_through_save(self):
+        raw = bytearray(identity_report()); raw[17] = 1 | 2 | 4
+        identity = parse_identity_report(raw)
+        self.assertEqual(identity["shells_supported"], 3)
+        config = parse_configuration_report(configuration_report(flags=0xA4), identity)
+        self.assertEqual(config["shells"], 3)
+        self.assertEqual(parse_configuration_report(configuration_report(flags=0x24), identity)["shells"], 1)
+        for flags in (0x24, 0x84):
+            with self.subTest(flags=flags), self.assertRaisesRegex(ValueError, "shell"):
+                parse_configuration_report(configuration_report(flags=flags), self.identity)
+        board = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0, "shells": 2}
+        self.assertEqual(build_settings_command_report(board, 1)[5:10], bytes((240, 0, 0, 0, 2)))
+        with self.assertRaises(InvalidRequest):
+            validate_settings({**board, "shells": 4})
+
     def test_rgb_led_colour_and_driver_failure_are_truthful(self):
         identity = parse_identity_report(identity_report(0x97))
         for colour in range(8):
@@ -268,7 +283,7 @@ class ProtocolTests(unittest.TestCase):
         sd_profile[4] = 1
         with self.assertRaisesRegex(ValueError, "profile"):
             parse_configuration_report(sd_profile, self.identity)
-        for flags in (0x00, 0x05, 0x06, 0x24, 0x84):
+        for flags in (0x00, 0x05, 0x06):
             with self.subTest(flags=flags), self.assertRaisesRegex(ValueError, "flags|flag"):
                 parse_configuration_report(configuration_report(flags=flags), self.identity)
         self.assertEqual(parse_configuration_report(configuration_report(flags=0x1C), self.identity)["radios"], 3)
@@ -417,9 +432,10 @@ class ProtocolTests(unittest.TestCase):
         result = parse_control_result_report(result_report(0))
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["saved_settings"],
-                         {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False})
+                         {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0, "shells": 0, "tcp_cli_enabled": False})
         self.assertEqual(parse_control_result_report(result_report(2, 80))["saved_settings"],
-                         {"system_clock_mhz": 80, "sdcard_profile": 0, "radios": 2, "tcp_cli_enabled": False})
+                         {"system_clock_mhz": 80, "sdcard_profile": 0, "radios": 2, "shells": 0,
+                          "tcp_cli_enabled": False})
         self.assertIsNone(result["proof"])
         for malformed in (
             bytes([20, 1, 0, 5, 2, 0]) + bytes(63),

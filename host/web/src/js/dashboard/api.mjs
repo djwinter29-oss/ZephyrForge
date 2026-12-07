@@ -2,11 +2,12 @@
 // Copyright (c) 2026 Ji Dong
 
 // @ts-check
-/** @typedef {{system_clock_mhz: number, sdcard_profile: number, radios: number}} BootSettings */
+/** @typedef {{system_clock_mhz: number, sdcard_profile: number, radios: number, shells?: number}} BootSettings */
 /**
  * @typedef {{product_name?: string, capabilities?: number, board_model?: string | number, mcu_id?: number, mcu?: string,
  * firmware_version?: string, serial_number?: string, ram_reserved_bytes?: number, ram_total_bytes?: number,
- * psram_total_bytes?: number | null, psram_reserved_bytes?: number | null, flash_total_bytes?: number | null}} Hardware
+ * psram_total_bytes?: number | null, psram_reserved_bytes?: number | null, flash_total_bytes?: number | null,
+ * shells_supported?: number}} Hardware
  * @typedef {{led_available?: boolean, led_on?: boolean, system_clock_hz?: number, uptime_milliseconds?: number,
  * uptime_ms?: number, cpu_usage_core0_basis_points?: number | null, cpu_usage_core1_basis_points?: number | null,
  * led_colour?: number | null, cdc_open?: boolean, temperature_valid?: boolean,
@@ -265,7 +266,8 @@ function isSettings(value) {
 export function savedSettings(result, expected) {
   const saved = result.settings;
   if (!isSettings(saved) || saved.system_clock_mhz !== expected.system_clock_mhz
-    || saved.sdcard_profile !== expected.sdcard_profile || saved.radios !== expected.radios) {
+    || saved.sdcard_profile !== expected.sdcard_profile || saved.radios !== expected.radios
+    || (saved.shells ?? 0) !== (expected.shells ?? 0)) {
     throw new DashboardError("Settings readback did not match the requested values", undefined, true);
   }
   return saved;

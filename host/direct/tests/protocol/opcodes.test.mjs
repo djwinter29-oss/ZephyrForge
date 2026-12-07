@@ -9,11 +9,12 @@ import { decodeSettings, encodeSettings, validSettings } from "../../web/js/prot
 import { result, says } from "../support/fixtures.mjs";
 
 test("settings codec round-trips the four save-settings argument bytes", () => {
-  const settings = { system_clock_mhz: 240, sdcard_profile: 0, radios: 3 };
+  const settings = { system_clock_mhz: 240, sdcard_profile: 0, radios: 3, shells: 2 };
   const args = encodeSettings(settings);
-  assert.deepEqual(args, [240, 0, 0, 3]);
-  assert.deepEqual(decodeSettings(args), settings);
-  assert.deepEqual(decodeSettings(encodeSettings({ ...settings, radios: undefined })), { ...settings, radios: 0 });
+  assert.deepEqual(args, [240, 0, 0, 3, 2]);
+  assert.deepEqual(decodeSettings(args, args[4]), settings);
+  assert.deepEqual(decodeSettings(encodeSettings({ ...settings, radios: undefined, shells: undefined }), 0),
+    { ...settings, radios: 0, shells: 0 });
 });
 
 test("ZephyrForge settings accept only its clocks, the one SD profile and switch bits 0 and 1", () => {
@@ -31,6 +32,8 @@ test("ZephyrForge settings accept only its clocks, the one SD profile and switch
   assert.ok(!request(1, [0, 0, 0, 0]), "forced save is unsupported");
   assert.ok(!request(0, [0, 0, 1, 0]), "SD profile 1 is invalid");
   assert.ok(!request(0, [0, 0, 0, 4]), "switch bit 2 is invalid");
+  assert.ok(request(0, [0, 0, 0, 0, 3]));
+  assert.ok(!request(0, [0, 0, 0, 0, 4]), "shell bit 2 is invalid");
 });
 
 test("STM32 settings allow only the fixed build clock and disabled radios", () => {

@@ -15,7 +15,7 @@ internal static class StatusEndpoints
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record SetSettingsRequest(int? SystemClockMhz,
         [property: JsonPropertyName("sdcard_profile")] int? SdCardProfile, bool ConfirmDataLoss = false,
-        int? Radios = null);
+        int? Radios = null, int? Shells = null);
     /// <summary>Settings values confirmed by the device after saving.</summary>
     public sealed record SetSettingsResponse(BootSettingsResponse Settings);
     public sealed record CommandResyncRequest(bool Confirm);
@@ -181,7 +181,7 @@ internal static class StatusEndpoints
         CancellationToken cancel)
     {
         BootSettingsResponse settings = new(request.SystemClockMhz ?? -1, request.SdCardProfile ?? -1,
-            request.Radios ?? -1);
+            request.Radios ?? -1, request.Shells ?? 0);
         try { HidProtocol.ValidateSettings(settings); }
         catch (ArgumentException error) { throw new ApiInputException(error.Message); }
         if (request.ConfirmDataLoss)

@@ -12,15 +12,18 @@ public sealed record HardwareInfoResponse(string ProductName, string Mcu, byte M
     string SerialNumber, string? FirmwareVersion = null, ushort ProductId = 0,
     byte BoardModel = 0, byte Capabilities = 0, uint RamTotalBytes = 0, uint RamReservedBytes = 0,
     bool MemoryReportSupported = false, uint? PsramTotalBytes = null, uint? PsramReservedBytes = null,
-    uint? FlashTotalBytes = null)
+    uint? FlashTotalBytes = null, int ShellsSupported = 0)
 {
     public bool WirelessSupported => (Capabilities & HidProtocol.CapabilityWireless) != 0;
     public bool MscSupported => (Capabilities & HidProtocol.CapabilityMsc) != 0;
 }
 
-/// <summary>Persisted next-boot clock, SD profile (always 0) and radio enables (bit 0 Wi-Fi, bit 1 BLE).</summary>
+/// <summary>
+/// Persisted next-boot clock, SD profile (always 0), radio enables (bit 0 Wi-Fi, bit 1 BLE) and diagnostic shells
+/// (bit 0 SSH, bit 1 serial).
+/// </summary>
 public sealed record BootSettingsResponse(int SystemClockMhz,
-    [property: JsonPropertyName("sdcard_profile")] int SdCardProfile, int Radios);
+    [property: JsonPropertyName("sdcard_profile")] int SdCardProfile, int Radios, int Shells = 0);
 
 /// <summary>GPIO topology and persisted configuration from HID Feature report 2.</summary>
 public sealed record BoardConfigurationResponse(
@@ -34,7 +37,8 @@ public sealed record BoardConfigurationResponse(
     public int SystemClockMhz => NextBoot?.SystemClockMhz ?? StoredSystemClockMhz;
     [JsonPropertyName("sdcard_profile")] public int SdCardProfile => NextBoot?.SdCardProfile ?? StoredSdCardProfile;
     public int Radios => NextBoot?.Radios ?? BoardFlags >> HidProtocol.BoardRadioShift & 3;
-    public bool TcpCliEnabled => (BoardFlags & HidProtocol.BoardFlagTcpCli) != 0;
+    public int Shells => NextBoot?.Shells ?? HidProtocol.ShellBits(BoardFlags);
+    public bool TcpCliEnabled => false;
 }
 
 /// <summary>Dynamic telemetry reported periodically by HID Input report 3.</summary>
@@ -231,9 +235,13 @@ internal static partial class HidProtocol
     public const byte BoardFlagMonitorUart = 1 << 2;
     public const byte BoardFlagWifi = 1 << 3;
     public const byte BoardFlagBle = 1 << 4;
-    public const byte BoardFlagTcpCli = 1 << 5;
+    public const byte BoardFlagSshShell = 1 << 5;
     /// <summary>Native USB MSC with explicit export and confirmed return is available.</summary>
     public const byte BoardFlagMsc = 1 << 6;
+    public const byte BoardFlagUartShell = 1 << 7;
+    /// <summary>Saved shell switches (bit 0 SSH, bit 1 serial) from the board flags.</summary>
+    public static int ShellBits(byte flags) =>
+        (flags >> 5 & 1) | (flags >> 7 & 1) << 1;
     public const int BoardRadioShift = 3;
     /// <summary>Opcode 5 switches byte: bits 0..1 radios; ZephyrForge refuses bit 2 (TCP CLI).</summary>
     public const byte SwitchTcpCli = 1 << 2;
@@ -249,7 +257,8 @@ internal static partial class HidProtocol
     public static void ValidateSettings(BootSettingsResponse settings, HardwareInfoResponse? identity = null)
     {
         if (!IsValidClock(settings.SystemClockMhz) || settings.SdCardProfile != 0 ||
-            settings.Radios is < 0 or > 3)
+            settings.Radios is < 0 or > 3 || settings.Shells is < 0 or > 3 ||
+            identity is not null && (settings.Shells & ~identity.ShellsSupported) != 0)
             throw new ArgumentException("Unsupported next-boot settings value");
         if (identity?.McuId is McuStm32F411 or McuStm32H753 &&
             (settings.SystemClockMhz != 0 || settings.Radios != 0))
@@ -263,6 +272,7 @@ internal static partial class HidProtocol
         BinaryPrimitives.WriteUInt16LittleEndian(arguments, (ushort)settings.SystemClockMhz);
         arguments[2] = (byte)settings.SdCardProfile;
         arguments[3] = (byte)settings.Radios;
+        arguments[4] = (byte)settings.Shells;
         return arguments;
     }
 
@@ -270,7 +280,8 @@ internal static partial class HidProtocol
     /// True when an opcode 5 result echoes the sent arguments and commits exactly <paramref name="mask"/>.
     /// </summary>
     public static bool SettingsConfirmed(ControlResult result, ReadOnlySpan<byte> arguments, int mask) =>
-        result.ResultData.AsSpan(0, 4).SequenceEqual(arguments[..4]) && result.ResultData[4] == mask;
+        result.ResultData.AsSpan(0, 4).SequenceEqual(arguments[..4]) && result.ResultData[4] == mask &&
+        result.ResultData[5] == arguments[4];
 
     public static HardwareInfoResponse ParseIdentityReport(ReadOnlySpan<byte> report)
     {
@@ -316,7 +327,8 @@ internal static partial class HidProtocol
         };
         return new("ZephyrForge", mcu, mcuId, uid,
             $"{payload[11]}.{payload[12]}.{payload[13]}", productId, boardModel,
-            capabilities, ramTotal, ramReserved, MemoryReportSupported: (payload[16] & 1) != 0);
+            capabilities, ramTotal, ramReserved, MemoryReportSupported: (payload[16] & 1) != 0,
+            ShellsSupported: payload[16] >> 1 & 3);
     }
 
     /// <summary>Attach boot-sampled capacities and PSRAM reservations from the advertised memory Feature.</summary>
@@ -356,8 +368,11 @@ internal static partial class HidProtocol
         Require(identity.McuId is not (McuStm32F411 or McuStm32H753) || clock == 0,
             "STM32 boards support only the default system clock");
         Require(sdProfile == 0, "unsupported persisted SD-card profile");
-        Require((flags & ~(BoardFlagLed | BoardFlagMonitorUart | BoardFlagCardDetect | BoardFlagMsc | wirelessFlags)) == 0,
-            "unknown board-configuration flags");
+        const int shellFlags = BoardFlagSshShell | BoardFlagUartShell;
+        Require((flags & ~(BoardFlagLed | BoardFlagMonitorUart | BoardFlagCardDetect | BoardFlagMsc | wirelessFlags |
+            shellFlags)) == 0, "unknown board-configuration flags");
+        Require((ShellBits(flags) & ~identity.ShellsSupported) == 0,
+            "shell switches reported without the shell being built");
         Require((flags & wirelessFlags) == 0 || identity.WirelessSupported,
             "wireless service switches reported without wireless capability");
         var uartValid = identity.McuId == McuStm32F411
@@ -611,7 +626,7 @@ internal static partial class HidProtocol
         {
             Require(IsValidClock(BinaryPrimitives.ReadUInt16LittleEndian(result.ResultData)) &&
                 result.ResultData[2] == 0 && result.ResultData[3] <= 3 && result.ResultData[4] <= 7 &&
-                result.ResultData.AsSpan(5).IndexOfAnyExcept((byte)0) < 0, "invalid saved-settings result data");
+                result.ResultData[5] <= 3 && result.ResultData.AsSpan(6).IndexOfAnyExcept((byte)0) < 0, "invalid saved-settings result data");
         }
         else if (result.Status == ControlStatus.Completed && result.Opcode == Opcode.WifiEntry)
         {

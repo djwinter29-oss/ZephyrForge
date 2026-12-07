@@ -34,6 +34,7 @@ class SupportedHardwareIdentity(TypedDict):
     ram_total_bytes: int
     ram_reserved_bytes: int
     memory_report_supported: bool
+    shells_supported: int
     psram_total_bytes: int | None
     psram_reserved_bytes: int | None
     flash_total_bytes: int | None
@@ -71,6 +72,7 @@ class BoardConfiguration(TypedDict):
     stored_sdcard_profile: int
     sdcard_profile: int
     radios: int
+    shells: int
     tcp_cli_enabled: bool
     monitor_uart_index: int
     monitor_uart_tx_gpio: int
@@ -87,6 +89,7 @@ class BootSettings(TypedDict):
     system_clock_mhz: int
     sdcard_profile: int
     radios: int
+    shells: int
     tcp_cli_enabled: bool
 
 

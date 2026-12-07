@@ -136,7 +136,7 @@ test("Direct UI preserves unsaved profiles, and separates confirmed reboot", asy
     assert.deepEqual(commands, []);
     await fire("#settings-save", "click");
     await fire("#confirm-configuration", "click");
-    assert.deepEqual(commands, [["save", { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }]]);
+    assert.deepEqual(commands, [["save", { system_clock_mhz: 160, sdcard_profile: 0, radios: 0, shells: 0 }]]);
     await fire("#settings-reboot", "click");
     assert.equal(commands.length, 1);
     assert.equal(el("#reboot-dialog").open, true);
@@ -389,7 +389,7 @@ test("Bluetooth dialog takes the control key, then scans, and preserves transpor
     assert.equal(el("#direct-configuration-wireless-warning").hidden, true);
     await fire("#confirm-configuration", "click");
     assert.deepEqual(settingsCommands[1], ["save",
-      { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }]);
+      { system_clock_mhz: 160, sdcard_profile: 0, radios: 0, shells: 0 }]);
     await sync({ reboot_pending: false });
     await sync({ wireless: { wifi_enabled: true, wifi_state: "connected", ssid: "HomeDev", ipv4: "192.168.66.87" } });
     assert.equal(el("#direct-wifi-state").textContent, "HomeDev (192.168.66.87)");

@@ -95,7 +95,7 @@ export function decodeIdentityReport(report) {
       6: "ESP32-C6-DevKitC-1", 7: "WeAct Blackpill F411CE", 8: "NUCLEO-H753ZI" })[board] ?? null,
     capabilities, transport: capabilities & CAP.SPI ? "spi" : capabilities & CAP.SDMMC ? "sdmmc" : null,
     ram_total_bytes: total, ram_reserved_bytes: reserved,
-    memory_report_supported: Boolean(view.getUint8(16) & 1),
+    memory_report_supported: Boolean(view.getUint8(16) & 1), shells_supported: view.getUint8(16) >> 1 & 3,
   };
 }
 
@@ -127,11 +127,13 @@ export function decodeConfigReport(report, identity) {
   const detect = view.getUint8(16);
   const assignedCount = identity.capabilities & CAP.SPI ? 4 : identity.capabilities & CAP.SDMMC ? 6 : 0;
   const settings = { system_clock_mhz: view.getUint16(1, true), sdcard_profile: view.getUint8(3),
-    radios: (flags & CONFIG_FLAGS.RADIO_MASK) >> 3 };
+    radios: (flags & CONFIG_FLAGS.RADIO_MASK) >> 3,
+    shells: (flags & CONFIG_FLAGS.SSH ? 1 : 0) | (flags & CONFIG_FLAGS.UART_SHELL ? 2 : 0) };
   requireValid(validSettings(settings, identity.mcu_id)
     && settings.system_clock_mhz <= (identity.mcu_id === 4 ? 160 : 240)
     && !(flags & ~CONFIG_FLAGS.VALID_MASK)
     && Boolean(flags & CONFIG_FLAGS.MONITOR_UART)
+    && !(settings.shells & ~identity.shells_supported)
     && (Boolean(identity.capabilities & CAP.WIRELESS) || !(flags & CONFIG_FLAGS.RADIO_MASK))
     && (identity.mcu_id === 5 ? uart === 2 : identity.mcu_id === 6 ? uart === 3 : [0, 1].includes(uart))
     && tx !== 255 && rx !== 255
@@ -290,7 +292,7 @@ export function decodeControlResult(report, { ble = false } = {}) {
   }
   const saved = status === 2 && Boolean(descriptor?.returnsSettings);
   return { transaction_id: transaction, opcode, status, error_reason: error, detail, data,
-    commit_mask: saved ? data[4] : 0, settings: saved ? decodeSettings(data) : null };
+    commit_mask: saved ? data[4] : 0, settings: saved ? decodeSettings(data, data[5]) : null };
 }
 
 /** @brief Whether a WebHID device exposes the ZephyrForge VID:PID and vendor collection. */

@@ -3,7 +3,7 @@
  * @brief ZephyrForge boot settings shared by supported firmware targets.
  *
  * One CRC-protected record in the `storage_partition` holds the
- * system clock profile, radio switches and credentials. Setters stage values in RAM; zf_settings_save_async()
+ * system clock profile, radio switches, diagnostic-shell switches and credentials. Setters stage values in RAM; zf_settings_save_async()
  * commits them as one unit. Saved values apply at the next boot only.
  *
  * This API is not thread-safe. Call zf_settings_load() once before other threads use settings; afterwards all
@@ -66,6 +66,16 @@ uint8_t zf_settings_radios(void);
 bool zf_settings_set_radios(uint8_t radios);
 /** @brief Return the radios loaded at boot, which are the ones the running firmware started. */
 uint8_t zf_settings_boot_radios(void);
+
+/** @brief Return the staged ZF_SHELL_* switches, or the last confirmed value during a save. Zero is the default. */
+uint8_t zf_settings_shells(void);
+/**
+ * @brief Stage the ZF_SHELL_* diagnostic-shell switches; persist with zf_settings_save_async(), applied at boot.
+ * @return false (configuration unchanged) for unknown bits or while a save is in progress.
+ */
+bool zf_settings_set_shells(uint8_t shells);
+/** @brief Return the shells loaded at boot, which are the ones the running firmware started. */
+uint8_t zf_settings_boot_shells(void);
 
 /**
  * @brief Copy the staged opaque SSID, or the last confirmed value during a save, zero padded to

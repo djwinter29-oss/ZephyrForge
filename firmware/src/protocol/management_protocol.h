@@ -21,6 +21,10 @@
 #define ZF_WIRELESS_WIFI 1u
 /** BLE radio switch bit in stored and commanded radio masks. */
 #define ZF_WIRELESS_BLE 2u
+/** SSH diagnostic shell switch bit in stored and commanded shell masks; shells default to off. */
+#define ZF_SHELL_SSH 1u
+/** UART diagnostic shell switch bit in stored and commanded shell masks. */
+#define ZF_SHELL_UART 2u
 /** Maximum Wi-Fi SSID length in bytes (IEEE 802.11 limit and wire field width). */
 #define ZF_SSID_MAX_BYTES 32u
 
@@ -38,6 +42,10 @@
 
 /** Identity extension flag: Report 13 memory inventory is available. */
 #define ZF_EXT_MEMORY 0x01u
+/** Identity extension flag: the image has an SSH shell whose next-boot switch can be saved. */
+#define ZF_EXT_SSH_SHELL 0x02u
+/** Identity extension flag: the image has a UART shell whose next-boot switch can be saved. */
+#define ZF_EXT_UART_SHELL 0x04u
 
 /** Report 11 bus mode values. */
 #define ZF_STORAGE_BUS_SPI 2u /**< SPI. */

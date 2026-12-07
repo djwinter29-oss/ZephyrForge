@@ -116,7 +116,7 @@ Read after connection. Identity and capabilities remain stable for that boot.
 | 13 | 1 | `firmware_patch` | Firmware semantic-version patch |
 | 14 | 1 | `mcu` | `1` RP2040, `2` RP2350, `3` ESP32-S3, `4` retired, reserved; never reused, `5` STM32F411, `6` STM32H753 |
 | 15 | 1 | `board_model` | `0` unspecified; `1`-`8` per [board models](#board-models) |
-| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13` |
+| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13`, bit 1 a built SSH shell, bit 2 a built UART shell |
 | 17 | 1 | `capabilities` | Static capabilities and selected storage transport |
 | 18 | 4 | `ram_total_bytes` | Internal SRAM covered by reservation accounting, not free memory or PSRAM |
 | 22 | 4 | `ram_reserved_bytes` | Statically linked/reserved internal SRAM |
@@ -243,15 +243,15 @@ Settings describe the next boot, while GPIOs describe configured board facts.
 | 2 | Monitor UART enabled | Set | Set |
 | 3 | Wi-Fi enabled for next boot | Saved switch | Saved switch on W boards; clear on non-W |
 | 4 | BLE enabled for next boot | Saved switch | Clear |
-| 5 | Reserved | Clear | Clear |
+| 5 | SSH shell enabled at boot | Set when saved enabled and built | Clear |
 | 6 | Native USB MSC with explicit ownership handoff | Set when MSC and storage are built | Set when MSC and storage are built |
-| 7 | Reserved | Zero | Zero |
+| 7 | UART shell enabled at boot | Set when saved enabled and built | Clear |
 
 The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44. Pico boards
 report UART0 TX GPIO0 / RX GPIO1 and LED GPIO `255`. Card detect is active-low on Espressif boards and active-high
 on the Pico boards.
 STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO, with LED `255` and active-low card detect.
-STM32 board flags 0-5 and 7 are clear; bit 6 follows storage/MSC availability.
+STM32 board flags 0-5 and 7 are clear; shell flags are never set for an unbuilt shell; bit 6 follows storage/MSC availability.
 GPIO values are signal numbers, not physical header positions. The
 [SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
 Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
@@ -535,7 +535,7 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 | `2` | Reboot | Bit 0 confirmation required; other bits zero | All zero |
 | `3` | USB MSC ownership | Enable: `0`; return: bit 0 eject confirmation required | Byte 0: `1` USB, `0` firmware; bytes 1-63 zero |
 | `4` | Optional storage benchmark | `0` | Byte 0 action: `1` start, `0` cancel; bytes 1-4 LE32 size MiB; bytes 5-63 zero |
-| `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-1 clock MHz; byte 2 SD profile `0`; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; bytes 4-63 zero |
+| `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-1 clock MHz; byte 2 SD profile `0`; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; byte 4 shells, bit 0 SSH / bit 1 UART; bytes 5-63 zero |
 | `6` | Stage Wi-Fi SSID | `0` | Byte 0 length; bytes 1-32 raw SSID, length 1-32; remaining bytes zero. Length `0` clears network/password |
 | `7` | Stage Wi-Fi password | `0` | Byte 0 length; bytes 1-63 printable ASCII; remaining bytes zero. Length `0` selects open network, otherwise 8-63 |
 | `8` | Stage Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key |
@@ -552,7 +552,9 @@ Opcode `5` accepts clocks `0`, `80`, `160`, `240` MHz, SD profile `0`, and only 
 Bits for radios omitted from the image must be zero; setting them returns Invalid/error `3`.
 Their saved policy is preserved for a later image that includes them. Save results include only built radios,
 matching Report `2`; BLE saves must preserve that reported mask.
-Switch bit 2 is invalid. Bit 0 returns Unsupported/error `4` before other save-argument validation.
+Switch bit 2 is invalid. Shell bits for shells omitted from the image, and shell bit 2 and above, return
+Invalid/error `3`. Save results carry the saved shell mask in data byte 5 (commit mask stays in byte 4).
+BLE saves preserve the current shell mask. Bit 0 returns Unsupported/error `4` before other save-argument validation.
 A 64-character hexadecimal raw Wi-Fi PSK is not supported.
 
 ### MSC command rules

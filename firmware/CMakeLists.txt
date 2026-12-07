@@ -44,6 +44,9 @@ if(CONFIG_ZF_SSH_SHELL)
   target_include_directories(app PRIVATE "${PROJECT_BINARY_DIR}/include/generated")
   target_sources(app PRIVATE src/transport/ssh_shell.c)
 endif()
+if(CONFIG_ZF_UART_SHELL)
+  target_sources(app PRIVATE src/transport/uart_shell.c)
+endif()
 # Kconfig symbols are the only firmware module switches.
 if(CONFIG_ZF_STORAGE_BENCHMARK)
   target_compile_definitions(app PRIVATE

@@ -226,6 +226,7 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 	result->data[2] = 0;
 	result->data[3] = zf_settings_radios() & ZF_RADIO_MASK;
 	result->data[4] = commit_mask;
+	result->data[5] = zf_settings_shells() & ZF_SHELL_SETTABLE;
 }
 
 static void save_written(int err)
@@ -244,6 +245,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 {
 	uint16_t mhz = (uint16_t)(request->args[0] | request->args[1] << 8);
 	uint8_t radios = request->args[3];
+	uint8_t shells = request->args[4];
 	bool commit = (request->flags & SAVE_FLAG_COMMIT) != 0;
 	zf_sysclk_profile_t profile = zf_sysclk_profile_from_mhz(mhz);
 	uint8_t commit_mask = 0;
@@ -255,12 +257,12 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
 		return;
 	}
-	if ((request->flags & ~(request->ble ? 0u : SAVE_FLAG_COMMIT)) || !zero(request->args + 4, ARGS_SIZE - 4)) {
+	if ((request->flags & ~(request->ble ? 0u : SAVE_FLAG_COMMIT)) || !zero(request->args + 5, ARGS_SIZE - 5)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
 		return;
 	}
 	if ((unsigned)profile > ZF_SYSCLK_MAX_PROFILE || request->args[2] != 0 ||
-	    (radios & (uint8_t)~ZF_RADIO_MASK)) {
+	    (radios & (uint8_t)~ZF_RADIO_MASK) || (shells & (uint8_t)~ZF_SHELL_SETTABLE)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 		return;
 	}
@@ -277,6 +279,10 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	}
 	if (commit && reject_if_wifi_busy(result, true)) {
 		return;
+	}
+	/* BLE cannot change shells; it must echo the saved value, which keeps the 9-byte envelope unchanged. */
+	if (request->ble) {
+		shells = zf_settings_shells() & ZF_SHELL_SETTABLE;
 	}
 	if (request->ble && radios != (zf_settings_radios() & ZF_RADIO_MASK)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
@@ -303,6 +309,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	/* Preserve omitted radios' saved policy for a later image that includes them. */
 	if (!zf_settings_set_sysclk(profile) ||
 	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | radios) ||
+	    !zf_settings_set_shells((zf_settings_shells() & (uint8_t)~ZF_SHELL_SETTABLE) | shells) ||
 	    (commit && !apply_commit())) {
 		zf_settings_discard();
 		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);

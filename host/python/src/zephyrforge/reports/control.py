@@ -26,11 +26,12 @@ def build_settings_command_report(
 ) -> bytes:
     """Build opcode 5; ZephyrForge has no forced save and no TCP CLI switch, so both stay clear."""
     clock, profile, radios = validate_settings(settings)
+    shells = settings.get("shells", 0)
     if type(commit) is not bool:
         raise ValueError("Save confirmations must be boolean")
     return build_control_command_report(
         transaction_id, ControlOpcode.SAVE_SETTINGS, flags=int(commit) << 1,
-        arguments=struct.pack("<HBB", clock, profile, radios),
+        arguments=struct.pack("<HBBB", clock, profile, radios, shells),
     )
 
 
@@ -71,7 +72,7 @@ def build_control_command_report(
             raise ValueError("Benchmark requires start with 1..1024 MiB or cancel with zero size")
     if opcode == ControlOpcode.SAVE_SETTINGS:
         clock, profile, switches = struct.unpack_from("<HBB", args)
-        if flags & ~2 or switches & ~3 or clock not in CLOCK_PROFILES_MHZ or profile != 0 or any(args[4:]):
+        if flags & ~2 or switches & ~3 or clock not in CLOCK_PROFILES_MHZ or profile != 0 or args[4] & ~3 or any(args[5:]):
             raise ValueError("invalid persistent settings command fields")
     if opcode >= ControlOpcode.STAGE_SSID:
         if flags:
@@ -212,14 +213,14 @@ def parse_control_result_report(
         if any(data[1:]):
             raise ValueError("nonzero control error padding")
     elif status == ControlStatus.COMPLETED and opcode == ControlOpcode.SAVE_SETTINGS:
-        clock, profile, switches, commit_mask = struct.unpack_from("<HBBB", data)
-        saved = {"system_clock_mhz": clock, "sdcard_profile": profile, "radios": switches & 3,
+        clock, profile, switches, commit_mask, shells = struct.unpack_from("<HBBBB", data)
+        saved = {"system_clock_mhz": clock, "sdcard_profile": profile, "radios": switches & 3, "shells": shells,
                  "tcp_cli_enabled": bool(switches & 4)}
         try:
             validate_settings(saved)
         except InvalidRequest as error:
             raise ValueError(f"invalid HID settings result: {error}") from None
-        if switches & ~7 or commit_mask & ~7 or any(data[5:]):
+        if switches & ~7 or commit_mask & ~7 or shells & ~3 or any(data[6:]):
             raise ValueError("invalid HID settings result data")
     elif status == ControlStatus.COMPLETED and opcode == ControlOpcode.WIFI_ENTRY:
         from .wireless import parse_scan_entry

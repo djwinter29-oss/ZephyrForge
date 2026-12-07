@@ -19,6 +19,8 @@ function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } 
     ["#configuration-dialog-profile", { textContent: "" }],
     ["#configuration-draft-warning", { hidden: true }],
     ["#configuration-dialog-board", { textContent: "" }],
+    ["#configuration-shell-row", { hidden: true }],
+    ["#configuration-dialog-shells", { textContent: "" }],
     ["#configuration-wireless-row", { hidden: true }],
     ["#configuration-dialog-wireless", { textContent: "" }],
   ]);

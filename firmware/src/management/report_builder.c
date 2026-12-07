@@ -89,6 +89,7 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		identity.mcu = ZF_MCU;
 		identity.board_model = ZF_BOARD_MODEL;
 		identity.capabilities = ZF_CAPABILITIES;
+		identity.shells_settable = ZF_SHELL_SETTABLE;
 		zf_report_encode_identity(&identity, out);
 		return ZF_IDENTITY_SIZE;
 	}
@@ -100,6 +101,7 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		config.stored_clock_mhz = zf_sysclk_profile_mhz(zf_settings_sysclk());
 		/* Boards without radios still load the default switches; they are never advertised. */
 		config.stored_radios = zf_settings_radios() & ZF_RADIO_MASK;
+		config.stored_shells = zf_settings_shells() & ZF_SHELL_SETTABLE;
 		zf_app_unlock();
 		zf_report_encode_config(&config, out);
 		return ZF_CONFIG_SIZE;

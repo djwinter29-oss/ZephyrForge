@@ -300,6 +300,10 @@ element("cancel-msc").addEventListener("click", () => mscDialog.close());
 element("confirm-msc").addEventListener("click", deviceActions.setMsc);
 rescanBoardsButton.addEventListener("click", boardSession.rescanBoards);
 clockControl.addEventListener("change", () => settings.setClock(clockControl.value));
+for (const [id, bit] of [["settings-ssh", 1], ["settings-uart", 2]]) {
+  const control = /** @type {HTMLSelectElement} */ (element(id));
+  control.addEventListener("change", () => settings.setShell(bit, control.value));
+}
 element("settings-open").addEventListener("click", () => settingsDialog.showModal());
 element("settings-close").addEventListener("click", () => settingsDialog.close());
 element("settings-save").addEventListener("click", settings.confirm);

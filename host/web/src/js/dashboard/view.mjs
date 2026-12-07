@@ -62,7 +62,8 @@ export function normalizeStatus(snapshot) {
     filesystem_format: snapshot.memory?.filesystem_format ?? null,
     settings: (configuration ? {
       system_clock_mhz: configuration.system_clock_mhz, sdcard_profile: configuration.sdcard_profile,
-      radios: configuration.radios, tcp_cli_enabled: configuration.tcp_cli_enabled,
+      radios: configuration.radios, ...configuration.shells === undefined ? {} : { shells: configuration.shells },
+      tcp_cli_enabled: configuration.tcp_cli_enabled,
     } : null),
   };
 }
@@ -260,6 +261,8 @@ export function initializeSettings(snapshot) {
   updateClockOptions(select("#settings-clock"), snapshot.hardware?.mcu,
     settings?.system_clock_mhz);
   if (settings) select("#settings-clock").value = String(settings.system_clock_mhz);
+  select("#settings-ssh").value = settings?.shells && settings.shells & 1 ? "1" : "0";
+  select("#settings-uart").value = settings?.shells && settings.shells & 2 ? "1" : "0";
 }
 
 /** @param {DashboardView} snapshot @param {import("./operation-state.mjs").OperationState} operations */
@@ -270,7 +273,11 @@ function renderSettings(snapshot, operations) {
   const wireless = Boolean((snapshot.hardware?.capabilities ?? 0) & CAPABILITY_WIRELESS);
   for (const id of ["wifi-settings", "ble-settings"])
     element(`#${id}`).hidden = !wireless;
-  for (const selector of ["#settings-clock", "#settings-wifi", "#settings-ble"]) {
+  const shells = snapshot.hardware?.shells_supported ?? 0;
+  element("#shell-ssh-row").hidden = !(shells & 1);
+  element("#shell-uart-row").hidden = !(shells & 2);
+  element("#shell-panel").hidden = !shells;
+  for (const selector of ["#settings-clock", "#settings-wifi", "#settings-ble", "#settings-ssh", "#settings-uart"]) {
     (/** @type {HTMLSelectElement} */ (element(selector))).disabled = operations.settingsBusy || !ready
       || (selector === "#settings-wifi" || selector === "#settings-ble") && !operations.wirelessStatusReady;
   }

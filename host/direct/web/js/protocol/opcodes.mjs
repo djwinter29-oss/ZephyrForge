@@ -11,7 +11,7 @@ import { CAP, CLOCKS_MHZ, OP, RADIOS, REPORT, UNSUPPORTED_OPCODES } from "./cons
 export const SAVE_SETTINGS_COMMIT = 2;
 
 /**
- * @typedef {{system_clock_mhz: number, sdcard_profile: number, radios: number}} Settings
+ * @typedef {{system_clock_mhz: number, sdcard_profile: number, radios: number, shells: number}} Settings
  * @typedef {{led_colour?: number, msc_enabled?: boolean, benchmark_start?: boolean, benchmark_size_mib?: number,
  *   settings?: Settings, commit_mask?: number, scan_generation?: number, scan_index?: number}} OpcodeFacts
  * @typedef {{settings: Settings | null, commit_mask: number, data: Uint8Array}} ControlResult
@@ -24,26 +24,28 @@ export const SAVE_SETTINGS_COMMIT = 2;
 /** @param {Settings | null | undefined} settings @param {number | undefined} [mcuId] */
 export const validSettings = (settings, mcuId) => settings != null && CLOCKS_MHZ.includes(settings.system_clock_mhz)
   && settings.sdcard_profile === 0 && [undefined, 0, 1, 2, 3].includes(settings.radios)
+  && [undefined, 0, 1, 2, 3].includes(settings.shells)
   && (mcuId !== 5 && mcuId !== 6 || settings.system_clock_mhz === 0 && (settings.radios ?? 0) === 0);
-/** @brief Encode save-settings arguments: clock (LE16), SD profile, radio switches. */
+/** @brief Encode save-settings arguments: clock (LE16), SD profile, radio switches, shell switches. */
 /** @param {Settings} settings */
 export const encodeSettings = settings => [settings.system_clock_mhz & 255,
-  settings.system_clock_mhz >> 8, settings.sdcard_profile, settings.radios ?? 0];
-/** @brief Decode the four save-settings argument bytes produced by encodeSettings. @param {ArrayLike<number>} args */
-/** @param {ArrayLike<number>} args */
-export const decodeSettings = args => ({ system_clock_mhz: args[0] | args[1] << 8, sdcard_profile: args[2],
-  radios: args[3] & (RADIOS.WIFI | RADIOS.BLE) });
+  settings.system_clock_mhz >> 8, settings.sdcard_profile, settings.radios ?? 0,
+  settings.shells ?? 0];
+/** @brief Decode the first four save-settings bytes produced by encodeSettings plus the separate shell mask. */
+/** @param {ArrayLike<number>} args @param {number} shells */
+export const decodeSettings = (args, shells) => ({ system_clock_mhz: args[0] | args[1] << 8,
+  sdcard_profile: args[2], radios: args[3] & (RADIOS.WIFI | RADIOS.BLE), shells });
 /** @param {Settings | null | undefined} a @param {Settings | null | undefined} b */
 const sameSettings = (a, b) => a != null && b != null && a.system_clock_mhz === b.system_clock_mhz
   && a.sdcard_profile === b.sdcard_profile
-  && (a.radios ?? 0) === (b.radios ?? 0);
+  && (a.radios ?? 0) === (b.radios ?? 0) && (a.shells ?? 0) === (b.shells ?? 0);
 
 /** @param {Uint8Array} bytes */
 const printable = bytes => bytes.every(byte => byte >= 32 && byte <= 126);
 /** @brief Whether `value` is an integer in the inclusive range [min, max]. */
 /** @param {number} value @param {number} min @param {number} max */
 export const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-const settingsKeys = ["system_clock_mhz", "sdcard_profile", "radios"];
+const settingsKeys = ["system_clock_mhz", "sdcard_profile", "radios", "shells"];
 /** @brief Whether `value` is a plain object whose own keys are exactly `keys`. */
 /** @param {unknown} value @param {string[]} keys */
 export const hasExactKeys = (value, keys) => value !== null && typeof value === "object" && !Array.isArray(value)
@@ -111,11 +113,11 @@ export const OPCODES = Object.freeze({
     details: { 1: 5, 2: 5, 19: 3, 20: 3, 21: 3, 25: 5, 26: 5, 27: 3, 28: 5,
       29: 5, 30: 5, 31: 6 }, returnsSettings: true,
     request: (r, unused) => (r[3] & ~SAVE_SETTINGS_COMMIT) === 0 && CLOCKS_MHZ.includes(r[4] | r[5] << 8)
-      && r[6] === 0 && r[7] <= 3 && unused(8),
-    completed: (data, zero) => validSettings(decodeSettings(data)) && data[3] <= 3 && data[4] <= 7
-      && zero(data.subarray(5)),
+      && r[6] === 0 && r[7] <= 3 && r[8] <= 3 && unused(9),
+    completed: (data, zero) => validSettings(decodeSettings(data, data[5])) && data[3] <= 3 && data[4] <= 7
+      && zero(data.subarray(6)),
     facts: { keys: ["settings", "commit_mask"],
-      read: (r, options) => ({ settings: decodeSettings(r.subarray(4, 8)), commit_mask: options.commitMask ?? 0 }),
+      read: (r, options) => ({ settings: decodeSettings(r.subarray(4, 8), r[8]), commit_mask: options.commitMask ?? 0 }),
       // Exact keys require a stored radios value, so validSettings alone cannot accept an omitted one.
       valid: facts => hasExactKeys(facts.settings, settingsKeys) && validSettings(facts.settings)
         && facts.commit_mask !== undefined && inRange(facts.commit_mask, 0, 7) },

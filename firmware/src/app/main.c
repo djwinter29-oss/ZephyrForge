@@ -9,6 +9,7 @@
 #include "transport/usb_device.h"
 #include "transport/ble_gatt.h"
 #include "transport/ssh_shell.h"
+#include "transport/uart_shell.h"
 #include "wifi/wifi.h"
 #include "app/version.h"
 #include "app/runtime.h"
@@ -19,6 +20,7 @@
 int main(void)
 {
 	uint8_t radios;
+	uint8_t shells;
 	int64_t settings_started;
 	int err;
 
@@ -29,6 +31,8 @@ int main(void)
 	zf_settings_source_t settings_source = zf_settings_source();
 	zf_control_init();
 	radios = zf_settings_boot_radios() & ZF_RADIO_MASK;
+	/* Without a saved switch there is no way to enable a shell later, so built shells always start. */
+	shells = ZF_SHELL_SETTABLE ? zf_settings_boot_shells() & ZF_SHELL_SETTABLE : ZF_SHELL_MASK;
 	zf_app_unlock();
 	printk("ZephyrForge %s (%s)\n", ZEPHYRFORGE_VERSION, zf_board_serial());
 	printk("Boot settings load: %lld ms (source %u)\n",
@@ -50,7 +54,8 @@ int main(void)
 		printk("USB HID unavailable\n");
 	}
 	zf_storage_start();
-	zf_ssh_shell_init();
+	zf_uart_shell_init((shells & ZF_SHELL_UART) != 0);
+	zf_ssh_shell_init((shells & ZF_SHELL_SSH) != 0);
 
 	while (true) {
 		zf_app_lock();

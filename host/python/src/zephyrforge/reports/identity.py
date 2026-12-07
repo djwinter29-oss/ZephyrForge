@@ -102,6 +102,7 @@ def parse_identity_report(report: bytes | bytearray | list[int]) -> HardwareIden
         "ram_total_bytes": ram_total,
         "ram_reserved_bytes": ram_reserved,
         "memory_report_supported": bool(payload[16] & 1),
+        "shells_supported": payload[16] >> 1 & 3,
         "psram_total_bytes": None,
         "psram_reserved_bytes": None,
         "flash_total_bytes": None,
@@ -139,11 +140,14 @@ def parse_configuration_report(
     if (clock_profile not in CLOCK_PROFILES_MHZ or
             mcu_id == 4 and clock_profile > 160 or mcu_id in (5, 6) and clock_profile != 0 or sd_profile != 0):
         raise ValueError("invalid stored board configuration profile")
-    if flags & ~0x7F:
+    if flags & ~0xFF:
         raise ValueError("unknown board configuration flags")
-    if flags & 0x20 or not flags & 0x04:
+    if not flags & 0x04:
         raise ValueError("board configuration flags do not match the ZephyrForge profile")
     radios = flags >> 3 & 3
+    shells = (flags >> 5 & 1) | (flags >> 7 & 1) << 1
+    if shells & ~identity.get("shells_supported", 0):
+        raise ValueError("shell enables reported without the shell being built")
     if flags & 0x38 and not identity.get("wireless_supported"):
         raise ValueError("radio enables reported without wireless capability")
     valid_uart_indices = (2, 255) if mcu_id == 5 else (3, 255) if mcu_id == 6 else (0, 1, 255)
@@ -188,7 +192,8 @@ def parse_configuration_report(
         "stored_sdcard_profile": sd_profile,
         "sdcard_profile": sd_profile,
         "radios": radios,
-        "tcp_cli_enabled": bool(flags & 0x20),
+        "shells": shells,
+        "tcp_cli_enabled": False,
         "monitor_uart_index": uart_index,
         "monitor_uart_tx_gpio": uart_tx,
         "monitor_uart_rx_gpio": uart_rx,

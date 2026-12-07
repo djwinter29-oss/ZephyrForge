@@ -13,6 +13,11 @@
 /** ZF_WIRELESS_* radios built into this image. */
 #define ZF_RADIO_MASK ((IS_ENABLED(CONFIG_ZF_WIFI) ? ZF_WIRELESS_WIFI : 0u) | \
 		       (IS_ENABLED(CONFIG_ZF_BLUETOOTH) ? ZF_WIRELESS_BLE : 0u))
+/** ZF_SHELL_* diagnostic shells built into this image. */
+#define ZF_SHELL_MASK ((IS_ENABLED(CONFIG_ZF_SSH_SHELL) ? ZF_SHELL_SSH : 0u) | \
+		       (IS_ENABLED(CONFIG_ZF_UART_SHELL) ? ZF_SHELL_UART : 0u))
+/* Without settings-save there is no way to enable a shell later, so every built shell always starts. */
+#define ZF_SHELL_SETTABLE (IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE) ? ZF_SHELL_MASK : 0u)
 #define ZF_CAP_STORAGE (IS_ENABLED(CONFIG_ZF_STORAGE) ? (IS_ENABLED(CONFIG_SPI_SDHC) ? ZF_CAP_SPI : ZF_CAP_SDMMC) : 0u)
 /* Runtime: a USB disk proxy that failed to register leaves HID management without mass storage. */
 #define ZF_MSC_CAP (zf_storage_msc_available() ? ZF_CAP_MSC : 0u)

@@ -136,13 +136,16 @@ incorrect size or CRC mismatch and load complete defaults.
 | 45 | 64 | Wi-Fi passphrase, NUL-terminated; empty or 8–63 bytes; unused bytes zero |
 | 109 | 32 | Raw Control key; presence is recorded separately |
 | 141 | 1 | Credential flags: bit 0 Control key present; other bits zero |
-| 142 | 2 | Reserved, zero |
+| 142 | 1 | Enabled-shell mask: bit 0 SSH, bit 1 UART; other bits zero |
+| 143 | 1 | Reserved, zero |
 | 144 | 4 | CRC-32 (IEEE, reflected) of bytes 0–143 |
 
 The record stores profile IDs, not MHz; host protocols carry MHz. Service bits are stored as *disabled* flags:
 zero enables both radios. An erased flash record is invalid; `0xFF` is not itself a valid switch field. Bit 2 and
 other unknown service bits are invalid; the
-[SSH diagnostic shell](../guides/console.md) has no saved switch.
+SSH and UART diagnostic shells are stored as *enabled* flags in byte 142, so both default to off and a change
+applies at the next boot. The record version is unchanged: firmware that predates byte 142 treats a nonzero value
+as an invalid record and loads defaults, so downgrading with a shell enabled resets all saved settings.
 The storage API accepts an empty passphrase or 8-63 non-NUL bytes and requires zero padding.
 USB staging is stricter: its specification requires printable ASCII.
 Any 32-byte key value is representable, including all zero; clearing it removes the presence flag and zeros

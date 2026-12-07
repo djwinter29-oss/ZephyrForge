@@ -329,7 +329,7 @@ class HidDeviceTests(unittest.TestCase):
         client._device.feature_reports[20] = [control_result(opcode=5)]
         client._device.feature_reports[2] = [configuration()]
         settings = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0}
-        self.assertEqual(client.set_settings(settings), {**settings, "tcp_cli_enabled": False})
+        self.assertEqual(client.set_settings(settings), {**settings, "shells": 0, "tcp_cli_enabled": False})
         self.assertEqual(client._device.sent, [build_control_command_report(1, 5, arguments=bytes((240, 0, 0, 0)))])
         self.assertEqual(client._device.feature_reports[2], [configuration()])
         self.assertEqual(client._device.last_get, (20, 69))

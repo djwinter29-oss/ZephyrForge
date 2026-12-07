@@ -95,7 +95,8 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
         const current = () => !isDisposed() && getSession() === owner && !signal.aborted
           && owner.connectionGeneration === generation;
         const settings = { system_clock_mhz: Number(settingsClock.value), sdcard_profile: 0,
-          radios: bluetooth ? owner.state.settings?.radios ?? 0 : selectedRadios() };
+          radios: bluetooth ? owner.state.settings?.radios ?? 0 : selectedRadios(),
+          shells: owner.state.settings?.shells ?? 0 };
         try {
           const wireless = bluetooth ? null : wirelessForm.request();
           const saved = await owner.saveConfiguration({ settings, wireless });

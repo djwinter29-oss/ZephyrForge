@@ -209,7 +209,7 @@ class WirelessWorkflowTests(unittest.TestCase):
             self.assertFalse(client.command_uncertain)
 
     def test_hex_save_uses_raw_ssid_and_returns_verified_saved_fields(self):
-        board = {**BOARD, "tcp_cli_enabled": False, "radios": 1}
+        board = {**BOARD, "radios": 1}
         client = self.client([status(), result(6), result(7, 2), status(flags=0x33),
                               result(5, 3, data=bytes((240, 0, 0, 1, 3)))])
         request = settings(ssid="display-only", ssid_hex="4100fF", password="", ble_enabled=False,

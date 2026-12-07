@@ -12,6 +12,7 @@
 #define CRC_OFFSET 144u
 #define SERVICE_BITS (ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE)
 #define KEY_PRESENT 1u
+#define SHELL_BITS (ZF_SHELL_SSH | ZF_SHELL_UART)
 
 struct settings {
 	uint8_t sysclk;
@@ -21,14 +22,16 @@ struct settings {
 	char password[ZF_WIFI_PASSWORD_SIZE];
 	uint8_t key[ZF_BLE_KEY_SIZE];
 	uint8_t flags;
+	uint8_t shells; /**< Enabled ZF_SHELL_* bits; zero keeps every diagnostic shell off. */
 };
 
 struct boot_settings {
 	uint8_t sysclk;
 	uint8_t disabled;
+	uint8_t shells;
 };
 
-/* Zero is the default for every field: all radios allowed, build clock, no credentials. */
+/* Zero is the default for every field: all radios allowed, diagnostic shells off, build clock, no credentials. */
 static struct settings staged;
 static struct settings saved;
 static struct boot_settings boot;
@@ -114,6 +117,7 @@ static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_REC
 	memcpy(record + 45, config->password, sizeof(config->password));
 	memcpy(record + 109, config->key, sizeof(config->key));
 	record[141] = config->flags;
+	record[142] = config->shells;
 	put_u32(record + CRC_OFFSET, crc32_ieee(record, CRC_OFFSET));
 }
 #endif
@@ -132,7 +136,7 @@ static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct setting
 	    record[11] > 3u || record[12] > ZF_SSID_MAX_BYTES ||
 	    !zero(record + 13 + record[12], ZF_SSID_MAX_BYTES - record[12]) ||
 	    !password_valid(password, ZF_WIFI_PASSWORD_SIZE) || (record[141] & ~KEY_PRESENT) ||
-	    (!(record[141] & KEY_PRESENT) && !zero(record + 109, ZF_BLE_KEY_SIZE)) || record[142] || record[143]) {
+	    (!(record[141] & KEY_PRESENT) && !zero(record + 109, ZF_BLE_KEY_SIZE)) || (record[142] & ~SHELL_BITS) || record[143]) {
 		return false;
 	}
 	password_length = strlen(password);
@@ -147,6 +151,7 @@ static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct setting
 	memcpy(config->password, password, sizeof(config->password));
 	memcpy(config->key, record + 109, sizeof(config->key));
 	config->flags = record[141];
+	config->shells = record[142];
 	return true;
 }
 
@@ -167,6 +172,7 @@ void zf_settings_load(void)
 	staged = loaded;
 	boot.sysclk = loaded.sysclk;
 	boot.disabled = loaded.disabled;
+	boot.shells = loaded.shells;
 	saving = false;
 #if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 	save_done = NULL;
@@ -217,6 +223,25 @@ bool zf_settings_set_radios(uint8_t radios)
 uint8_t zf_settings_boot_radios(void)
 {
 	return (uint8_t)(~boot.disabled & SERVICE_BITS);
+}
+
+uint8_t zf_settings_shells(void)
+{
+	return visible()->shells;
+}
+
+bool zf_settings_set_shells(uint8_t shells)
+{
+	if (saving || (shells & ~SHELL_BITS)) {
+		return false;
+	}
+	staged.shells = shells;
+	return true;
+}
+
+uint8_t zf_settings_boot_shells(void)
+{
+	return boot.shells;
 }
 
 uint8_t zf_settings_wifi_ssid_bytes(uint8_t ssid[ZF_SSID_MAX_BYTES])

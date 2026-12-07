@@ -38,7 +38,7 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot clock and radio switches, plus reset cause |
+| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot clock, radio and diagnostic-shell switches, plus reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |

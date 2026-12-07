@@ -259,7 +259,7 @@ internal sealed class ZephyrForgeHid : IHidClient
         {
             WifiEnabled = (result.ResultData[3] & 1) != 0,
             BleEnabled = (result.ResultData[3] & 2) != 0,
-            TcpCliEnabled = (result.ResultData[3] & HidProtocol.SwitchTcpCli) != 0,
+            TcpCliEnabled = false,
             BleKeyConfigured = settings.BleKey is null ? staged.BleKeyConfigured : settings.BleKey.Length != 0,
             NetworkConfigured = staged.SsidStaged ? staged.SsidHex.Length != 0 : staged.NetworkConfigured
         };

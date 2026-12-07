@@ -13,7 +13,9 @@
 #define BOARD_FLAG_MONITOR_UART 0x04u
 #define BOARD_FLAG_WIFI 0x08u
 #define BOARD_FLAG_BLE 0x10u
+#define BOARD_FLAG_SSH_SHELL 0x20u
 #define BOARD_FLAG_MSC 0x40u
+#define BOARD_FLAG_UART_SHELL 0x80u
 
 static void put16(uint8_t *out, uint16_t value)
 {
@@ -37,6 +39,12 @@ void zf_report_encode_identity(const zf_identity_t *identity, uint8_t out[ZF_IDE
 	out[14] = identity->mcu;
 	out[15] = identity->board_model;
 	out[16] = ZF_EXT_MEMORY;
+	if (identity->shells_settable & ZF_SHELL_SSH) {
+		out[16] |= ZF_EXT_SSH_SHELL;
+	}
+	if (identity->shells_settable & ZF_SHELL_UART) {
+		out[16] |= ZF_EXT_UART_SHELL;
+	}
 	out[17] = identity->capabilities;
 	put32(out + 18, identity->ram_total_bytes);
 	put32(out + 22, identity->ram_reserved_bytes);
@@ -74,6 +82,12 @@ void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SI
 	}
 	if (config->stored_radios & ZF_WIRELESS_BLE) {
 		flags |= BOARD_FLAG_BLE;
+	}
+	if (config->stored_shells & ZF_SHELL_SSH) {
+		flags |= BOARD_FLAG_SSH_SHELL;
+	}
+	if (config->stored_shells & ZF_SHELL_UART) {
+		flags |= BOARD_FLAG_UART_SHELL;
 	}
 	memset(out, 0, ZF_CONFIG_SIZE);
 	out[0] = 1;

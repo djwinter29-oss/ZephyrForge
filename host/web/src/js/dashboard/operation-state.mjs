@@ -65,7 +65,8 @@ export function commandSettled(command, snapshot) {
     case "reconnect": return snapshot.connected === false || snapshot.reboot_pending === true;
     case "settings": return snapshot.settings?.system_clock_mhz === command.expected.system_clock_mhz
       && snapshot.settings?.sdcard_profile === command.expected.sdcard_profile
-      && snapshot.settings?.radios === command.expected.radios;
+      && snapshot.settings?.radios === command.expected.radios
+      && (snapshot.settings?.shells ?? 0) === (command.expected.shells ?? 0);
     default: return false;
   }
 }

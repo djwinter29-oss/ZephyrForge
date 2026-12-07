@@ -185,6 +185,7 @@ test("configuration validates ZephyrForge clocks, SD profile 0, SDMMC GPIOs, mon
   const id = decodeIdentityReport(identity());
   const decoded = decodeConfigReport(config(), id);
   assert.deepEqual([decoded.system_clock_mhz, decoded.sdcard_profile, decoded.radios], [240, 0, 0]);
+  assert.equal(decoded.shells, 0);
   assert.deepEqual(decoded.storage_gpios, [12, 11, 13, 14, 15, 10]);
   assert.deepEqual([decoded.monitor_uart_index, decoded.monitor_uart_tx_gpio, decoded.monitor_uart_rx_gpio],
     [0, 43, 44]);
@@ -283,7 +284,7 @@ test("control request builders encode exact 68-byte envelopes and reject malform
     padded([1, 255, 5, 2, 80, 0, 0, 3]));
   for (const [opcode, options] of [[2, {}], [2, { flags: 3 }], [2, { flags: 1, args: [1] }],
     [5, { args: [200, 0, 0, 0] }], [5, { args: [240, 0, 1, 0] }], [5, { args: [240, 0, 0, 4] }],
-    [5, { args: [240, 0, 0, 0, 1] }], [5, { flags: 1, args: [240, 0, 0, 0] }], [5, { flags: 4, args: [240, 0, 0, 0] }],
+    [5, { args: [240, 0, 0, 0, 4] }], [5, { args: [240, 0, 0, 0, 0, 1] }], [5, { flags: 1, args: [240, 0, 0, 0] }], [5, { flags: 4, args: [240, 0, 0, 0] }],
     [6, { args: [33] }], [0, {}], [1, { args: [8] }], [3, { args: [0] }], [4, { args: [1, 0, 0, 0, 0] }],
     [13, { args: Array(16).fill(1) }], [14, {}], [10, { flags: 1 }], [11, { args: [1] }]]) {
     assert.throws(() => buildControlRequest(1, opcode, options), `opcode ${opcode}`);
@@ -317,7 +318,7 @@ test("control results enforce every opcode/status/error combination and zero res
   const badData = result(1, 2); badData[5] = 1;
   assert.throws(() => decodeControlResult(badData));
   const saved = result(1, 5); saved.set([160, 0, 0, 0], 5);
-  assert.deepEqual(decodeControlResult(saved).settings, { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 });
+  assert.deepEqual(decodeControlResult(saved).settings, { system_clock_mhz: 160, sdcard_profile: 0, radios: 0, shells: 0 });
   saved[8] = 3;
   assert.equal(decodeControlResult(saved).settings.radios, 3);
   for (const [offset, value] of [[8, 4], [8, 6], [7, 1], [5, 200]]) {

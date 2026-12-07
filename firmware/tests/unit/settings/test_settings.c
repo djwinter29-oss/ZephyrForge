@@ -227,6 +227,19 @@ void test_saved_record_round_trips_and_applies_at_next_boot(void)
 	TEST_ASSERT_EQUAL_STRING("12345678", password);
 }
 
+void test_shell_switches_default_off_reject_unknown_bits_and_apply_at_next_boot(void)
+{
+	zf_settings_load();
+	TEST_ASSERT_EQUAL_UINT8(0, zf_settings_boot_shells());
+	TEST_ASSERT_FALSE(zf_settings_set_shells(4));
+	TEST_ASSERT_TRUE(zf_settings_set_shells(ZF_SHELL_SSH | ZF_SHELL_UART));
+	TEST_ASSERT_EQUAL_INT(0, save_settings());
+	TEST_ASSERT_EQUAL_UINT8(0, zf_settings_boot_shells());
+	zf_settings_load();
+	TEST_ASSERT_EQUAL_UINT8(ZF_SHELL_SSH | ZF_SHELL_UART, zf_settings_boot_shells());
+	TEST_ASSERT_EQUAL_UINT8(ZF_SHELL_SSH | ZF_SHELL_UART, zf_settings_shells());
+}
+
 void test_legacy_auth_state_is_accepted_but_new_records_reserve_the_byte(void)
 {
 	save_valid_record();
@@ -390,7 +403,8 @@ void test_invalid_fields_with_valid_crc_load_defaults(void)
 		{60, 'x'},   /* byte after the passphrase terminator */
 		{110, 1},    /* key bytes without the present flag */
 		{141, 2},    /* unknown credential flag */
-		{142, 1},    /* reserved */
+		{142, 4},    /* unknown shell bit */
+		{143, 1},    /* reserved */
 	};
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {

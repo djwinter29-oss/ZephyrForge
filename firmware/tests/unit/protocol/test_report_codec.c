@@ -47,6 +47,22 @@ void test_identity_layout(void)
 	TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, out, sizeof(out));
 }
 
+void test_shell_switches_and_availability_are_reported(void)
+{
+	zf_identity_t identity = {.shells_settable = ZF_SHELL_SSH | ZF_SHELL_UART};
+	zf_config_t config = {.stored_shells = ZF_SHELL_UART};
+	uint8_t identity_out[ZF_IDENTITY_SIZE];
+	uint8_t out[ZF_CONFIG_SIZE];
+
+	zf_report_encode_identity(&identity, identity_out);
+	TEST_ASSERT_EQUAL_HEX8(ZF_EXT_MEMORY | ZF_EXT_SSH_SHELL | ZF_EXT_UART_SHELL, identity_out[16]);
+	zf_report_encode_config(&config, out);
+	TEST_ASSERT_EQUAL_HEX8(0x80, out[13] & 0xA0);
+	config.stored_shells = ZF_SHELL_SSH;
+	zf_report_encode_config(&config, out);
+	TEST_ASSERT_EQUAL_HEX8(0x20, out[13] & 0xA0);
+}
+
 void test_memory_inventory_layout_and_unavailable_components(void)
 {
 	zf_memory_inventory_t memory = {.psram_available = true, .flash_available = true,

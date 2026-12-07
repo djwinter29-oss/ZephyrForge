@@ -21,13 +21,15 @@ export const OP = Object.freeze({
 });
 /** TCP CLI proof (13): ZephyrForge answers only Unsupported/error 4. */
 export const UNSUPPORTED_OPCODES = Object.freeze([13]);
-/** Feature 2 board flags; TCP_CLI is reserved on ZephyrForge, so VALID_MASK excludes it. */
+/** Feature 2 board flags; SSH and UART_SHELL report which diagnostic shells are enabled at boot. */
 export const CONFIG_FLAGS = Object.freeze({
-  CARD_DETECT: 0x01, LED: 0x02, MONITOR_UART: 0x04, WIFI: 0x08, BLE: 0x10, TCP_CLI: 0x20,
-  MSC: 0x40, VALID_MASK: 0x5f, RADIO_MASK: 0x18,
+  CARD_DETECT: 0x01, LED: 0x02, MONITOR_UART: 0x04, WIFI: 0x08, BLE: 0x10, SSH: 0x20,
+  MSC: 0x40, UART_SHELL: 0x80, VALID_MASK: 0xff, RADIO_MASK: 0x18,
 });
 /** Feature 20 settings `radios` bits enabled at the next boot. */
 export const RADIOS = Object.freeze({ WIFI: 1, BLE: 2 });
+/** Feature 20 settings `shells` bits enabled at the next boot. */
+export const SHELLS = Object.freeze({ SSH: 1, UART: 2 });
 /** Selectable system clocks; 0 keeps the firmware default. */
 export const CLOCKS_MHZ = Object.freeze([0, 80, 160, 240]);
 /** ZephyrForge report IDs; Report 11 is conditional on the benchmark capability. */

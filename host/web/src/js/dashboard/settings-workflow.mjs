@@ -46,7 +46,7 @@ export function createSettingsWorkflow({
     return /** @type {HTMLElement} */ (node);
   };
   const dialog = /** @type {HTMLDialogElement} */ (element("configuration-dialog"));
-  /** @type {Partial<Pick<BootSettings, "system_clock_mhz">>} */
+  /** @type {Partial<Pick<BootSettings, "system_clock_mhz" | "shells">>} */
   let draft = {};
   /** Proposal shown in the open confirmation dialog; a save is refused if it changed meanwhile.
    * @type {string | null}
@@ -58,6 +58,8 @@ export function createSettingsWorkflow({
   const wirelessSupported = () =>
     Boolean((getCurrentSnapshot()?.hardware?.capabilities ?? 0) & CAPABILITY_WIRELESS);
 
+  const shellsSupported = () => getCurrentSnapshot()?.hardware?.shells_supported ?? 0;
+
   /** @returns {BootSettings} */
   function selected() {
     const saved = getCurrentSnapshot()?.settings;
@@ -65,6 +67,7 @@ export function createSettingsWorkflow({
       system_clock_mhz: draft.system_clock_mhz ?? saved?.system_clock_mhz ?? 0,
       sdcard_profile: 0,
       radios: wirelessSupported() ? wireless.selectedRadios(saved?.radios ?? 0) : 0,
+      ...shellsSupported() ? { shells: (draft.shells ?? saved?.shells ?? 0) & shellsSupported() } : {},
     };
   }
 
@@ -72,7 +75,8 @@ export function createSettingsWorkflow({
     const saved = getCurrentSnapshot()?.settings;
     const next = selected();
     return Boolean(saved && (next.system_clock_mhz !== saved.system_clock_mhz
-      || next.sdcard_profile !== saved.sdcard_profile || next.radios !== saved.radios));
+      || next.sdcard_profile !== saved.sdcard_profile || next.radios !== saved.radios
+      || (next.shells ?? 0) !== ((saved.shells ?? 0) & shellsSupported())));
   }
 
   const identity = () => JSON.stringify([selected(), wireless.saveIdentity()]);
@@ -91,6 +95,17 @@ export function createSettingsWorkflow({
     changed();
   }
 
+  /** @param {number} bit @param {string} raw */
+  function setShell(bit, raw) {
+    if (raw !== "0" && raw !== "1") throw new Error(`Invalid shell value: ${raw}`);
+    const current = selected().shells ?? 0;
+    const next = raw === "1" ? current | bit : current & ~bit;
+    if (next === ((getCurrentSnapshot()?.settings?.shells ?? 0) & shellsSupported())) delete draft.shells;
+    else draft.shells = next;
+    setMessage(null);
+    changed();
+  }
+
   function confirm() {
     if (!operationState().canSaveSettings) return;
     element("configuration-draft-warning").hidden = wireless.dirty() || !wireless.hasDraftEdits();
@@ -102,6 +117,13 @@ export function createSettingsWorkflow({
     element("configuration-dialog-profile").textContent =
       `${saved.system_clock_mhz ? `${saved.system_clock_mhz} MHz` : "Default"} to `
       + `${settings.system_clock_mhz ? `${settings.system_clock_mhz} MHz` : "Default"}`;
+    const shellRow = element("configuration-shell-row");
+    shellRow.hidden = !shellsSupported();
+    /** @param {number} bit */
+    const shellValue = bit => ((saved.shells ?? 0) & bit) === ((settings.shells ?? 0) & bit) ? "unchanged"
+      : `${(saved.shells ?? 0) & bit ? "Enabled" : "Disabled"} to ${(settings.shells ?? 0) & bit ? "Enabled" : "Disabled"}`;
+    element("configuration-dialog-shells").textContent =
+      `SSH: ${shellValue(1)}; Serial terminal: ${shellValue(2)}.`;
     const wirelessRow = element("configuration-wireless-row");
     const wirelessWarning = element("configuration-wireless-warning");
     wirelessRow.hidden = !wirelessSupported();
@@ -215,5 +237,5 @@ export function createSettingsWorkflow({
     });
   }
 
-  return { clearDraft, confirm, dirty, save, selected, setClock };
+  return { clearDraft, confirm, dirty, save, selected, setClock, setShell };
 }
