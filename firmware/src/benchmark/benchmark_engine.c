@@ -4,7 +4,8 @@
 #include <errno.h>
 #include <string.h>
 
-static uint32_t buffer[ZF_BENCHMARK_CHUNK_SIZE / sizeof(uint32_t)];
+/* Unaligned SD transfers fall back to sector-sized bounce buffers. */
+_Alignas(ZF_BENCHMARK_BUFFER_ALIGNMENT) static uint32_t buffer[ZF_BENCHMARK_CHUNK_SIZE / sizeof(uint32_t)];
 
 _Static_assert(ZF_BENCHMARK_CHUNK_SIZE >= 4096u && ZF_BENCHMARK_CHUNK_SIZE <= 32768u &&
 	       ZF_BENCHMARK_CHUNK_SIZE % sizeof(uint32_t) == 0,

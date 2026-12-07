@@ -248,6 +248,9 @@ config HEAP_MEM_POOL_SIZE
 endif
 
 if ZF_SSH_SHELL
+# Leave internal libc heap space for RSA signing instead of network buffers.
+config ESP32_WIFI_NET_ALLOC_SPIRAM
+	default y if SOC_SERIES_ESP32S3 && ESP_SPIRAM
 choice ESP32_WIFI_STA_POWER_SAVE_MODE
 	default ESP32_WIFI_STA_POWER_SAVE_NONE
 endchoice

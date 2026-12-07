@@ -56,6 +56,7 @@ Initialization and key generation run outside the management loop. On ESP32-S3, 
 sleep so the RF entropy source remains active; SSH waits for an IPv4 link before initializing cryptographic keys.
 This increases wireless power consumption. Images without SSH retain the normal Wi-Fi power-saving policy.
 The key persists across reboots and ordinary firmware uploads.
+On the N16R8 target, SSH images place network buffers in PSRAM to leave internal heap space for cryptography.
 The first SSH connection uses the client's normal trust-on-first-use host-key workflow: establish that trust on
 a trusted connection. Keep host-key checking enabled, and investigate unexpected key changes rather than deleting
 known-host entries automatically.

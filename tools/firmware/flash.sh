@@ -135,7 +135,7 @@ else
 		fail "Build does not match --storage $storage; rebuild the selected image"
 fi
 
-command=(python -m west flash -d "$build" --skip-rebuild -r esp32
+command=(python -m west flash -d "$build" --no-rebuild -r esp32
 	--esp-device "$port" --esp-baud-rate "$baud" --no-erase)
 
 if "$dry_run"; then

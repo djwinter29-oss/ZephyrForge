@@ -101,14 +101,14 @@ Uploads replace image sectors without requesting a full-chip erase. Saved
 the SD card.
 
 The flash wrapper selects default images only. For a build customized with `--without`, use manual
-`west flash -d <custom-build-directory> --skip-rebuild --runner esp32 --esp-device PORT --no-erase`
+`west flash -d <custom-build-directory> --no-rebuild --runner esp32 --esp-device PORT --no-erase`
 from the initialized Zephyr environment, after verifying the selected board and image.
 
 On Windows, use the wrapper from a Bash-capable Zephyr environment and pass a port such as `COM4`. For the default
 ESP32-S3 image, the equivalent command from the workspace root in a native shell is:
 
 ```sh
-west flash -d zephyrforge/build/firmware --skip-rebuild -r esp32 --esp-device COM4 --esp-baud-rate 460800 --no-erase
+west flash -d zephyrforge/build/firmware --no-rebuild -r esp32 --esp-device COM4 --esp-baud-rate 460800 --no-erase
 ```
 
 ### Raspberry Pi Pico
@@ -127,8 +127,8 @@ Keep the final 128 KiB settings sector intact; do not request mass erase.
 From an initialized Zephyr environment with the selected source build and an installed OpenOCD:
 
 ```sh
-west flash -d build/firmware-blackpill_f411ce --skip-rebuild -r openocd
-west flash -d build/firmware-nucleo_h753zi --skip-rebuild -r openocd
+west flash -d build/firmware-blackpill_f411ce --no-rebuild -r openocd
+west flash -d build/firmware-nucleo_h753zi --no-rebuild -r openocd
 ```
 
 Run only the command for the connected board, and select its `-sd-spi` or `-no-storage` directory when appropriate.

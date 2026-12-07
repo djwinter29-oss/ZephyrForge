@@ -510,7 +510,7 @@ esac
         self.assertEqual(commands.count("-m west build --cmake-only "), 1)
         self.assertEqual(commands.count("-m west flash "), 1)
         self.assertLess(commands.index("-m west build "), commands.index("-m west flash "))
-        self.assertIn("--skip-rebuild -r esp32 --esp-device /dev/mock --esp-baud-rate 115200 --no-erase",
+        self.assertIn("--no-rebuild -r esp32 --esp-device /dev/mock --esp-baud-rate 115200 --no-erase",
                       commands)
 
     def test_flash_reuses_existing_artifacts(self):

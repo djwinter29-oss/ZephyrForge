@@ -57,6 +57,7 @@ int zf_benchmark_media_open(bool write)
 
 int zf_benchmark_media_transfer(bool write, uint8_t *data, uint32_t size, uint32_t *count)
 {
+	TEST_ASSERT_EQUAL_UINT(0, (uintptr_t)data % ZF_BENCHMARK_BUFFER_ALIGNMENT);
 	ticks += 5;
 	if (removed) {
 		*count = 0;

@@ -48,6 +48,9 @@ endif()
 if(CONFIG_ZF_STORAGE_BENCHMARK)
   target_compile_definitions(app PRIVATE
     ZF_BENCHMARK_CHUNK_SIZE=${CONFIG_ZF_STORAGE_BENCHMARK_CHUNK_SIZE})
+  if(CONFIG_SDHC)
+    target_compile_definitions(app PRIVATE ZF_BENCHMARK_BUFFER_ALIGNMENT=${CONFIG_SDHC_BUFFER_ALIGNMENT})
+  endif()
 endif()
 if(CONFIG_SOC_FAMILY_RPI_PICO)
   # Report 1 identity: MCU 1 RP2040 or 2 RP2350. Report 2 monitor UART pins are read from the

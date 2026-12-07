@@ -128,8 +128,9 @@ The optional benchmark runs on the storage worker; see
 The worker writes a deterministic pattern to `SD:/EFTEST.BIN`, closes it, reads and verifies it, then removes the
 file. An existing file of that name is never overwritten or removed. The volume must already be mounted for firmware.
 Free-space checks reserve the requested size plus one configured chunk. The benchmark uses a configurable
-internal-RAM buffer, 4 KiB by default on Blackpill and 32 KiB elsewhere; its final transfer is shortened to match
-the requested file length exactly.
+internal-RAM buffer aligned for the block driver, 4 KiB by default on Blackpill and 32 KiB elsewhere; its final
+transfer is shortened to match the requested file length exactly. Alignment keeps full-chunk transfers eligible
+for direct DMA rather than sector-sized bounce transfers.
 
 ### Admission, progress and timing
 
