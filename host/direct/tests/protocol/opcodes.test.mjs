@@ -33,6 +33,14 @@ test("ZephyrForge settings accept only its clocks, the one SD profile and switch
   assert.ok(!request(0, [0, 0, 0, 4]), "switch bit 2 is invalid");
 });
 
+test("STM32 settings allow only the fixed build clock and disabled radios", () => {
+  for (const mcu of [5, 6]) {
+    assert.ok(validSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 }, mcu));
+    assert.ok(!validSettings({ system_clock_mhz: 80, sdcard_profile: 0, radios: 0 }, mcu));
+    assert.ok(!validSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 1 }, mcu));
+  }
+});
+
 test("unsupported opcodes are never built and only an Unsupported result is accepted for them", () => {
   for (const opcode of UNSUPPORTED_OPCODES) {
     assert.throws(() => buildControlRequest(1, opcode), says(/Invalid HID control request/));

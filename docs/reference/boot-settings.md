@@ -35,6 +35,10 @@ the same record format; that writer has not been qualified on Pico hardware. Pic
 keep the devicetree build clock. W variants apply the saved Wi-Fi switch and credentials, masking out BLE;
 non-W variants start no radios. W candidate credentials remain RAM-only.
 
+STM32 images likewise read settings but do not save by default. An opt-in `--with settings-save` writer is
+unqualified on hardware. Blackpill and NUCLEO accept only clock profile `0`, retain their 96 MHz and 480 MHz build
+clocks respectively, and mask out both radio switches.
+
 ## RAM copy lifecycle
 
 The settings service keeps three RAM copies: **staged** (what setters change), **saved** (the last record loaded or
@@ -92,7 +96,8 @@ key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NO
 key-only record before application boot; the procedure is in the
 [first-key commissioning guide](../guides/esp32c6-commissioning.md).
 
-For a changed record, settings encodes the fields and CRC into a retained buffer, erases the first 4 KiB sector,
+For a changed record, settings encodes the fields and CRC into a retained buffer, erases the first settings sector
+(4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
 writes the 148-byte record, and verifies it in 32-byte readback chunks. The completion callback commits the saved
 RAM copy or rolls back staged values.
 
@@ -187,6 +192,12 @@ On the Raspberry Pi Pico boards, `storage_partition` starts at `0x100000`, direc
 and fills the rest of the flash. Default images never erase or program it; a `settings-save` image rewrites only
 its first 4 KiB sector. UF2 flashing writes only the image's blocks.
 
+STM32 images boot directly from internal flash at `0x08000000`, without MCUboot.
+Blackpill reserves flash-relative `0x60000`-`0x7FFFF` for settings and limits code to 384 KiB.
+NUCLEO reserves `0x1E0000`-`0x1FFFFF` and limits code to 1920 KiB. Each reserved region is one 128 KiB erase sector;
+the record occupies its first 148 bytes. A settings-save image erases that full sector, not an assumed 4 KiB page.
+Program only image sectors and avoid mass erase to retain settings.
+
 To clear ESP32 settings, erase only the first settings sector from an initialized workspace:
 
 ```sh
@@ -210,10 +221,10 @@ Other accepted profiles are applied through the platform clock driver.
   that.
 - An apply error is logged to the UART console and boot continues without reverting the saved profile.
   The boot snapshot does not certify that the requested clock was applied. Report `3` is the clock status path;
-  the current sampler falls back to the devicetree clock if reading the clock driver fails.
+  clock observation failure is reported as unavailable, never replaced by the requested/devicetree value.
 
 `cpu0 clock-frequency` in devicetree describes the **build** clock, not the runtime speed. Select another clock
-through the saved profile, not a devicetree override.
+through the saved profile on ESP32. Pico and STM32 expose only the build-default profile.
 
 **Clock safety.** The supported profiles are within the ESP32-S3 and ESP32-C6 frequency limits. Lower clocks reduce
 throughput and can increase radio latency.

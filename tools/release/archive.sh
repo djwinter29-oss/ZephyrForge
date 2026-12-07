@@ -6,7 +6,7 @@ export LC_ALL=C
 release_tools="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 workspace="$PWD"
 
-for board in esp32s3 pico pico_w pico2 pico2_w; do
+for board in esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi; do
   for storage in sdmmc sd-spi none; do
     if [[ "$board" == esp32s3 ]]; then
       artifact_board=esp32s3

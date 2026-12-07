@@ -1,6 +1,6 @@
 /**
  * @file sha256.h
- * @brief Portable SHA-256 and HMAC-SHA256 used by the Bluetooth LE command proofs.
+ * @brief Portable SHA-256 for device fingerprints and HMAC-SHA256 for Bluetooth LE command proofs.
  */
 #ifndef ZEPHYRFORGE_SHA256_H
 #define ZEPHYRFORGE_SHA256_H

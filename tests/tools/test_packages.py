@@ -31,7 +31,7 @@ class FirmwarePackageTests(unittest.TestCase):
         self.write("bin/git", '#!/bin/sh\ncase "$*" in *rev-parse*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;; esac\n')
         (self.workspace / "bin/git").chmod(0o755)
         for component in ("zephyr", "modules/hal/rpi_pico", "modules/hal/cmsis_6",
-                          "modules/hal/espressif", "modules/crypto/mbedtls"):
+                          "modules/hal/espressif", "modules/hal/stm32", "modules/crypto/mbedtls"):
             self.write(f"{component}/LICENSE", f"{component} license")
         self.write("modules/fs/fatfs/ff.c", "/* FatFs license */\n")
         for name in ("zephyr.bin", "zephyr.uf2", "zephyr.elf", "zephyr.dts", "runners.yaml"):
@@ -45,7 +45,8 @@ class FirmwarePackageTests(unittest.TestCase):
         policy = json.loads((ROOT / "tools/release/components.json").read_text())
         paths = {"zephyr": "zephyr", "cmsis_6": "modules/hal/cmsis_6", "fatfs": "modules/fs/fatfs",
                  "hal_espressif": "modules/hal/espressif", "hal_infineon": "modules/hal/infineon",
-                 "hal_rpi_pico": "modules/hal/rpi_pico", "mbedtls": "modules/crypto/mbedtls"}
+                 "hal_rpi_pico": "modules/hal/rpi_pico", "hal_stm32": "modules/hal/stm32",
+                 "mbedtls": "modules/crypto/mbedtls"}
         self.write("firmware-build/dependency-inputs.json", json.dumps({
             "conformant": True, "sdk": {"archives_verified": True}, "dependencies": [
                 {"name": name, "path": paths[name], "revision": value["revision"], "blobs": []}
@@ -61,7 +62,8 @@ class FirmwarePackageTests(unittest.TestCase):
                     c6_app_address="0x0", replace_image_after_snapshot=False, identity_version="0.1.0",
                     clear_package=True, replace_elf_after_snapshot=False, source_dirty=False,
                     release_tag=False, replace_manifest_after_snapshot=False, release_inputs_verified=True,
-                    replace_dependencies_after_snapshot=False, wifi=False):
+                    replace_dependencies_after_snapshot=False, wifi=False, stm32_usb=True,
+                    stm32_flash_size=None, stm32_load_offset="0x0"):
         package = self.repo / "build/firmware-package"
         if clear_package and package.exists():
             shutil.rmtree(package)
@@ -69,10 +71,12 @@ class FirmwarePackageTests(unittest.TestCase):
         config_storage = storage if config_storage is None else config_storage
         if config_storage != "none":
             config += "\n".join(f"CONFIG_{symbol}=y" for symbol in (
-                "DISK_ACCESS", "DISK_DRIVER_SDMMC", "SDHC", "FILE_SYSTEM",
+                "DISK_ACCESS", "DISK_DRIVER_SDMMC", "FILE_SYSTEM",
                 "FAT_FILESYSTEM_ELM", "FS_FATFS_EXFAT"))
             config += "\n"
-            if board in ("esp32s3", "pico", "pico_w", "pico2", "pico2_w"):
+            if not (board in ("blackpill_f411ce", "nucleo_h753zi") and config_storage == "sdmmc"):
+                config += "CONFIG_SDHC=y\n"
+            if board != "esp32c6":
                 config += "CONFIG_USBD_MSC_CLASS=y\n"
             driver = {
                 "esp32s3": "SDHC_ESP32",
@@ -81,6 +85,8 @@ class FirmwarePackageTests(unittest.TestCase):
                 "pico_w": "ZF_SDHC_RPI_PICO_PIO",
                 "pico2": "ZF_SDHC_RPI_PICO_PIO",
                 "pico2_w": "ZF_SDHC_RPI_PICO_PIO",
+                "blackpill_f411ce": "SDMMC_STM32",
+                "nucleo_h753zi": "SDMMC_STM32",
             }[board] if config_storage == "sdmmc" else "SPI_SDHC"
             config += f"CONFIG_{driver}=y\n"
         if board == "esp32s3":
@@ -99,11 +105,19 @@ class FirmwarePackageTests(unittest.TestCase):
                        "  - --esp-flash-mode=dio\n"
                        "  - --esp-flash-freq=80m\n"
                        "  - --esp-flash-size=8MB\n")
+        elif board in ("blackpill_f411ce", "nucleo_h753zi"):
+            flash_size = 512 if board == "blackpill_f411ce" else 2048
+            code_size = "0x60000" if board == "blackpill_f411ce" else "0x1e0000"
+            config += f"CONFIG_FLASH_SIZE={flash_size if stm32_flash_size is None else stm32_flash_size}\n"
+            config += f"CONFIG_USE_DT_CODE_PARTITION=y\nCONFIG_FLASH_LOAD_OFFSET={stm32_load_offset}\n"
+            config += f"CONFIG_FLASH_LOAD_SIZE={code_size}\n"
+            if stm32_usb:
+                config += "CONFIG_ZF_USB_HID=y\n"
         self.write("firmware-build/zephyr/.config", config)
         if wifi:
             self.write("firmware-build/zephyr/.config", config + "CONFIG_ZF_WIFI=y\n")
         identity_storage = storage if identity_storage is None else identity_storage
-        image_name = "zephyr.bin" if board.startswith("esp32") else "zephyr.uf2"
+        image_name = "zephyr.uf2" if board.startswith("pico") else "zephyr.bin"
         image_hash = hashlib.sha256((self.build / "zephyr" / image_name).read_bytes()).hexdigest()
         elf_hash = hashlib.sha256((self.build / "zephyr/zephyr.elf").read_bytes()).hexdigest()
         identity = (
@@ -168,13 +182,15 @@ class FirmwarePackageTests(unittest.TestCase):
             "pico_w": "rpi_pico/rp2040/w",
             "pico2": "rpi_pico2/rp2350a/m33",
             "pico2_w": "rpi_pico2/rp2350a/m33/w",
+            "blackpill_f411ce": "blackpill_f411ce/stm32f411xe",
+            "nucleo_h753zi": "nucleo_h753zi/stm32h753xx",
         }
         for board, target in boards.items():
             storage_profiles = ("sd-spi", "none") if board == "esp32c6" else ("sdmmc", "sd-spi", "none")
             for storage in storage_profiles:
                 with self.subTest(board=board, storage=storage):
                     package = self.package(board, target, storage)
-                    image = "zephyr.bin" if board in ("esp32s3", "esp32c6") else "zephyr.uf2"
+                    image = "zephyr.uf2" if board.startswith("pico") else "zephyr.bin"
                     self.assertEqual({path.name for path in package.iterdir()},
                                      {image, "zephyr.elf", "BUILD-INFO.txt", "LICENSE", "licenses", "build-inputs"})
                     self.assertEqual((package / image).read_text(), "fixture")
@@ -189,6 +205,21 @@ class FirmwarePackageTests(unittest.TestCase):
                     info = (package / "BUILD-INFO.txt").read_text()
                     for value in (target, storage, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "0.1.0"):
                         self.assertIn(value, info)
+
+    def test_stm32_package_rejects_wrong_flash_layout_missing_hid_and_wireless(self):
+        cases = (
+            ({"stm32_flash_size": 1024}, "CONFIG_FLASH_SIZE=512"),
+            ({"stm32_load_offset": "0x20000"}, "CONFIG_FLASH_LOAD_OFFSET=0x0"),
+            ({"stm32_usb": False}, "CONFIG_ZF_USB_HID"),
+            ({"wifi": True}, "must not include CONFIG_ZF_WIFI"),
+        )
+        for options, error in cases:
+            with self.subTest(options=options):
+                result, package = self.run_package(
+                    "blackpill_f411ce", "blackpill_f411ce/stm32f411xe", storage="none", **options)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertFalse(package.exists())
 
     def test_package_uses_built_identity_instead_of_packaging_environment(self):
         image = b"built firmware image"
@@ -328,10 +359,11 @@ class ReleaseArchiveTests(unittest.TestCase):
             packages = root / "build/packages"
             packages.mkdir(parents=True)
             expected = {}
-            for board in ("esp32s3", "esp32c6", "pico", "pico_w", "pico2", "pico2_w"):
+            for board in ("esp32s3", "esp32c6", "pico", "pico_w", "pico2", "pico2_w",
+                          "blackpill_f411ce", "nucleo_h753zi"):
                 for storage in (("sd-spi", "none") if board == "esp32c6" else ("sdmmc", "sd-spi", "none")):
                     artifact = root / f"build/firmware-packages/zephyrforge-{board}-{storage}-software-build"
-                    image = "zephyr.bin" if board in ("esp32s3", "esp32c6") else "zephyr.uf2"
+                    image = "zephyr.uf2" if board.startswith("pico") else "zephyr.bin"
                     contents = {
                         image: f"{board}-{storage}".encode(),
                         "zephyr.elf": f"{board}-{storage}-elf".encode(),

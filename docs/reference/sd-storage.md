@@ -34,11 +34,20 @@ keep hardware configuration and reported allocation consistent; validate the new
 | Requested SPI ceiling | 25 MHz | 25 MHz | 25 MHz |
 | Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Not supported | Default drive; Schmitt-trigger inputs |
 
-Requested ceilings are not measured runtime clocks or throughput. Every image uses the `zephyr,sdmmc-disk` disk
+Requested ceilings are not measured runtime clocks or throughput. Non-STM32 native images and all SPI images use the `zephyr,sdmmc-disk` disk
 layer with disk name `SD` and FatFs mounted at `/SD:`, and enables GPIO/pinctrl, disk access, the SDMMC disk driver,
 the filesystem API and FatFs. SPI images select `CONFIG_SPI_SDHC`.
 Both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` are explicitly
 disabled: the application cannot automatically format a failed mount or call FatFs mkfs through these options.
+
+STM32 native images instead use Zephyr's `st,stm32-sdmmc` disk controller (`CONFIG_SDMMC_STM32`), with disk name
+`SD`, four-bit transfers and the same FatFs/ownership services. The generic STM32 SDHC SDIO-I/O driver is not used.
+The approved STM32 patch provides raw CID reporting and bounded transfer/card-ready waits. Completion timeout
+is 1 second plus 250 ms per block, capped at 30 seconds; card-ready polling is bounded to 1 second.
+Timeouts fence data/IDMA requests, deinitialize the controller, invalidate media and return an error without replay.
+Both STM32 native images use interrupt transfers, not DMA; H753 enables hardware flow control.
+Their configured transfer clock is 24 MHz from a 48 MHz PLLQ source. SPI1 images request 25 MHz through the shared
+generic SPI SD stack. No-storage images include neither path.
 
 ### Pico PIO resources
 
@@ -49,7 +58,7 @@ enabled together with Zephyr's RP DMA driver, which does not coordinate channel 
 
 ### Clock negotiation
 
-Native SDMMC starts with a one-bit bus at the probing clock and negotiates the card's advertised capabilities.
+The generic Zephyr SD stack starts native SDMMC with a one-bit bus at the probing clock and negotiates capabilities.
 Cards that accept High Speed mode can use the board's native ceiling; cards without that support remain at the
 legacy clock, at most 25 MHz requested. Zephyr's SD stack widens the bus to four bits only after a card accepts
 High Speed, so a card without High Speed transfers data on DAT0 alone.
@@ -64,6 +73,8 @@ A card's write-speed class does not determine its negotiated bus clock.
 Keep the ESP32-S3 10 mA pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
 set `max-bus-freq = <25000000>` in the native board overlay and rebuild rather than replaying failed writes.
 On the Pico boards that setting withdraws High Speed, leaving cards on the one-bit legacy bus.
+The STM32 HAL-backed native disk path separately initializes the card and configures four-bit, standard-speed
+24 MHz transfers; it does not depend on the generic stack's High Speed widening rule.
 
 ## Boot and runtime mount lifecycle
 
@@ -117,7 +128,8 @@ The optional benchmark runs on the storage worker; see
 The worker writes a deterministic pattern to `SD:/EFTEST.BIN`, closes it, reads and verifies it, then removes the
 file. An existing file of that name is never overwritten or removed. The volume must already be mounted for firmware.
 Free-space checks reserve the requested size plus one configured chunk. The benchmark uses a configurable
-internal-RAM buffer, 32 KiB by default; its final transfer is shortened to match the requested file length exactly.
+internal-RAM buffer, 4 KiB by default on Blackpill and 32 KiB elsewhere; its final transfer is shortened to match
+the requested file length exactly.
 
 ### Admission, progress and timing
 

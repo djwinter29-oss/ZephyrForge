@@ -1,0 +1,3 @@
+description: Native console with STM32 pin metadata for production board snapshot tests
+compatible: "test,stm32-console"
+include: ["zephyr,native-pty-uart.yaml", pinctrl-device.yaml]

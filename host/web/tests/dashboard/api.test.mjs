@@ -50,6 +50,10 @@ test("status validates lifecycle and admission facts before allowing any transit
     wireless: { ssid: "saved", ssid_hex: "7361766564", wifi_enabled: true, ble_enabled: false,
       ble_key_configured: false, tcp_cli_enabled: false } };
   assert.equal(statusResponse(valid), valid);
+  const stm32 = statusResponse({ ...valid, hardware: { capabilities: 2, mcu_id: 5 },
+    board_configuration: { ...valid.board_configuration, monitor_uart_index: 2 } });
+  assert.equal(stm32.hardware.mcu_id, 5);
+  assert.equal(stm32.board_configuration.monitor_uart_index, 2);
   const disconnected = { ...valid, connected: false, settings_supported: false,
     hardware: null, runtime: null, memory: null, board_configuration: null, self_test: null, wireless: null };
   assert.equal(statusResponse(disconnected), disconnected);

@@ -274,8 +274,8 @@ class ZephyrForgeHid:
     @_serialized
     def set_settings(self, settings: dict[str, object]) -> BootSettings:
         self._require_open()
-        self._require(CAP_SAVE_SETTINGS, "persistent settings are unavailable on this firmware")
-        settings = self._complete_settings(settings)
+        identity = self._require(CAP_SAVE_SETTINGS, "persistent settings are unavailable on this firmware")
+        settings = self._complete_settings(settings, identity["mcu_id"])
         command = build_settings_command_report(settings, self._next_transaction_id())
         result = self._execute_control(command, ControlOpcode.SAVE_SETTINGS)
         self._require_completed(result, "Settings")
@@ -284,9 +284,9 @@ class ZephyrForgeHid:
             raise ProtocolError("Firmware did not confirm the requested settings")
         return saved
 
-    def _complete_settings(self, settings: dict[str, object]) -> dict[str, object]:
+    def _complete_settings(self, settings: dict[str, object], mcu_id: int | None = None) -> dict[str, object]:
         """ZephyrForge has no TCP CLI, so its saved switch is always clear."""
-        validate_settings(settings)
+        validate_settings(settings, mcu_id)
         return {**settings, "tcp_cli_enabled": False}
 
     @_serialized

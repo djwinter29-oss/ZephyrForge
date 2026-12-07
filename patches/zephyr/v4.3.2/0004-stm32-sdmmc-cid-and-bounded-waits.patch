@@ -1,0 +1,197 @@
+diff --git a/drivers/disk/sdmmc_stm32.c b/drivers/disk/sdmmc_stm32.c
+index ed3f9a75..313f73fb 100644
+--- a/drivers/disk/sdmmc_stm32.c
++++ b/drivers/disk/sdmmc_stm32.c
+@@ -16,6 +16,7 @@
+ #include <zephyr/drivers/reset.h>
+ #include <zephyr/logging/log.h>
+ #include <zephyr/irq.h>
++#include <zephyr/sys/byteorder.h>
+ #include <soc.h>
+ #include <stm32_ll_rcc.h>
+ 
+@@ -105,6 +106,7 @@ struct stm32_sdmmc_priv {
+ 	struct k_sem sync;
+ 	HandleTypeDef hsd;
+ 	int status;
++	bool cid_valid; /* hsd.CID was read by the current successful initialization */
+ 	struct k_work work;
+ 	struct gpio_callback cd_cb;
+ 	struct gpio_dt_spec cd;
+@@ -398,6 +400,7 @@ static int stm32_sdmmc_access_init(struct disk_info *disk)
+ 	}
+ 
+ 	priv->status = DISK_STATUS_UNINIT;
++	priv->cid_valid = false;
+ 
+ #if STM32_SDMMC_USE_DMA
+ 	err = stm32_sdmmc_dma_init(priv);
+@@ -449,6 +452,7 @@ static int stm32_sdmmc_access_init(struct disk_info *disk)
+ 	stm32_sdmmc_fc_enable(priv);
+ #endif
+ 
++	priv->cid_valid = true;
+ 	priv->status = DISK_STATUS_OK;
+ 	return 0;
+ error:
+@@ -490,6 +494,7 @@ static int stm32_sdmmc_access_deinit(struct stm32_sdmmc_priv *priv)
+ 	stm32_sdmmc_pwr_off(priv);
+ 
+ 	priv->status = DISK_STATUS_UNINIT;
++	priv->cid_valid = false;
+ 	return 0;
+ }
+ 
+@@ -510,6 +515,64 @@ static int stm32_sdmmc_is_card_in_transfer(HandleTypeDef *hsd)
+ #endif
+ }
+ 
++#define STM32_SDMMC_READY_TIMEOUT_MS 1000
++#define STM32_SDMMC_BLOCK_TIMEOUT_MS 250
++#define STM32_SDMMC_MAX_TIMEOUT_MS 30000
++
++/*
++ * Fence a transfer that did not complete: the caller's buffer may still be accessed by the
++ * data path or interrupt handler, so stop it, mask interrupts and power the controller down
++ * before returning. HAL abort alone can return early with the data path still enabled.
++ */
++static int stm32_sdmmc_fail_transfer(struct stm32_sdmmc_priv *priv, const char *op)
++{
++	MMC_TypeDef *sdmmcx = priv->hsd.Instance;
++
++	LOG_ERR("sd %s timed out, disabling medium", op);
++#ifdef CONFIG_SDMMC_STM32_EMMC
++	(void)HAL_MMC_Abort(&priv->hsd);
++#else
++	(void)HAL_SD_Abort(&priv->hsd);
++#endif
++	sdmmcx->MASK = 0U;
++	sdmmcx->DCTRL = 0U;
++#ifdef SDMMC_IDMA_IDMAEN
++	sdmmcx->IDMACTRL = 0U;
++#endif
++	k_sem_reset(&priv->sync);
++	if (stm32_sdmmc_access_deinit(priv) != 0) {
++		priv->status = DISK_STATUS_UNINIT;
++		priv->cid_valid = false;
++	}
++	return -ETIMEDOUT;
++}
++
++static int stm32_sdmmc_wait_transfer_ready(struct stm32_sdmmc_priv *priv)
++{
++	int64_t end = k_uptime_get() + STM32_SDMMC_READY_TIMEOUT_MS;
++
++	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
++		if (k_uptime_get() >= end) {
++			return -ETIMEDOUT;
++		}
++		k_msleep(1);
++	}
++	return 0;
++}
++
++static int stm32_sdmmc_wait_transfer(struct stm32_sdmmc_priv *priv, uint32_t num_sector,
++				     const char *op)
++{
++	int64_t ms = STM32_SDMMC_READY_TIMEOUT_MS +
++		     (int64_t)num_sector * STM32_SDMMC_BLOCK_TIMEOUT_MS;
++	k_timeout_t timeout = K_MSEC(MIN(ms, STM32_SDMMC_MAX_TIMEOUT_MS));
++
++	if (k_sem_take(&priv->sync, timeout) != 0) {
++		return stm32_sdmmc_fail_transfer(priv, op);
++	}
++	return 0;
++}
++
+ static int stm32_sdmmc_read_blocks(HandleTypeDef *hsd, uint8_t *data_buf,
+ 				   uint32_t start_sector, uint32_t num_sector)
+ {
+@@ -559,12 +622,16 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
+ 	}
+ #endif
+ 
++	k_sem_reset(&priv->sync);
+ 	err = stm32_sdmmc_read_blocks(&priv->hsd, data_buf, start_sector, num_sector);
+ 	if (err != 0) {
+ 		goto end;
+ 	}
+ 
+-	k_sem_take(&priv->sync, K_FOREVER);
++	err = stm32_sdmmc_wait_transfer(priv, num_sector, "read");
++	if (err != 0) {
++		goto end;
++	}
+ 
+ #if STM32_SDMMC_USE_DMA_SHARED
+ 	if (HAL_DMA_DeInit(&priv->dma_txrx_handle) != HAL_OK) {
+@@ -579,7 +646,9 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
+ 		goto end;
+ 	}
+ 
+-	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
++	err = stm32_sdmmc_wait_transfer_ready(priv);
++	if (err != 0) {
++		err = stm32_sdmmc_fail_transfer(priv, "ready");
+ 	}
+ 
+ end:
+@@ -638,12 +707,16 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
+ 	}
+ #endif
+ 
++	k_sem_reset(&priv->sync);
+ 	err = stm32_sdmmc_write_blocks(&priv->hsd, (uint8_t *)data_buf, start_sector, num_sector);
+ 	if (err != 0) {
+ 		goto end;
+ 	}
+ 
+-	k_sem_take(&priv->sync, K_FOREVER);
++	err = stm32_sdmmc_wait_transfer(priv, num_sector, "write");
++	if (err != 0) {
++		goto end;
++	}
+ 
+ #if STM32_SDMMC_USE_DMA_SHARED
+ 	if (HAL_DMA_DeInit(&priv->dma_txrx_handle) != HAL_OK) {
+@@ -659,7 +732,9 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
+ 		goto end;
+ 	}
+ 
+-	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
++	err = stm32_sdmmc_wait_transfer_ready(priv);
++	if (err != 0) {
++		err = stm32_sdmmc_fail_transfer(priv, "ready");
+ 	}
+ 
+ end:
+@@ -702,6 +777,21 @@ static int stm32_sdmmc_access_ioctl(struct disk_info *disk, uint8_t cmd,
+ 	case DISK_IOCTL_GET_ERASE_BLOCK_SZ:
+ 		*(uint32_t *)buff = 1;
+ 		break;
++	case DISK_IOCTL_GET_SD_CID:
++#ifdef CONFIG_SDMMC_STM32_EMMC
++		return -ENOTSUP;
++#else
++		if (buff == NULL) {
++			return -EINVAL;
++		}
++		if (priv->status != DISK_STATUS_OK || !priv->cid_valid) {
++			return -ENODATA;
++		}
++		for (int i = 0; i < 4; i++) {
++			sys_put_be32(priv->hsd.CID[i], (uint8_t *)buff + i * 4);
++		}
++		break;
++#endif
+ 	case DISK_IOCTL_CTRL_SYNC:
+ 		/* we use a blocking API, so nothing to do for sync */
+ 		break;
+@@ -964,6 +1054,7 @@ static struct stm32_pclken pclken_sdmmc[] = STM32_DT_INST_CLOCKS(0);
+ 
+ static struct stm32_sdmmc_priv stm32_sdmmc_priv_1 = {
+ 	.irq_config = stm32_sdmmc_irq_config_func,
++	.status = DISK_STATUS_UNINIT,
+ 	.hsd = {
+ 		.Instance = (MMC_TypeDef *)DT_INST_REG_ADDR(0),
+ 		.Init.ClockEdge = SDMMC_CLOCK_EDGE_RISING,

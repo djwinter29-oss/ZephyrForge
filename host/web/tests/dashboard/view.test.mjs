@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeStatus, renderStatus as renderServerStatus } from "../../src/js/dashboard/view.mjs";
+import { initializeSettings, normalizeStatus, renderStatus as renderServerStatus } from "../../src/js/dashboard/view.mjs";
 import { operationState } from "../../src/js/dashboard/operation-state.mjs";
 import { statusResponse } from "../../src/js/dashboard/api.mjs";
 
@@ -66,6 +66,37 @@ test("SPI boards show four bus signals and retain card detection", () => withDoc
   assert.equal(el("#board-storage-title").textContent, "Storage (SPI)");
   assert.deepEqual(el("#board-storage-pins").children.map(row => row.children.map(cell => cell.textContent)),
     [["SCK", "MOSI", "MISO", "CS", "Card detect"], ["GPIO12", "GPIO11", "GPIO13", "GPIO10", "GPIO8"]]);
+}));
+
+test("STM32 settings use the fixed build clock and decode multi-port pin assignments", () => withDocument(el => {
+  const state = snapshot();
+  state.hardware = { ...state.hardware, board_model: 7, mcu_id: 5, mcu: "STM32F411", capabilities: 0x8e };
+  const configuration = { ...state.settings, system_clock_mhz: 0, monitor_uart_index: 2,
+    monitor_uart_tx_gpio: 2, monitor_uart_rx_gpio: 3,
+    storage_gpios: [5, 0x17, 0x2d, 0x70, 255, 255], card_detect_gpio: 0x71 };
+  initializeSettings({ ...state, settings: configuration });
+  renderServerStatus({ ...state, settings_supported: true, board_configuration: configuration });
+  assert.deepEqual(el("#settings-clock").children.map(option => [option.value, option.textContent]),
+    [["0", "Default (96 MHz)"]]);
+  assert.deepEqual(el("#board-uart").children.map(row => row.children.map(cell => cell.textContent)),
+    [["TX", "RX"], ["PA2", "PA3"]]);
+  assert.deepEqual(el("#board-storage-pins").children.map(row => row.children.map(cell => cell.textContent)),
+    [["SCK", "MOSI", "MISO", "CS", "Card detect"], ["PA5", "PB7", "PC13", "PH0", "PH1"]]);
+}));
+
+test("STM32 build-clock options remain default-only for an unspecified board model", () => withDocument(el => {
+  for (const [mcuId, mcu, label] of [
+    [5, "STM32F411", "Default (96 MHz)"],
+    [6, "STM32H753", "Default (480 MHz)"],
+  ]) {
+    const state = snapshot();
+    state.hardware = { ...state.hardware, board_model: 0, mcu_id: mcuId, mcu, capabilities: 0x16 };
+    const configuration = { ...state.settings, system_clock_mhz: 0 };
+    initializeSettings({ ...state, settings: configuration });
+    renderServerStatus({ ...state, settings_supported: true, board_configuration: configuration });
+    assert.deepEqual(el("#settings-clock").children.map(option => [option.value, option.textContent]),
+      [["0", label]]);
+  }
 }));
 
 test("presentation uses the supplied operation projection consistently without reconstructing admission", () =>

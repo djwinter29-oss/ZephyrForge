@@ -11,6 +11,7 @@ every combination has passed physical tests; see [recorded coverage](../validati
 | [ESP32-C6-DevKitC-1 N8](#esp32-c6-devkitc-1-n8) | Authenticated BLE after [commissioning](../guides/esp32c6-commissioning.md) | SPI or none |
 | [Pico, Pico 2](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
 | [Pico W, Pico 2 W](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
+| [Blackpill F411CE, NUCLEO-H753ZI](#stm32-targets) | USB HID | Four-bit SDMMC, SPI, or none |
 
 For storage, follow [SD-card wiring](sd-card-wiring.md), then [prepare and use the card](../guides/sd-card.md).
 
@@ -96,3 +97,25 @@ Native SD uses PIO1.
 Pico images do not control the onboard LED or, by default, save settings. They keep the build clock: 125 MHz on RP2040,
 150 MHz on RP2350. SD-enabled images reserve GP2-GP8 and disable default I2C0 (GP4/GP5) and I2C1 (GP6/GP7)
 assignments. Card detect is active-high with no MCU pull; the breakout must drive or bias it.
+
+## STM32 targets
+
+| Board | Zephyr target | CPU build clock | Main SRAM bank reported | Internal flash |
+| --- | --- | --- | --- | --- |
+| WeAct Blackpill F411CE | `blackpill_f411ce/stm32f411xe` | 96 MHz | 128 KiB | 512 KiB |
+| NUCLEO-H753ZI | `nucleo_h753zi/stm32h753xx` | 480 MHz | 512 KiB AXI SRAM | 2 MiB |
+
+Use the exact MCU variant: F401 Blackpill images are not compatible. Both boards use native USB HID, with optional
+MSC in storage images, and have no Wi-Fi/BLE or addressable LED control. Python, .NET and Direct use the same
+USB report contract. The CPU clock is fixed by the build; only the default stored clock profile is accepted.
+The H753's other SRAM, DTCM and ITCM banks are not included in the dashboard's reservation accounting.
+
+Blackpill uses its USB connector for management and USART2 PA2 TX / PA3 RX for a 115200 baud, 8N1 console.
+USART1 is disabled because PA9 is used by native SDIO. NUCLEO uses the MCU's native USB connector, not the ST-LINK
+connector, for management; USART3 PD8 TX / PD9 RX provides the 115200 baud, 8N1 ST-LINK console.
+Both retain PA11 D- / PA12 D+ and SWD PA13 / PA14. Disconnect adapter supply outputs when using an external UART
+adapter; connect only 3.3 V signals and ground.
+
+SD wiring is defined in the [wiring guide](sd-card-wiring.md#stm32-targets). Source builds use
+[SWD flashing](../guides/flashing.md#stm32-images); the final 128 KiB flash sector is reserved for
+[boot settings](../reference/boot-settings.md#flash-reservation). Settings saving is opt-in and unqualified.

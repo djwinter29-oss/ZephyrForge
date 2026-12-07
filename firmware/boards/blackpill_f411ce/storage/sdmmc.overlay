@@ -1,0 +1,22 @@
+/* Blackpill SDIO: PB15 CLK, PA6 CMD, PB4/PA8/PA9/PB5 DAT0-DAT3, PB1 detect (active low, pull-up). */
+#include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
+
+/ {
+	aliases {
+		zephyrforge-sd = &sdmmc1;
+	};
+	zephyr,user {
+		sd-detect-gpios = <&gpiob 1 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+};
+
+&sdmmc1 {
+	status = "okay";
+	pinctrl-0 = <&sdio_ck_pb15 &sdio_cmd_pa6 &sdio_d0_pb4 &sdio_d1_pa8 &sdio_d2_pa9 &sdio_d3_pb5>;
+	pinctrl-names = "default";
+	disk-name = "SD";
+	bus-width = <4>;
+	clk-div = <0>;
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+};

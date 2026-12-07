@@ -26,9 +26,9 @@ config ZF_LED
 config ZF_STORAGE
 	bool "SD card storage"
 	default y
-	depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
+	depends on DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED || DT_HAS_ST_STM32_SDMMC_ENABLED
 	select DISK_ACCESS
-	select SDHC
+	select SDHC if DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED
 	select FILE_SYSTEM
 	select FAT_FILESYSTEM_ELM
 	select FS_FATFS_EXFAT
@@ -54,6 +54,7 @@ config ZF_STORAGE_BENCHMARK
 
 config ZF_STORAGE_BENCHMARK_CHUNK_SIZE
 	int "Storage benchmark transfer size"
+	default 4096 if SOC_STM32F411XE
 	default 32768
 	range 4096 32768
 	depends on ZF_STORAGE_BENCHMARK
@@ -169,6 +170,12 @@ endmenu
 
 # Subsystem defaults for enabled modules. They precede the Zephyr tree, so they take priority over its defaults
 # while project and board .conf files can still override them.
+
+config USE_DT_CODE_PARTITION
+	default y if BOARD_BLACKPILL_F411CE || BOARD_NUCLEO_H753ZI
+
+config SDMMC_STM32_HWFC
+	default y if BOARD_NUCLEO_H753ZI
 
 if ZF_USB_HID
 config USBD_THREAD_STACK_SIZE

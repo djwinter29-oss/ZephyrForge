@@ -6,7 +6,7 @@
 - **Qualify an ESP32-S3-DevKitC-1 N16R8 image:** follow the [test stages](#test-stages), including the software gate
   and manual matrices. Add results to the dated [validation records](README.md#validation-records).
 
-For C6 and Pico, start with the bounded [board-specific procedures](#adapting-checks-to-other-boards).
+For C6, Pico and STM32, start with the bounded [board-specific procedures](#adapting-checks-to-other-boards).
 Approve their scope and budgets separately; the S3 procedure and results do not qualify those targets.
 
 ## Test stages
@@ -351,3 +351,23 @@ damaged volume on a computer; firmware must not repair it or replay an uncertain
 For W radio checks, follow the [temporary-join workflow](../guides/wireless.md#wi-fi) and use an image configured
 for the approved [regulatory region](../development/firmware-build.md#raspberry-pi-pico-family). Saved-network and
 reboot-persistence tests apply only if settings save was explicitly enabled and separately qualified.
+
+### STM32 USB candidates
+
+Identify Blackpill F411CE or NUCLEO-H753ZI and qualify each claimed `sdmmc`, `sd-spi`, and `none` image separately.
+Run the STM32 native boundary tests and retain the target image, receipt, configuration and flash limits before
+separately authorized [SWD flashing](../guides/flashing.md#stm32-images).
+Use the [STM32 wiring](../hardware/sd-card-wiring.md#stm32-targets), including external native CMD/data pull-ups
+and active-low detect. Verify USB on the MCU connector, UART pin allocation, stable UID, actual CPU clock and
+main-bank SRAM accounting in Python, .NET and Direct.
+
+Apply the SD/MSC and USB reconnect matrices above with target-approved response/resource budgets and multiple cards.
+Include boot-present, boot-absent, insertion/removal, failed mount, handoff/return and OS-copy/hash checks; `none`
+must refuse storage commands without exposing a LUN. With separate fault approval, test missing transfer completion
+and stuck card-ready recovery: report a bounded error, never replay an uncertain write, and require explicit
+reconciliation before another state-changing command. Measure the physical bus clock rather than infer it from
+the reported configuration.
+
+Wi-Fi/BLE and LED tests are not applicable. Settings saving is absent by default; an opt-in writer requires its
+own erase/program/interruption and endurance qualification for the 128 KiB settings sector. Neither board inherits
+the other's flash, interrupt, cache, USB, pin or timing evidence.

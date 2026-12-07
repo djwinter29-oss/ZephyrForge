@@ -11,9 +11,10 @@ wireless setup, and optional SD storage. You add your application's peripherals 
 
 The dashboards connect over USB HID or authenticated Bluetooth LE, depending on the board. UART carries console
 logs and a diagnostic shell, not dashboard management; Espressif boards also use it for flashing, while Pico boards
-flash UF2 over USB.
+flash UF2 over USB. STM32 boards use SWD for source-build flashing.
 
-The primary target is ESP32-S3-DevKitC-1 N16R8; ESP32-C6 and Raspberry Pi Pico variants are also available.
+The primary target is ESP32-S3-DevKitC-1 N16R8; ESP32-C6, Raspberry Pi Pico, Blackpill F411CE and
+NUCLEO-H753ZI variants are also available.
 Check [boards and connections](docs/hardware/README.md) for exact models, memory requirements, and supported links.
 
 ## Start here

@@ -16,6 +16,15 @@ LOG_MODULE_DECLARE(zf_storage, LOG_LEVEL_INF);
 #define DISK_NAME ZF_STORAGE_DISK_NAME
 #if IS_ENABLED(CONFIG_SPI_SDHC)
 #define BUS_CLOCK_HZ DT_PROP(DT_ALIAS(zephyrforge_sd), spi_max_frequency)
+#elif IS_ENABLED(CONFIG_SDMMC_STM32)
+#define SDMMC_SOURCE_HZ (DT_PROP(DT_NODELABEL(clk_hse), clock_frequency) / \
+			DT_PROP(DT_NODELABEL(pll), div_m) * DT_PROP(DT_NODELABEL(pll), mul_n) / \
+			DT_PROP(DT_NODELABEL(pll), div_q))
+#if IS_ENABLED(CONFIG_SOC_SERIES_STM32H7X)
+#define BUS_CLOCK_HZ (SDMMC_SOURCE_HZ / (2u * DT_PROP(DT_ALIAS(zephyrforge_sd), clk_div)))
+#else
+#define BUS_CLOCK_HZ (SDMMC_SOURCE_HZ / (DT_PROP(DT_ALIAS(zephyrforge_sd), clk_div) + 2u))
+#endif
 #else
 #define BUS_CLOCK_HZ DT_PROP(DT_ALIAS(zephyrforge_sd), max_bus_freq)
 #endif

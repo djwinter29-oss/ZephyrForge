@@ -1,0 +1,30 @@
+/ {
+	rcc: rcc {
+		compatible = "vnd,zf-fake-ctrl";
+		#clock-cells = <2>;
+	};
+
+	intc: intc {
+		compatible = "vnd,zf-fake-intc";
+		interrupt-controller;
+		#interrupt-cells = <2>;
+	};
+
+	rstctl: rstctl {
+		compatible = "vnd,zf-fake-reset";
+		#reset-cells = <1>;
+	};
+
+	sdmmc: sdmmc@10000000 {
+		compatible = "st,stm32-sdmmc";
+		reg = <0x10000000 0x400>;
+		clocks = <&rcc 1 2>;
+		resets = <&rstctl 3>;
+		interrupt-parent = <&intc>;
+		interrupts = <5 0>;
+		pinctrl-0 = <>;
+		pinctrl-names = "default";
+		disk-name = "SD";
+		status = "okay";
+	};
+};

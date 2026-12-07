@@ -29,6 +29,11 @@
     "notice": "LICENSE.TXT",
     "decision": "preserve-upstream-notices"
   },
+  "hal_stm32": {
+    "revision": "286dd285b5bb4fddafdfff27b5405264e5a61bfe",
+    "notice": "LICENSE",
+    "decision": "preserve-upstream-notices"
+  },
   "mbedtls": {
     "revision": "98f8d6e60414eddaf0d3f5b1320478bc66748668",
     "notice": "LICENSE",

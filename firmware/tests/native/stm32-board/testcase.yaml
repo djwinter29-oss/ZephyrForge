@@ -1,0 +1,10 @@
+tests:
+  zephyrforge.stm32.board.spi:
+    platform_allow: [native_sim/native/64]
+    tags: [platform, stm32]
+  zephyrforge.stm32.board.sdmmc:
+    platform_allow: [native_sim/native/64]
+    tags: [platform, stm32]
+    extra_args:
+      - ZF_TEST_NATIVE_SD=ON
+      - DTC_OVERLAY_FILE=app.overlay;native.overlay

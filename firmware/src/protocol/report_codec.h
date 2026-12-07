@@ -19,7 +19,7 @@ typedef struct {
 	uint8_t mcu; /**< ZF_MCU_* family of this image. */
 	uint8_t board_model; /**< ZF_BOARD_* model of this image. */
 	uint8_t capabilities; /**< ZF_CAP_* bits implemented by this image. */
-	uint32_t ram_total_bytes; /**< Total core RAM capacity. */
+	uint32_t ram_total_bytes; /**< Internal SRAM capacity covered by the image's reservation accounting. */
 	uint32_t ram_reserved_bytes; /**< Linked core RAM regions. */
 } zf_identity_t;
 
@@ -29,7 +29,7 @@ typedef struct {
 	bool flash_available; /**< Module flash capacity was read successfully. */
 	uint32_t psram_total_bytes; /**< Detected PSRAM chip capacity. */
 	uint32_t psram_reserved_bytes; /**< Linked PSRAM regions, including permanent heap pools. */
-	uint32_t flash_total_bytes; /**< Detected module SPI flash capacity; not free filesystem space. */
+	uint32_t flash_total_bytes; /**< Detected internal or module flash capacity; not free filesystem space. */
 } zf_memory_inventory_t;
 
 /** Saved configuration and hardware pin allocation. */

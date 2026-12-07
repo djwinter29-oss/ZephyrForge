@@ -1,0 +1,5 @@
+description: Fake reset controller for the STM32 disk driver test
+compatible: "vnd,zf-fake-reset"
+include: base.yaml
+reset-cells:
+  - id

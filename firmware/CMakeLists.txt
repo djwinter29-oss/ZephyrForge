@@ -4,7 +4,7 @@ project(zephyrforge)
 if(NOT CONFIG_ZF_STORAGE AND
    (CONFIG_USBD_MSC_CLASS OR CONFIG_DISK_ACCESS OR CONFIG_DISK_DRIVER_SDMMC OR CONFIG_FILE_SYSTEM OR
     CONFIG_FAT_FILESYSTEM_ELM OR CONFIG_FS_FATFS_EXFAT OR CONFIG_SDHC OR CONFIG_SPI_SDHC OR
-    CONFIG_ZF_SDHC_RPI_PICO_PIO))
+    CONFIG_ZF_SDHC_RPI_PICO_PIO OR CONFIG_SDMMC_STM32))
   message(FATAL_ERROR
     "SD storage subsystems are owned by CONFIG_ZF_STORAGE; partial storage configuration is not supported")
 endif()
@@ -51,6 +51,21 @@ if(CONFIG_SOC_FAMILY_RPI_PICO)
   target_sources(app PRIVATE src/platform/soc_rpi_pico.c)
   target_sources_ifdef(CONFIG_ZF_SDHC_RPI_PICO_PIO app PRIVATE src/drivers/sdhc_rpi_pico_pio.c
     src/drivers/sdio_codec.c)
+elseif(CONFIG_SOC_FAMILY_STM32)
+  if(NOT CONFIG_USE_DT_CODE_PARTITION OR CONFIG_BOOTLOADER_MCUBOOT)
+    message(FATAL_ERROR "STM32 images boot directly from the code partition and reserve the settings sector")
+  endif()
+  if(CONFIG_BOARD_BLACKPILL_F411CE AND CONFIG_SOC_STM32F411XE)
+    set(zf_mcu ZF_MCU_STM32F411)
+    set(zf_board ZF_BOARD_BLACKPILL_F411CE)
+  elseif(CONFIG_BOARD_NUCLEO_H753ZI AND CONFIG_SOC_STM32H753XX)
+    set(zf_mcu ZF_MCU_STM32H753)
+    set(zf_board ZF_BOARD_NUCLEO_H753ZI)
+  else()
+    message(FATAL_ERROR "Unsupported STM32 board")
+  endif()
+  set(zf_sysclk_max_profile 0u)
+  target_sources(app PRIVATE src/platform/soc_stm32.c)
 else()
   if(CONFIG_SOC_ESP32S3)
     set(zf_mcu ZF_MCU_ESP32S3)
@@ -63,15 +78,17 @@ else()
     message(FATAL_ERROR "Unsupported Espressif SoC")
   endif()
   target_sources(app PRIVATE src/platform/soc_espressif.c)
-  if(DEFINED zf_sysclk_max_profile)
-    target_compile_definitions(app PRIVATE ZF_SYSCLK_MAX_PROFILE=${zf_sysclk_max_profile})
-  endif()
+endif()
+if(DEFINED zf_sysclk_max_profile)
+  target_compile_definitions(app PRIVATE ZF_SYSCLK_MAX_PROFILE=${zf_sysclk_max_profile})
+endif()
+if(CONFIG_ZF_BLUETOOTH OR CONFIG_SOC_FAMILY_STM32)
+  target_sources(app PRIVATE src/transport/sha256.c)
 endif()
 
 target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_driver.c
   src/wifi/wifi_policy.c src/wifi/wifi_scan_table.c)
-target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c src/transport/ble_auth.c
-  src/transport/sha256.c)
+target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c src/transport/ble_auth.c)
 target_compile_definitions(app PRIVATE ZF_MCU=${zf_mcu} ZF_BOARD_MODEL=${zf_board})
 
 target_sources_ifdef(CONFIG_ZF_STORAGE app PRIVATE src/storage/storage_service.c src/storage/storage_media.c

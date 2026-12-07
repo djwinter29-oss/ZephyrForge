@@ -180,18 +180,25 @@ CONTROL_FEATURE_SIZE = CONTROL_PAYLOAD_SIZE + 1
 
 REPORT_VERSION = 1
 
-MCU_NAMES = {1: "RP2040", 2: "RP2350", 3: "ESP32-S3", 4: "ESP32-C6"}
+MCU_NAMES = {1: "RP2040", 2: "RP2350", 3: "ESP32-S3", 4: "ESP32-C6", 5: "STM32F411", 6: "STM32H753"}
 
 BOARD_NAMES = {0: "Unknown / unspecified", 1: "ESP32-S3-DevKitC-1", 2: "Raspberry Pi Pico", 3: "Raspberry Pi Pico W",
-               4: "Raspberry Pi Pico 2", 5: "Raspberry Pi Pico 2 W", 6: "ESP32-C6-DevKitC-1"}
+               4: "Raspberry Pi Pico 2", 5: "Raspberry Pi Pico 2 W", 6: "ESP32-C6-DevKitC-1",
+               7: "WeAct Blackpill F411CE", 8: "NUCLEO-H753ZI"}
 
 PRODUCT_NAMES = {0: "Unspecified", 1: "PicoUart", 2: "PicoForge", 3: "ZephyrForge"}
 
 ZEPHYRFORGE_PRODUCT_ID = 3
 
-BOARD_MCUS = {1: 3, 2: 1, 3: 1, 4: 2, 5: 2, 6: 4}
+BOARD_MCUS = {1: 3, 2: 1, 3: 1, 4: 2, 5: 2, 6: 4, 7: 5, 8: 6}
 
 MCU_MAX_GPIO = {1: 29, 2: 47, 3: 48, 4: 30}
+
+# STM32 pins encode port index in the high nibble and pin number in the low nibble.
+MCU_VALID_ENCODED_GPIO = {
+    5: frozenset((*range(32), *range(45, 48), 112, 113)),
+    6: frozenset(range(114)),
+}
 
 # Pico 2 boards carry the 30-GPIO RP2350A package.
 BOARD_MAX_GPIO = {4: 29, 5: 29}
@@ -325,7 +332,7 @@ def is_object_dict(value: object) -> TypeGuard[dict[str, object]]:
     return isinstance(value, dict) and all(isinstance(key, str) for key in cast(dict[object, object], value))
 
 
-def validate_settings(settings: object) -> tuple[int, int, int]:
+def validate_settings(settings: object, mcu_id: int | None = None) -> tuple[int, int, int]:
     """Return clock, SD profile and radio enables (bit 0 Wi-Fi, bit 1 BLE) for the ZephyrForge profile."""
     if not is_object_dict(settings):
         raise InvalidRequest("boot settings must be an object")
@@ -335,6 +342,8 @@ def validate_settings(settings: object) -> tuple[int, int, int]:
     if (type(clock) is not int or clock not in CLOCK_PROFILES_MHZ or type(profile) is not int or profile != 0
             or type(radios) is not int or radios not in range(4)):
         raise InvalidRequest("unsupported boot settings value")
+    if mcu_id in (5, 6) and (clock != 0 or radios != 0):
+        raise InvalidRequest("STM32 boards support only the default clock and disabled radios")
     if "tcp_cli_enabled" in settings and type(settings["tcp_cli_enabled"]) is not bool:
         raise InvalidRequest("TCP CLI setting must be boolean")
     if settings.get("tcp_cli_enabled") is True:

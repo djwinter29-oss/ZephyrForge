@@ -1,0 +1,22 @@
+/* NUCLEO SDMMC1: PC12 CLK, PD2 CMD, PC8/PC9/PC10/PC11 DAT0-DAT3, PG2 detect (active low, pull-up). */
+#include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
+
+/ {
+	aliases {
+		zephyrforge-sd = &sdmmc1;
+	};
+	zephyr,user {
+		sd-detect-gpios = <&gpiog 2 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+};
+
+&sdmmc1 {
+	status = "okay";
+	pinctrl-0 = <&sdmmc1_ck_pc12 &sdmmc1_cmd_pd2 &sdmmc1_d0_pc8 &sdmmc1_d1_pc9 &sdmmc1_d2_pc10 &sdmmc1_d3_pc11>;
+	pinctrl-names = "default";
+	disk-name = "SD";
+	bus-width = <4>;
+	clk-div = <1>;
+	/* Interrupt transfers keep ordinary FatFs/USB buffers out of the IDMA/cache-coherency contract. */
+	/delete-property/ idma;
+};

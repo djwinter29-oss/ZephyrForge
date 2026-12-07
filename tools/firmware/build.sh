@@ -29,7 +29,7 @@ module_symbol()
 while (($#)); do
 	case "$1" in
 		--board)
-			(($# >= 2)) || { printf 'Error: --board requires esp32s3, esp32c6, pico, pico_w, pico2 or pico2_w.\n' >&2; exit 1; }
+			(($# >= 2)) || { printf 'Error: --board requires a supported board name (see --help).\n' >&2; exit 1; }
 			board="$2"; shift 2 ;;
 		--storage)
 			(($# >= 2)) || { printf 'Error: --storage requires sdmmc, sd-spi or none.\n' >&2; exit 1; }
@@ -67,6 +67,7 @@ while (($#)); do
 				'Usage: bash tools/firmware/build.sh [--board BOARD] [--storage PROFILE]' \
 				'       [--with MODULE | --without MODULE] (repeatable)' \
 				'       [--benchmark-chunk-size BYTES]' \
+				'       Boards: esp32s3 esp32c6 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
 				'       Modules: wifi bluetooth tcp-shell uart-shell cpu-load temperature' \
 				'               settings-save usb-hid usb-msc benchmark led'
 			exit 0 ;;
@@ -98,7 +99,11 @@ case "$board" in
 	pico_w) target=rpi_pico/rp2040/w; soc=rp2040 ;;
 	pico2) target=rpi_pico2/rp2350a/m33; soc=rp2350 ;;
 	pico2_w) target=rpi_pico2/rp2350a/m33/w; soc=rp2350 ;;
-	*) printf 'Error: --board must be esp32s3, esp32c6, pico, pico_w, pico2 or pico2_w.\n' >&2; exit 1 ;;
+	blackpill_f411ce) target=blackpill_f411ce/stm32f411xe; family="$board"; toolchain=arm-zephyr-eabi
+		build="${build/firmware/firmware-$board}" ;;
+	nucleo_h753zi) target=nucleo_h753zi/stm32h753xx; family="$board"; toolchain=arm-zephyr-eabi
+		build="${build/firmware/firmware-$board}" ;;
+	*) printf 'Error: unsupported --board: %s (see --help).\n' "$board" >&2; exit 1 ;;
 esac
 [[ "$board" != pico* ]] || family=rpi_pico
 # Overlays describe hardware: family board, Pico SoC flash layout, then SD card wiring. Kconfig enables each module

@@ -15,7 +15,7 @@ typedef enum {
 	ZF_SYSCLK_240MHZ = 3,  /**< 240 MHz. */
 } zf_sysclk_profile_t;
 
-/** Highest clock-profile ID accepted by this build; C6 builds cap it at 160 MHz. */
+/** Highest clock-profile ID accepted by this build; C6 caps at 160 MHz, fixed-clock STM32 accepts default only. */
 #ifndef ZF_SYSCLK_MAX_PROFILE
 #define ZF_SYSCLK_MAX_PROFILE 3u
 #endif

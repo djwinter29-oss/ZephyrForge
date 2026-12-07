@@ -801,6 +801,28 @@ esac
         self.assertIn("not native SDMMC", result.stderr)
         self.assertEqual(self.commands(), "")
 
+    def test_stm32_boards_select_all_storage_profiles_without_radio_or_pio_setup(self):
+        boards = {
+            "blackpill_f411ce": "blackpill_f411ce/stm32f411xe",
+            "nucleo_h753zi": "nucleo_h753zi/stm32h753xx",
+        }
+        for board, target in boards.items():
+            for storage, suffix, overlay in (
+                    ("sdmmc", "", f";boards/{board}/storage/sdmmc.overlay"),
+                    ("sd-spi", "-sd-spi", f";boards/{board}/storage/sd_spi.overlay"),
+                    ("none", "-no-storage", "")):
+                with self.subTest(board=board, storage=storage):
+                    self.log.write_text("")
+                    result = self.run_script("build.sh", "--board", board, "--storage", storage)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    commands = self.commands()
+                    self.assertIn(f"-b {target}", commands)
+                    self.assertIn(f"-d {self.root / 'build' / ('firmware-' + board + suffix)}", commands)
+                    self.assertIn(f"-DDTC_OVERLAY_FILE=boards/{board}/board.overlay{overlay} ", commands)
+                    self.assertIn("--toolchain arm-zephyr-eabi", commands)
+                    self.assertNotIn("west blobs fetch", commands)
+                    self.assertNotIn("check-pico-pio", commands)
+
     def test_esp32c6_spi_build_and_flash_use_their_own_profile(self):
         result = self.run_script("build.sh", "--board", "esp32c6", "--storage", "sd-spi")
         self.assertEqual(result.returncode, 0, result.stderr)

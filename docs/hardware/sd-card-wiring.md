@@ -12,7 +12,8 @@ the required external resistors. Check the socket/module resistors meet the bus 
 pull-ups are not a substitute. Do not pull up CLK.
 
 Jump to [ESP32-S3](#esp32-s3-devkitc-1-n16r8), [ESP32-C6](#esp32-c6-devkitc-1-n8), or
-[Pico](#raspberry-pi-pico-family), then [prepare and use the card](../guides/sd-card.md).
+[Pico](#raspberry-pi-pico-family), or [STM32](#stm32-targets), then
+[prepare and use the card](../guides/sd-card.md).
 
 Requested bus ceilings below are configuration values, not measured runtime clocks or throughput.
 The [SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration) explains controller limits;
@@ -85,3 +86,29 @@ Both default I2C0 and I2C1 pin assignments are disabled because their default GP
 For custom native wiring, DAT0-DAT3 must be four ascending consecutive GPIOs below GPIO32, CLK must be two GPIOs
 below DAT0 (modulo 32), and CMD must be another GPIO below GPIO32. Custom SPI wiring must use the selected
 controller's SCK, MOSI and MISO functions; CS is an ordinary GPIO.
+
+## STM32 targets
+
+Both boards support separate native four-bit, SPI1 and no-storage images. Native STM32 SDIO/SDMMC controllers
+operate SD memory cards; no SDIO peripheral/function interface is exposed.
+
+| SD signal / function | Blackpill native SDIO | Blackpill SPI1 | NUCLEO native SDMMC1 | NUCLEO SPI1 |
+| --- | --- | --- | --- | --- |
+| CLK / SCK | PB15 | PA5 | PC12 | PA5 |
+| CMD / MOSI | PA6 | PA7 | PD2 | PB5 |
+| DAT0 / MISO | PB4 | PA6 | PC8 | PA6 |
+| DAT1 | PA8 | Unused | PC9 | Unused |
+| DAT2 | PA9 | Unused | PC10 | Unused |
+| DAT3 / CS | PB5, data not CS | PB0, active-low CS | PC11, data not CS | PD14, active-low CS |
+| Card detect | PB1 | PB1 | PG2 | PG2 |
+| Supply / ground | 3V3 / GND | 3V3 / GND | 3V3 / GND | 3V3 / GND |
+
+Card detect is active-low with an internal pull-up: wire the insertion switch to ground, closing when inserted.
+An unwired detect input prevents mounting. There is no card power-control GPIO. Native data/CMD lines require
+the external pull-ups described above and a socket with bidirectional access to all four data lines.
+The F411 uses exposed alternate SDIO pins, not the PC8-PC12 allocation unavailable on this package.
+
+Native images configure a 24 MHz transfer clock; SPI images request a 25 MHz ceiling. These are not measured
+throughput results. Native transfers use interrupts rather than DMA. The NUCLEO Ethernet peripherals are disabled.
+On Blackpill, PA4 is held high to deselect an optional SPI flash sharing SPI1; confirm the footprint's chip select
+against the exact board revision before populating or using it. Keep USB, console, SWD and oscillator pins unchanged.

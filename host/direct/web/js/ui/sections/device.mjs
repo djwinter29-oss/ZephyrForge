@@ -36,7 +36,9 @@ export function deriveDeviceViewModel(state, dashboard = deriveDashboardViewMode
     ? String(Number((value / 1048576).toFixed(1))) : "--";
   const transport = hardware?.transport === "spi" ? "SPI" : "SDMMC";
   const signals = transport === "SPI" ? ["SCK", "MOSI", "MISO", "CS"] : ["CLK", "CMD", "DAT0", "DAT1", "DAT2", "DAT3"];
-  const pin = value => !config ? "--" : value === 255 || value == null ? "Unassigned" : `GPIO${value}`;
+  const pin = value => !config ? "--" : value === 255 || value == null ? "Unassigned"
+    : (hardware?.mcu_id === 5 || hardware?.mcu_id === 6)
+      ? `P${String.fromCharCode(65 + (value >> 4))}${value & 15}` : `GPIO${value}`;
   const storagePins = signals.map((_, index) => pin(config?.storage_gpios?.[index]));
   if (config?.card_detect_gpio != null && config.card_detect_gpio !== 255) {
     signals.push("Card detect");

@@ -72,8 +72,25 @@ case "$board" in
   pico_w) target=rpi_pico/rp2040/w ;;
   pico2) target=rpi_pico2/rp2350a/m33 ;;
   pico2_w) target=rpi_pico2/rp2350a/m33/w ;;
-  *) printf 'Error: BOARD must be esp32s3, esp32c6, pico, pico_w, pico2 or pico2_w.\n' >&2; exit 1 ;;
+  blackpill_f411ce) target=blackpill_f411ce/stm32f411xe; flash_size=512; code_size=0x60000 ;;
+  nucleo_h753zi) target=nucleo_h753zi/stm32h753xx; flash_size=2048; code_size=0x1e0000 ;;
+  *) printf 'Error: unsupported BOARD: %s.\n' "$board" >&2; exit 1 ;;
 esac
+if [[ "$board" == blackpill_f411ce || "$board" == nucleo_h753zi ]]; then
+  for expected in "CONFIG_BOARD_TARGET=\"$target\"" "CONFIG_FLASH_SIZE=$flash_size" \
+    'CONFIG_USE_DT_CODE_PARTITION=y' 'CONFIG_FLASH_LOAD_OFFSET=0x0' "CONFIG_FLASH_LOAD_SIZE=$code_size"; do
+    if ! grep -Fxq "$expected" "$config"; then
+      printf 'Error: %s packaging requires %s.\n' "$board" "$expected" >&2
+      exit 1
+    fi
+  done
+  require_enabled ZF_USB_HID
+  for symbol in ZF_WIFI ZF_BLUETOOTH BOOTLOADER_MCUBOOT; do
+    require_disabled "$symbol"
+  done
+  image=zephyr.bin
+  components=(zephyr modules/hal/stm32 modules/hal/cmsis_6)
+fi
 if [[ "$board" == pico* ]]; then
   if ! grep -Fxq "CONFIG_BOARD_TARGET=\"$target\"" "$FIRMWARE_BUILD/zephyr/.config"; then
     printf 'Error: %s packaging requires board target %s.\n' "$board" "$target" >&2
@@ -87,28 +104,34 @@ if [[ "$board" == pico* ]]; then
 fi
 case "$STORAGE" in
   none)
-    for symbol in USBD_MSC_CLASS DISK_ACCESS DISK_DRIVER_SDMMC SDHC SDHC_ESP32 SPI_SDHC \
+    for symbol in USBD_MSC_CLASS DISK_ACCESS DISK_DRIVER_SDMMC SDHC SDHC_ESP32 SPI_SDHC SDMMC_STM32 \
       ZF_SDHC_RPI_PICO_PIO FILE_SYSTEM FAT_FILESYSTEM_ELM FS_FATFS_EXFAT; do
       require_disabled "$symbol"
     done ;;
   sdmmc|sd-spi)
-    for symbol in DISK_ACCESS DISK_DRIVER_SDMMC SDHC FILE_SYSTEM FAT_FILESYSTEM_ELM FS_FATFS_EXFAT; do
+    for symbol in DISK_ACCESS DISK_DRIVER_SDMMC FILE_SYSTEM FAT_FILESYSTEM_ELM FS_FATFS_EXFAT; do
       require_enabled "$symbol"
     done
     if [[ "$STORAGE" == sdmmc ]]; then
       case "$board" in
         esp32s3) expected_driver=SDHC_ESP32 ;;
         pico|pico_w|pico2|pico2_w) expected_driver=ZF_SDHC_RPI_PICO_PIO ;;
+        blackpill_f411ce|nucleo_h753zi) expected_driver=SDMMC_STM32 ;;
         esp32c6)
           printf 'Error: ESP32-C6 supports SD over SPI or no storage, not native SDMMC.\n' >&2
           exit 1 ;;
       esac
       require_enabled "$expected_driver"
+      if [[ "$expected_driver" != SDMMC_STM32 ]]; then
+        require_enabled SDHC
+      fi
       require_disabled SPI_SDHC
     else
+      require_enabled SDHC
       require_enabled SPI_SDHC
       require_disabled SDHC_ESP32
       require_disabled ZF_SDHC_RPI_PICO_PIO
+      require_disabled SDMMC_STM32
     fi ;;
 esac
 build_identity="$FIRMWARE_BUILD/zephyrforge-build-info.txt"

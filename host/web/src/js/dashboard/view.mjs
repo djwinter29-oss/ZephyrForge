@@ -87,7 +87,8 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
       : (hardware.capabilities ?? 0) & CAPABILITY_SPI ? " (SPI)" : ""}` : "--";
   const boardModel = typeof hardware?.board_model === "string" ? hardware.board_model
     : ({ 1: "ESP32-S3-DevKitC-1", 2: "Raspberry Pi Pico", 3: "Raspberry Pi Pico W", 4: "Raspberry Pi Pico 2",
-      5: "Raspberry Pi Pico 2 W" })[hardware?.board_model ?? 0]
+      5: "Raspberry Pi Pico 2 W", 6: "ESP32-C6-DevKitC-1", 7: "WeAct Blackpill F411CE", 8: "NUCLEO-H753ZI" })
+      [hardware?.board_model ?? 0]
       ?? (hardware?.board_model !== undefined ? `Unknown (${hardware.board_model})` : "--");
   element("#board-model").textContent = boardModel;
   element("#board-mcu").textContent = hardware?.mcu ?? "--";
@@ -311,7 +312,7 @@ function updateClockOptions(select, mcu, savedClock) {
   /** @type {Array<[number, string, boolean?]>} */
   const choices = mcu === "ESP32-S3"
     ? [[0, "Default (240 MHz)"], [80, "80 MHz"], [160, "160 MHz"], [240, "240 MHz"]]
-    : [[0, "Default"]];
+    : [[0, mcu === "STM32F411" ? "Default (96 MHz)" : mcu === "STM32H753" ? "Default (480 MHz)" : "Default"]];
   const unsupportedClock = Number.isInteger(savedClock) && savedClock !== 0
     && !choices.some(([value]) => value === savedClock) ? savedClock : null;
   const signature = `${mcu ?? "unknown"}:${unsupportedClock ?? ""}`;
@@ -355,7 +356,9 @@ function renderBoardConfiguration(snapshot) {
     if (element.textContent !== value) element.textContent = value;
   };
   /** @param {number | undefined} pin */
-  const formatPin = pin => pin === undefined ? "--" : pin === 255 ? "Unassigned" : `GPIO${pin}`;
+  const formatPin = pin => pin === undefined ? "--" : pin === 255 ? "Unassigned"
+    : (snapshot.hardware?.mcu_id === 5 || snapshot.hardware?.mcu_id === 6)
+      ? `P${String.fromCharCode(65 + (pin >> 4))}${pin & 15}` : `GPIO${pin}`;
   /** @param {HTMLElement} table @param {string[]} signals @param {(number | undefined)[]} pins */
   const renderPins = (table, signals, pins) => {
     const headings = document.createElement("tr");

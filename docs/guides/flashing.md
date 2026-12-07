@@ -25,6 +25,8 @@ If the selected release has no matching archive, use the [source-build procedure
 | ESP32-C6-DevKitC-1 N8 | `esp32c6-devkitc` | `sd-spi`, `none` |
 | Raspberry Pi Pico / Pico W | `pico` / `pico_w` | `sdmmc`, `sd-spi`, `none` |
 | Raspberry Pi Pico 2 / Pico 2 W | `pico2` / `pico2_w` | `sdmmc`, `sd-spi`, `none` |
+| WeAct Blackpill F411CE | `blackpill_f411ce` | `sdmmc`, `sd-spi`, `none` |
+| NUCLEO-H753ZI | `nucleo_h753zi` | `sdmmc`, `sd-spi`, `none` |
 
 For example, the v0.1.0 archive for a Pico 2 W without SD storage is `zephyrforge-firmware-v0.1.0-pico2_w-none.zip`.
 Verify the downloaded ZIP against `SHA256SUMS.txt`, then extract it and confirm the target, storage variant,
@@ -134,6 +136,26 @@ west flash -d zephyrforge/build/firmware --skip-rebuild -r esp32 --esp-device CO
 The wrapper does not flash Pico boards. Take `zephyr.uf2` from the selected
 [build output directory](../development/firmware-build.md#build-with-the-wrapper) and follow the
 [BOOTSEL copy procedure](#raspberry-pi-pico-release-image) above.
+
+### STM32 images
+
+The flash wrapper does not select STM32 boards. Verify the exact MCU, storage profile and flash reservation
+before programming. Both images boot at `0x08000000`, without MCUboot; do not use Pico UF2 or Espressif offsets.
+Use SWD through an external probe on Blackpill or the onboard ST-LINK on NUCLEO.
+Keep the final 128 KiB settings sector intact; do not request mass erase.
+
+From an initialized Zephyr environment with the selected source build and an installed OpenOCD:
+
+```sh
+west flash -d build/firmware-blackpill_f411ce --skip-rebuild -r openocd
+west flash -d build/firmware-nucleo_h753zi --skip-rebuild -r openocd
+```
+
+Run only the command for the connected board, and select its `-sd-spi` or `-no-storage` directory when appropriate.
+If using a downloaded package instead, program its `zephyr.elf` with a supported SWD tool; or program `zephyr.bin`
+at `0x08000000` with sector-only erase. The image must fit below flash-relative `0x60000` on Blackpill or
+`0x1E0000` on NUCLEO. Do not reuse an unrelated build's runner configuration.
+After reset, use the native MCU USB connector for HID, not the NUCLEO ST-LINK connector.
 
 ## If flashing or startup fails
 

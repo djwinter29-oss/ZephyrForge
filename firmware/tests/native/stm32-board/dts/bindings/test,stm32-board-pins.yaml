@@ -1,0 +1,8 @@
+description: Synthetic pin and controller configuration for STM32 board snapshot tests
+compatible: "test,stm32-board-pins"
+include: pinctrl-device.yaml
+properties:
+  pinmux:
+    type: int
+  cs-gpios:
+    type: phandle-array

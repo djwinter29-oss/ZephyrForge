@@ -23,10 +23,12 @@ const element = id => queryElement(`#${id}`);
  */
 export function deriveClockOptions(mcu, savedClock) {
   const maxClock = mcu === "ESP32-C6" ? 160 : mcu === "ESP32-S3" ? 240 : 0;
+  const defaultClock = mcu === "STM32F411" ? 96 : mcu === "STM32H753" ? 480 : maxClock;
   /** @type {Array<[number, string, boolean?]>} */
   const choices = maxClock
     ? CLOCKS_MHZ.filter(mhz => mhz <= maxClock)
-      .map(mhz => [mhz, mhz ? `${mhz} MHz` : `Default (${maxClock} MHz)`]) : [[0, "Default"]];
+      .map(mhz => [mhz, mhz ? `${mhz} MHz` : `Default (${maxClock} MHz)`])
+    : [[0, defaultClock ? `Default (${defaultClock} MHz)` : "Default"]];
   const unsupported = Number.isInteger(savedClock) && savedClock !== 0
     && !choices.some(([value]) => value === savedClock) ? savedClock : null;
   if (unsupported !== null) choices.push([unsupported, `${unsupported} MHz (saved; unsupported)`, true]);

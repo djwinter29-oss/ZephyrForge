@@ -17,6 +17,7 @@ from .common import (
     BOARD_NAMES,
     CLOCK_PROFILES_MHZ,
     MCU_MAX_GPIO,
+    MCU_VALID_ENCODED_GPIO,
     ZEPHYRFORGE_PRODUCT_ID,
     CAP_LED,
     CAP_REBOOT,
@@ -70,6 +71,9 @@ def parse_identity_report(report: bytes | bytearray | list[int]) -> HardwareIden
         raise ValueError("HID identity capabilities do not match the ZephyrForge profile")
     if board_model in BOARD_MCUS and mcu_id != BOARD_MCUS[board_model]:
         raise ValueError("board model and MCU disagree in HID identity report")
+    if mcu_id in (5, 6):
+        if capabilities & CAP_WIRELESS:
+            raise ValueError("STM32 identity reports wireless capability")
     if not ram_total or ram_reserved > ram_total:
         raise ValueError("invalid SRAM accounting in HID identity report")
     return {
@@ -131,8 +135,9 @@ def parse_configuration_report(
     flags, reset_cause, led_gpio, card_detect_gpio = payload[13:17]
     if version != REPORT_VERSION:
         raise ValueError(f"unsupported HID board configuration report version {version}")
+    mcu_id = identity["mcu_id"]
     if (clock_profile not in CLOCK_PROFILES_MHZ or
-            identity["mcu_id"] == 4 and clock_profile > 160 or sd_profile != 0):
+            mcu_id == 4 and clock_profile > 160 or mcu_id in (5, 6) and clock_profile != 0 or sd_profile != 0):
         raise ValueError("invalid stored board configuration profile")
     if flags & ~0x7F:
         raise ValueError("unknown board configuration flags")
@@ -141,7 +146,8 @@ def parse_configuration_report(
     radios = flags >> 3 & 3
     if flags & 0x38 and not identity.get("wireless_supported"):
         raise ValueError("radio enables reported without wireless capability")
-    if uart_index not in (0, 1, 255):
+    valid_uart_indices = (2, 255) if mcu_id == 5 else (3, 255) if mcu_id == 6 else (0, 1, 255)
+    if uart_index not in valid_uart_indices:
         raise ValueError("invalid monitor UART index")
     if (uart_tx == 255) != (uart_rx == 255):
         raise ValueError("monitor UART pins must both be assigned or unavailable")
@@ -162,12 +168,19 @@ def parse_configuration_report(
     if (any(gpio == 255 for gpio in storage_gpios[:assigned_count])
             or any(gpio != 255 for gpio in storage_gpios[assigned_count:])):
         raise ValueError("storage GPIO layout disagrees with the selected transport")
-    max_gpio = BOARD_MAX_GPIO.get(identity["board_model_id"], MCU_MAX_GPIO.get(identity["mcu_id"]))
-    if max_gpio is not None:
+    if mcu_id in MCU_VALID_ENCODED_GPIO:
+        valid_pins = MCU_VALID_ENCODED_GPIO[mcu_id]
         assigned = [gpio for gpio in (uart_tx, uart_rx, led_gpio, card_detect_gpio, *storage_gpios)
                     if gpio != 255]
-        if any(gpio > max_gpio for gpio in assigned):
-            raise ValueError("assigned GPIO is invalid for the reported MCU and board")
+        if any(gpio not in valid_pins for gpio in assigned):
+            raise ValueError("assigned GPIO is invalid for the reported STM32 package")
+    else:
+        max_gpio = BOARD_MAX_GPIO.get(identity["board_model_id"], MCU_MAX_GPIO.get(mcu_id))
+        if max_gpio is not None:
+            assigned = [gpio for gpio in (uart_tx, uart_rx, led_gpio, card_detect_gpio, *storage_gpios)
+                        if gpio != 255]
+            if any(gpio > max_gpio for gpio in assigned):
+                raise ValueError("assigned GPIO is invalid for the reported MCU and board")
     return {
         "version": version,
         "stored_sysclk_profile": clock_profile,

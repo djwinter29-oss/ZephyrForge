@@ -25,6 +25,8 @@ systems, install the prerequisites it reports with your package manager.
 | ESP32-S3 N16R8, SDMMC | `bash tools/firmware/build.sh` | `build/firmware/zephyr/zephyr.bin` |
 | ESP32-C6 N8, no storage | `bash tools/firmware/build.sh --board esp32c6` | `build/firmware-esp32c6-no-storage/zephyr/zephyr.bin` |
 | Pico family, SDMMC | `bash tools/firmware/build.sh --board pico` | `build/firmware-pico/zephyr/zephyr.uf2` |
+| Blackpill F411CE, SDMMC | `bash tools/firmware/build.sh --board blackpill_f411ce` | `build/firmware-blackpill_f411ce/zephyr/zephyr.bin` |
+| NUCLEO-H753ZI, SDMMC | `bash tools/firmware/build.sh --board nucleo_h753zi` | `build/firmware-nucleo_h753zi/zephyr/zephyr.bin` |
 
 For Pico W, Pico 2, or Pico 2 W, replace `pico` with `pico_w`, `pico2`, or `pico2_w` in the command
 and output directory. For W boards, check the [Wi-Fi country setting](#raspberry-pi-pico-family) before use.
@@ -36,11 +38,11 @@ with `bash tools/firmware/build.sh --storage sd-spi`.
 
 | Profile | Boards | Output directory suffix |
 | --- | --- | --- |
-| `sdmmc` | ESP32-S3 and Pico families | No suffix |
+| `sdmmc` | ESP32-S3, Pico and STM32 families | No suffix |
 | `sd-spi` | All supported boards | `-sd-spi` |
 | `none` | All supported boards | `-no-storage` |
 
-The build directory starts with `build/firmware`, followed by `-esp32c6` or the Pico board identifier for
+The build directory starts with `build/firmware`, followed by `-esp32c6`, the Pico or STM32 board identifier for
 those boards, then the profile suffix. The image filename is the same across profiles for each board.
 
 Wrapper and manual builds include the storage benchmark whenever storage and USB HID control are both built, so
@@ -70,7 +72,8 @@ to omit a module or `--with MODULE` to explicitly enable one (both are repeatabl
 | `led` | `CONFIG_ZF_LED` | ESP32-S3 board with LED node | No addressable LED control |
 
 Use `--benchmark-chunk-size BYTES` to set the benchmark's aligned transfer buffer from 4 to 32 KiB
-(default 32 KiB). Smaller values reduce static RAM use and increase the number of filesystem operations.
+(default 4 KiB on Blackpill F411CE, 32 KiB elsewhere). Smaller values reduce static RAM use and increase the
+number of filesystem operations.
 
 Telemetry Report `3` remains available in every image because hosts use its uptime to track device freshness.
 CPU-load and die-temperature fields independently report unavailable when their modules are omitted.
@@ -114,6 +117,8 @@ retain the build directory for [first-key commissioning](../guides/esp32c6-commi
 
 For configuration changes, use a pristine build and inspect the generated `.config` and `zephyr.dts`.
 No-storage builds must have `CONFIG_USBD_MSC_CLASS`, `CONFIG_DISK_ACCESS` and `CONFIG_FILE_SYSTEM` unset.
+STM32 images must keep USB HID enabled and Wi-Fi/BLE disabled. Native STM32 storage selects `CONFIG_SDMMC_STM32`,
+not `CONFIG_SDHC_STM32_SDIO`, which serves SDIO I/O cards rather than SD memory cards.
 Storage-enabled builds must keep both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` disabled.
 A successful build checks software only, not physical wiring, card detection, mounting, or USB ownership.
 
@@ -202,7 +207,8 @@ checkout. A relocated build cache is cleaned only in the selected build director
 West's automatic pristine handling covers a moved application source.
 
 Use the [manual workspace setup](#manual-workspace-setup) to manage dependencies yourself. Then select
-[ESP32-S3](#esp32-s3-family), [ESP32-C6](#esp32-c6-family), or [Pico](#raspberry-pi-pico-family).
+[ESP32-S3](#esp32-s3-family), [ESP32-C6](#esp32-c6-family), [Pico](#raspberry-pi-pico-family), or
+[STM32](#stm32-family).
 
 ## Manual workspace setup
 
@@ -262,6 +268,8 @@ configuration, and the hardware overlays; Kconfig then enables the modules that 
 - **Pico family:** overlays `boards/rpi_pico/board.overlay`, the matching `boards/rpi_pico/soc/rp2040.overlay` or
   `boards/rpi_pico/soc/rp2350.overlay`, and, for storage, `boards/rpi_pico/storage/sdmmc.overlay` or
   `boards/rpi_pico/storage/sd_spi.overlay`.
+- **STM32:** overlays `boards/blackpill_f411ce/board.overlay` or `boards/nucleo_h753zi/board.overlay`, followed
+  by that board's `storage/sdmmc.overlay` or `storage/sd_spi.overlay` when storage is selected.
 
 Apply the board overlay before the SoC and storage overlays. Omit a module with `-DCONFIG_ZF_<MODULE>=n` from the
 table above. The example builds the standard ESP32-S3 native SDMMC image from an initialized workspace:
@@ -328,3 +336,23 @@ For Pico 2 W, use target `rpi_pico2/rp2350a/m33/w` and replace the SoC overlay w
 wrapper-built image only where its Australia country setting is appropriate. For a manual SPI build, select
 `sd_spi.overlay` instead of `storage/sdmmc.overlay`. Standard target and storage combinations are simpler to build
 with the wrapper.
+
+## STM32 family
+
+Use `--board blackpill_f411ce` or `--board nucleo_h753zi`, with `--storage sdmmc`, `sd-spi`, or `none`.
+Both use the Arm toolchain and the manifest-pinned STM32 HAL without radio blobs. USB HID is enabled in all
+three profiles; Wi-Fi and BLE are unavailable. Native SD uses the STM32 memory-card disk driver, SPI uses the
+existing generic SD stack, and neither is built into `none`.
+
+For example, from an initialized workspace:
+
+```sh
+west build -p always -b blackpill_f411ce/stm32f411xe zephyrforge/firmware \
+  -d zephyrforge/build/firmware-blackpill_f411ce -- \
+  -DCONF_FILE=prj.conf \
+  -DDTC_OVERLAY_FILE="boards/blackpill_f411ce/board.overlay;boards/blackpill_f411ce/storage/sdmmc.overlay"
+```
+
+For NUCLEO use target `nucleo_h753zi/stm32h753xx` and its matching overlays. Both builds require the selected
+devicetree code partition, reject MCUboot, and reserve the final 128 KiB flash sector for boot settings.
+See [board facts](../hardware/README.md#stm32-targets) and [flashing](../guides/flashing.md#stm32-images).

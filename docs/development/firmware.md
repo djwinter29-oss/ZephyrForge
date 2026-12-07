@@ -167,6 +167,21 @@ failures. Only its simulated disk is formatted during setup. MSC tests exercise 
 deferred detach/reattach failures. These suites do not establish physical flash durability, SD electrical behavior,
 RF performance or USB host compatibility.
 
+STM32 boundary tests compile the production board/clock/flash hooks and the patched native disk driver:
+
+```sh
+west build -b native_sim/native/64 firmware/tests/native/stm32-board -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-stm32-board-spi/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/stm32-board -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
+build/native-stm32-board-sdmmc/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/tests/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+build/native-stm32-disk/zephyr/zephyr.exe
+```
+
+These check full-UID fingerprints, GPIO port/signal order, fixed-clock admission, factory flash readings,
+CID validity/order, bounded waits and no write replay with narrow HAL doubles. They do not test STM32 electrical
+behavior or physical interrupt timing.
+
 ## Zephyr native Wi-Fi tests
 
 These suites use the real application and Zephyr scheduling with a dummy interface and controlled driver responses.

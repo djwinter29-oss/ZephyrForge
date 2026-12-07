@@ -50,6 +50,18 @@ jobs:
              title: "Raspberry Pi Pico 2 W (RP2350A, sd-spi)"}
           - {board: pico2_w, storage: none, build: firmware-pico2_w-no-storage,
              title: "Raspberry Pi Pico 2 W (no storage)"}
+          - {board: blackpill_f411ce, storage: sdmmc, build: firmware-blackpill_f411ce,
+             title: "Blackpill F411CE (sdmmc)"}
+          - {board: blackpill_f411ce, storage: sd-spi, build: firmware-blackpill_f411ce-sd-spi,
+             title: "Blackpill F411CE (sd-spi)"}
+          - {board: blackpill_f411ce, storage: none, build: firmware-blackpill_f411ce-no-storage,
+             title: "Blackpill F411CE (no storage)"}
+          - {board: nucleo_h753zi, storage: sdmmc, build: firmware-nucleo_h753zi,
+             title: "NUCLEO-H753ZI (sdmmc)"}
+          - {board: nucleo_h753zi, storage: sd-spi, build: firmware-nucleo_h753zi-sd-spi,
+             title: "NUCLEO-H753ZI (sd-spi)"}
+          - {board: nucleo_h753zi, storage: none, build: firmware-nucleo_h753zi-no-storage,
+             title: "NUCLEO-H753ZI (no storage)"}
     env:
       ZEPHYRFORGE_RELEASE_BUILD: ${{ inputs.release-inputs && '1' || '0' }}
       ZEPHYRFORGE_VERSION: ${{ inputs.version }}
