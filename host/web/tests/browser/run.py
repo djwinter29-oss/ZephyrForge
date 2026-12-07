@@ -79,11 +79,18 @@ def dotnet_host():
                     process.wait()
 
 
+def open_dashboard(page: Page, origin: str):
+    """Load the dashboard with the configuration dialog open but non-modal, so page controls stay reachable."""
+    response = page.goto(origin)
+    page.evaluate("document.querySelector('#settings-dialog').show()")
+    return response
+
+
 def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
     """Use native control events to verify Configure is never an edit and only explicit disables erase credentials."""
     for radio, bit in (("wifi", 1), ("ble", 2)):
         for enabled in (True, False):
-            page.goto(origin)
+            open_dashboard(page, origin)
             page.wait_for_function("!document.querySelector('#settings-ble').disabled")
             page.locator(f"#settings-{radio}").focus()
             page.evaluate("""({radio, bit, enabled}) => {
@@ -138,7 +145,7 @@ def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
 
 def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
     """Verify confirmation identity, dependent cleanup and local conflict recovery with native events."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("!document.querySelector('#settings-clock').disabled")
     page.select_option("#settings-clock", "80")
     page.locator("#settings-save").click()
@@ -162,7 +169,7 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
     print(f"{host_name}: PASS native renewed confirmation after a remote proposal change")
 
     for conflicting in (False, True):
-        page.goto(origin)
+        open_dashboard(page, origin)
         page.wait_for_function("!document.querySelector('#settings-wifi').disabled")
         page.select_option("#settings-clock", "80")
         page.locator("#wifi-configure").click()
@@ -214,7 +221,7 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
 
 def check_diagnostic_rows(page: Page, origin: str, host_name: str) -> None:
     """Each visible diagnostics row fills its container, including partial rows and hidden radios."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     expect(page.locator("#connection-label")).to_have_text("Connected")
     viewport = page.viewport_size
     for width in (1440, 960, 720, 320):
@@ -261,7 +268,7 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
             return add.call(this, type, listener, options);
         };
     """)
-    page.goto(origin)
+    open_dashboard(page, origin)
     expect(page.locator("#settings-clock")).to_be_enabled()
 
     def check_focus() -> None:
@@ -354,7 +361,7 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
 
 def check_recovery_presentation(page: Page, origin: str, host_name: str) -> None:
     """Keep host-owned uncertainty actionable, accessible and visually legible."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     expect(page.locator("#settings-clock")).to_be_enabled()
     expect(page.locator("#settings-dirty-indicator")).to_be_hidden()
     normal_mark = page.locator(".status-mark").evaluate("(node) => getComputedStyle(node).backgroundColor")
@@ -449,7 +456,7 @@ def check_recovery_presentation(page: Page, origin: str, host_name: str) -> None
 
 def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
     """Prevent browser reloads from silently discarding an active dashboard draft."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => !document.querySelector('#settings-clock').disabled")
     assert page.locator("a.brand").count() == 0, "the current-page brand must not reload the dashboard"
     clean = page.evaluate("""() => {
@@ -467,7 +474,7 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
         return event.defaultPrevented;
     }""")
     assert dirty, "unsaved configuration must prevent an unconfirmed unload"
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => !document.querySelector('#settings-wifi').disabled")
     page.locator("#wifi-configure").click()
     page.locator("#wifi-ssid").fill("untested-network")
@@ -491,7 +498,7 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
 
 def check_status_error_survives_local_edit(page: Page, origin: str, host_name: str) -> None:
     """Keep fetch failures visible across local renders and clear them only after a successful status read."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     page.locator("#wifi-configure").click()
     page.locator("#wifi-status").evaluate("(status) => { status.textContent = 'Current dialog progress'; }")
@@ -523,7 +530,7 @@ def check_status_error_survives_local_edit(page: Page, origin: str, host_name: s
 
 def check_wireless_readiness_guidance(page: Page, origin: str, host_name: str) -> None:
     """Keep local Bluetooth keys recoverable and actionable when board status is unavailable."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     page.locator("#ble-configure").click()
     page.locator("#ble-generate").click()
@@ -553,7 +560,7 @@ def check_wireless_readiness_guidance(page: Page, origin: str, host_name: str) -
 
 def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
     """Keep the per-second connection-test progress out of the polite Wi-Fi status region."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     page.evaluate("""() => {
         const request = window.fetch;
@@ -618,7 +625,7 @@ def confirmation_description(page: Page) -> str:
 
 def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, host_name: str) -> None:
     """Verify hidden optional controls stay hidden and confirmations remain reachable on narrow displays."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     hidden = page.evaluate("""() => ['#msc-controls', '#wifi-manual-label',
         '#configuration-wireless-row'].map(selector => {
@@ -640,7 +647,7 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     page.locator("#wifi-cancel").click()
 
     page.set_viewport_size({"width": 320, "height": 600})
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     radio_controls = page.evaluate("""() => ['wifi', 'ble'].map(radio => {
         const setting = document.querySelector('#' + radio + '-settings');
@@ -671,7 +678,7 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     expect(page.locator("#confirm-configuration")).to_be_visible()
     page.locator("#cancel-configuration").click()
 
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     page.locator("#wifi-configure").click()
     page.locator("#wifi-other").click()
@@ -691,7 +698,7 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
 
 def check_live_region_updates_are_stable(page: Page, origin: str, host_name: str) -> None:
     """Avoid replacing unchanged text in the polite live regions during normal polling."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     before = page.evaluate("""() => {
         const regions = ['#status-message', '#settings-note'].map(selector =>
@@ -717,7 +724,7 @@ def check_live_region_updates_are_stable(page: Page, origin: str, host_name: str
 
 def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
     """Prove optional diagnostic failures do not invent observed states or discard the settings draft."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     expect(page.locator("#settings-clock")).to_be_enabled()
     page.locator("#settings-clock").select_option("80")
     page.evaluate("""() => {
@@ -760,7 +767,7 @@ def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
 
 def check_msc_handoff(page: Page, origin: str, host_name: str) -> None:
     """Exercise explicit ownership controls and detected-only storage using synthetic status snapshots."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.evaluate("""() => {
         const board = window.sharedBrowserState.connected;
         board.board_configuration.board_flags = 0x45;
@@ -803,7 +810,7 @@ def check_msc_handoff(page: Page, origin: str, host_name: str) -> None:
 
 def check_identity_details(browser: Browser, page: Page, origin: str, host_name: str) -> None:
     """Align the identity values and expose product/memory details by mouse, keyboard and touch."""
-    page.goto(origin)
+    open_dashboard(page, origin)
     page.wait_for_function("document.querySelector('#product-name').textContent.includes('ZephyrForge')")
     assert page.locator(".identity > .metric").count() == 5
     page.set_viewport_size({"width": 1440, "height": 900})
@@ -890,7 +897,7 @@ def main() -> None:
                         page.add_init_script(MOCK)
                         page.route("**/__browser_checks__.mjs", lambda route: route.fulfill(
                             status=200, content_type="text/javascript", body=CHECKS))
-                        response = page.goto(origin)
+                        response = open_dashboard(page, origin)
                         assert response.status == 200
                         assert "script-src 'self'" in response.headers["content-security-policy"]
                         assert name in page.locator(".brand-copy").inner_text()
@@ -902,7 +909,7 @@ def main() -> None:
                         for report in reports:
                             print(f"{label}: {'FAIL' if report['error'] else 'PASS'} {report['name']}"
                                   + (f": {report['error']}" if report["error"] else ""))
-                        assert len(reports) == 15 and not any(report["error"] for report in reports) and not errors, errors
+                        assert len(reports) == 16 and not any(report["error"] for report in reports) and not errors, errors
                         check_native_drafts(page, origin, label)
                         check_native_transitions(page, origin, label)
                         check_diagnostic_rows(page, origin, label)

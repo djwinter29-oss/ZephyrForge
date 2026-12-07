@@ -38,7 +38,7 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; Boot configuration in Python/.NET | Next-boot clock and radio switches, plus reset cause |
+| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot clock and radio switches, plus reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |
@@ -62,7 +62,7 @@ select SDMMC, SPI, or no storage when [building the image](../development/firmwa
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** **Save&Reboot** confirms changes, saves, and schedules a reboot. See
+- **Save settings:** **Save&Reboot** (inside the Python/.NET **Configure Board** dialog) confirms changes, saves, and schedules a reboot. See
   [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.

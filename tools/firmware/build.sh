@@ -299,6 +299,7 @@ python -m west build -d "$root/build/$build"
 python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.json"
 if ! cmp -s "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json"; then
 	printf 'Error: dependency or SDK inputs changed during the build; no identity receipt will be issued.\n' >&2
+	diff -u "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json" >&2 || true
 	exit 1
 fi
 rm "$build_dir/dependency-inputs.initial.json"

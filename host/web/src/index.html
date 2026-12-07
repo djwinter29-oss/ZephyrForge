@@ -97,49 +97,15 @@ Copyright (c) 2026 Ji Dong
           <p class="settings-dirty" id="settings-dirty-indicator" hidden>Unsaved changes</p>
         </div>
         <div class="settings-actions">
-          <button class="button" id="settings-save" type="button" aria-describedby="settings-save-help" disabled>
-            Save&amp;Reboot</button>
+          <button class="button" id="settings-open" type="button" disabled>Configure Board</button>
           <button class="button button-secondary" id="reboot-control" type="button"
             aria-describedby="reboot-help" disabled>
             Reboot Board</button>
         </div>
       </div>
       <div class="settings-action-help">
-        <p class="control-help" id="settings-save-help"></p>
         <p class="control-help" id="reboot-help"></p>
       </div>
-      <div class="settings-controls">
-        <label for="settings-clock">System clock
-          <select id="settings-clock" aria-describedby="settings-note" disabled>
-            <option value="0">Default</option>
-          </select>
-        </label>
-        <div class="radio-setting" id="wifi-settings" hidden>
-          <label for="settings-wifi">Wi-Fi
-            <select id="settings-wifi" aria-describedby="wireless-summary" disabled>
-              <option value="1">Enabled</option>
-              <option value="0">Disabled</option>
-            </select>
-          </label>
-          <button class="button button-secondary" id="wifi-configure" type="button"
-            aria-describedby="wireless-summary" disabled>Configure Wi-Fi</button>
-        </div>
-        <div class="radio-setting" id="ble-settings" hidden>
-          <label for="settings-ble">Bluetooth
-            <select id="settings-ble" aria-describedby="wireless-summary" disabled>
-              <option value="1">Enabled</option>
-              <option value="0">Disabled</option>
-            </select>
-          </label>
-          <button class="button button-secondary" id="ble-configure" type="button"
-            aria-describedby="wireless-summary" disabled>Configure Bluetooth</button>
-        </div>
-      </div>
-      <p id="wireless-summary" role="status" aria-live="polite"></p>
-      <p class="wireless-countdown" id="wireless-countdown" aria-live="off" hidden></p>
-      <button class="button button-secondary" id="wireless-discard" type="button" hidden disabled>
-        Discard wireless edits and reload
-      </button>
       <details class="pin-map-disclosure">
         <summary>Pin configuration</summary>
         <div class="pin-tables">
@@ -228,6 +194,48 @@ Copyright (c) 2026 Ji Dong
       <div class="dialog-actions">
         <button class="button button-cancel" id="cancel-msc" type="button" autofocus>Cancel</button>
         <button class="button" id="confirm-msc" type="button">Confirm</button>
+      </div>
+    </dialog>
+
+    <dialog class="confirmation-dialog settings-dialog" id="settings-dialog" aria-labelledby="settings-dialog-title">
+      <h2 id="settings-dialog-title">Configure board</h2>
+      <div class="settings-controls">
+        <label for="settings-clock">System clock
+          <select id="settings-clock" aria-describedby="settings-note" disabled>
+            <option value="0">Default</option>
+          </select>
+        </label>
+        <div class="radio-setting" id="wifi-settings" hidden>
+          <label for="settings-wifi">Wi-Fi
+            <select id="settings-wifi" aria-describedby="wireless-summary" disabled>
+              <option value="1">Enabled</option>
+              <option value="0">Disabled</option>
+            </select>
+          </label>
+          <button class="button button-secondary" id="wifi-configure" type="button"
+            aria-describedby="wireless-summary" disabled>Configure Wi-Fi</button>
+        </div>
+        <div class="radio-setting" id="ble-settings" hidden>
+          <label for="settings-ble">Bluetooth
+            <select id="settings-ble" aria-describedby="wireless-summary" disabled>
+              <option value="1">Enabled</option>
+              <option value="0">Disabled</option>
+            </select>
+          </label>
+          <button class="button button-secondary" id="ble-configure" type="button"
+            aria-describedby="wireless-summary" disabled>Configure Bluetooth</button>
+        </div>
+      </div>
+      <p id="wireless-summary" role="status" aria-live="polite"></p>
+      <p class="wireless-countdown" id="wireless-countdown" aria-live="off" hidden></p>
+      <button class="button button-secondary" id="wireless-discard" type="button" hidden disabled>
+        Discard wireless edits and reload
+      </button>
+      <p class="control-help" id="settings-save-help"></p>
+      <div class="dialog-actions">
+        <button class="button button-cancel" id="settings-close" type="button" autofocus>Close</button>
+        <button class="button" id="settings-save" type="button" aria-describedby="settings-save-help" disabled>
+          Save&amp;Reboot</button>
       </div>
     </dialog>
 

@@ -274,6 +274,7 @@ function renderSettings(snapshot, operations) {
     (/** @type {HTMLSelectElement} */ (element(selector))).disabled = operations.settingsBusy || !ready
       || (selector === "#settings-wifi" || selector === "#settings-ble") && !operations.wirelessStatusReady;
   }
+  button("#settings-open").disabled = !supported;
   const canSave = operations.canSaveSettings;
   const saveBlockReason = operations.saveBlockReason;
   button("#settings-save").disabled = !canSave;
