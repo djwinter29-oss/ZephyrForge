@@ -93,11 +93,11 @@ Copyright (c) 2026 Ji Dong
     <section class="runtime" aria-labelledby="settings-title">
       <div class="section-heading">
         <div>
-          <h2 id="settings-title">Boot configuration</h2>
+          <h2 id="settings-title"><button class="section-link" id="settings-open" type="button" disabled>
+            Boot configuration</button></h2>
           <p class="settings-dirty" id="settings-dirty-indicator" hidden>Unsaved changes</p>
         </div>
         <div class="settings-actions">
-          <button class="button" id="settings-open" type="button" disabled>Configure Board</button>
           <button class="button button-secondary" id="reboot-control" type="button"
             aria-describedby="reboot-help" disabled>
             Reboot Board</button>
@@ -126,33 +126,45 @@ Copyright (c) 2026 Ji Dong
         <div>
           <h2 id="runtime-title">Live diagnostics</h2>
         </div>
+        <div class="diagnostics-wireless">
+          <div id="wifi-diagnostics" hidden><span>Wi-Fi</span> <strong id="wifi-state">--</strong></div>
+          <div id="ble-diagnostics" hidden><span>Bluetooth</span> <strong id="ble-state">--</strong></div>
+        </div>
       </div>
       <dl class="runtime-grid runtime-summary">
-        <div><dt>Uptime</dt><dd id="uptime">--</dd></div>
-        <div><dt>Reset cause</dt><dd id="board-reset-cause">--</dd></div>
+        <div>
+          <dt><details class="identity-details uptime-details" id="uptime-information">
+            <summary><span>Uptime <span aria-hidden="true">?</span></span></summary>
+            <div class="identity-popover"><dl>
+              <div><dt>Reset cause</dt><dd id="board-reset-cause">--</dd></div>
+            </dl></div>
+          </details></dt>
+          <dd id="uptime">--</dd>
+        </div>
         <div title="Per-core service load; -- means unavailable">
           <dt>Service load (Core 0 / Core 1)</dt>
           <dd id="cpu-usage-core0">-- / --</dd>
         </div>
         <div><dt>Board temperature</dt><dd id="temperature">--</dd></div>
         <div><dt>Storage bus speed</dt><dd id="memory-speed">--</dd></div>
-        <div id="wifi-diagnostics" hidden>
-          <dt>Wi-Fi</dt><dd id="wifi-state">--</dd>
-        </div>
-        <div id="ble-diagnostics" hidden><dt>Bluetooth</dt><dd id="ble-state">--</dd></div>
       </dl>
     </section>
 
     <section class="runtime" aria-labelledby="memory-title" hidden>
       <div class="section-heading">
         <div>
-          <h2 id="memory-title">Storage</h2>
+          <h2 id="memory-title">
+            <button class="section-link" id="benchmark-open" type="button" aria-haspopup="dialog"
+              aria-controls="benchmark-dialog"><span id="storage-title-text">Storage</span></button>
+            <span id="storage-title-plain" hidden>Storage</span>
+          </h2>
         </div>
-        <div class="settings-actions" id="msc-controls" hidden>
-          <button class="button" id="msc-enable" type="button" aria-describedby="msc-help" disabled>
-            Enable USB drive</button>
-          <button class="button button-secondary" id="msc-return" type="button" aria-describedby="msc-help" disabled>
-            Return to firmware</button>
+        <div class="settings-actions" id="storage-actions">
+          <span id="benchmark-summary" aria-live="off"></span>
+          <div class="settings-actions" id="msc-controls" hidden>
+            <button class="button" id="msc-toggle" type="button" aria-describedby="msc-help" disabled>
+              Enable USB drive</button>
+          </div>
         </div>
       </div>
       <p class="control-help" id="msc-help"></p>
@@ -167,25 +179,42 @@ Copyright (c) 2026 Ji Dong
       </dl>
     </section>
 
-    <section class="runtime" id="benchmark-controls" aria-labelledby="benchmark-title" hidden>
+    <dialog class="confirmation-dialog benchmark-dialog" id="benchmark-dialog" aria-labelledby="benchmark-title">
       <h2 id="benchmark-title">Storage benchmark</h2>
-      <div class="settings-actions">
-        <label for="benchmark-size">Size (MiB)</label>
-        <input id="benchmark-size" type="number" min="1" max="1024" step="1" value="32"
-        aria-describedby="benchmark-help" disabled>
-        <button class="button" id="benchmark-start" type="button" aria-describedby="benchmark-help" disabled>
-          Start benchmark</button>
-        <button class="button button-secondary" id="benchmark-cancel" type="button" aria-describedby="benchmark-help"
-          disabled>Cancel benchmark</button>
+      <div id="benchmark-controls" hidden>
+        <p class="configuration-warning" id="benchmark-write-warning">
+          The selected size is written to and verified in temporary <code>EFTEST.BIN</code>, then cleanup is attempted.
+          Back up the card first; benchmark writes cause card wear. An existing file is never overwritten.
+        </p>
+        <label class="benchmark-confirm">
+          <input id="benchmark-confirm-write" type="checkbox" disabled>
+          I have backed up the card and confirm this write test.
+        </label>
+        <div class="settings-actions">
+          <label for="benchmark-size">Size (MiB)</label>
+          <input id="benchmark-size" type="number" min="1" max="1024" step="1" value="32"
+            aria-describedby="benchmark-help" disabled>
+          <button class="button" id="benchmark-start" type="button" aria-describedby="benchmark-help" disabled>
+            Start benchmark</button>
+          <button class="button button-secondary" id="benchmark-cancel" type="button" aria-describedby="benchmark-help"
+            disabled>Cancel benchmark</button>
+        </div>
+        <p class="control-help" id="benchmark-help"></p>
+        <div class="benchmark-progress-row" id="benchmark-progress-row" hidden>
+          <progress id="benchmark-progress" max="100" value="0" aria-label="Benchmark progress" hidden></progress>
+          <span id="benchmark-progress-label">--</span>
+        </div>
+        <dl class="runtime-grid">
+          <div><dt>Benchmark state</dt><dd id="benchmark-state">--</dd></div>
+          <div><dt>Write throughput</dt><dd id="benchmark-write">--</dd></div>
+          <div><dt>Read/verify throughput</dt><dd id="benchmark-read">--</dd></div>
+          <div><dt>Result</dt><dd id="benchmark-result" role="status">--</dd></div>
+        </dl>
       </div>
-      <p class="control-help" id="benchmark-help"></p>
-      <dl class="runtime-grid">
-        <div><dt>Benchmark state</dt><dd id="benchmark-state">--</dd></div>
-        <div><dt>Write throughput</dt><dd id="benchmark-write">--</dd></div>
-        <div><dt>Read/verify throughput</dt><dd id="benchmark-read">--</dd></div>
-        <div><dt>Result</dt><dd id="benchmark-result" role="status">--</dd></div>
-      </dl>
-    </section>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="benchmark-close" type="button" autofocus>Close</button>
+      </div>
+    </dialog>
 
     <dialog class="confirmation-dialog" id="msc-dialog" aria-labelledby="msc-dialog-title"
       aria-describedby="msc-warning">

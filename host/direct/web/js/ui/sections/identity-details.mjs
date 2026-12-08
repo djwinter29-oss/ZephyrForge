@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-/** @file Coordinate the product and memory detail previews across pointer and keyboard input. */
+/** @file Coordinate detail previews across pointer and keyboard input. */
 
 /**
  * @brief Keep the identity popovers mutually exclusive and dismissible without breaking keyboard focus.

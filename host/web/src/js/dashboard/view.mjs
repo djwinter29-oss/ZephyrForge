@@ -146,17 +146,34 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   renderMemory(memory, snapshot.filesystem_format, Boolean(snapshot.storage_stale),
     snapshot.board_configuration?.card_detect_gpio);
   element("#msc-controls").hidden = !operations.mscSupported;
-  button("#msc-enable").disabled = !operations.canEnableMsc;
-  button("#msc-return").disabled = !operations.canReturnMsc;
+  const usbOwned = snapshot.msc?.enabled === true;
+  button("#msc-toggle").disabled = !(usbOwned ? operations.canReturnMsc : operations.canEnableMsc);
+  updateText(element("#msc-toggle"), usbOwned ? "Return to firmware" : "Enable USB drive");
   const mscHelp = element("#msc-help");
-  const mscReason = operations.canEnableMsc
-    ? operations.mscReturnBlockReason ?? "" : operations.mscEnableBlockReason ?? "";
+  const mscReason = (usbOwned ? operations.mscReturnBlockReason : operations.mscEnableBlockReason) ?? "";
   updateText(mscHelp, mscReason);
   mscHelp.hidden = !operations.mscSupported || !mscReason;
-  element("#benchmark-controls").hidden = !operations.benchmarkSupported || !cardDetected;
-  button("#benchmark-start").disabled = !operations.canStartBenchmark;
+  const benchmarkUnavailable = !operations.benchmarkSupported || !cardDetected;
+  button("#benchmark-open").hidden = benchmarkUnavailable;
+  element("#storage-title-plain").hidden = !benchmarkUnavailable;
+  element("#benchmark-controls").hidden = benchmarkUnavailable;
+  const benchmarkConfirmation = /** @type {HTMLInputElement} */ (element("#benchmark-confirm-write"));
+  benchmarkConfirmation.disabled = !operations.canStartBenchmark;
+  button("#benchmark-start").disabled = !operations.canStartBenchmark || !benchmarkConfirmation.checked;
   button("#benchmark-cancel").disabled = !operations.canCancelBenchmark;
   const benchmark = snapshot.self_test_stale ? null : snapshot.self_test;
+  element("#benchmark-summary").hidden = benchmarkUnavailable || benchmark?.state === "passed";
+  const progressPercent = typeof benchmark?.progress_percent === "number"
+    && Number.isFinite(benchmark.progress_percent) ? benchmark.progress_percent : null;
+  const progressText = progressPercent === null ? null : `${progressPercent.toFixed(1)}%`;
+  const progress = /** @type {HTMLProgressElement} */ (element("#benchmark-progress"));
+  progress.hidden = progressPercent === null;
+  element("#benchmark-progress-row").hidden = progressPercent === null;
+  if (progressPercent !== null) progress.value = progressPercent;
+  updateText(element("#benchmark-progress-label"), progressText ?? "--");
+  updateText(element("#benchmark-summary"), !benchmark ? "Waiting for fresh status"
+    : benchmark.active ? `Running · ${progressText ?? "--"}`
+      : benchmark.state === "idle" ? "Not run" : benchmark.state ?? "Complete");
   if (connected && benchmark?.active) element("#memory-state").textContent = "Busy (benchmarking)";
   const benchmarkHelp = element("#benchmark-help");
   const benchmarkReason = operations.canStartBenchmark
@@ -167,7 +184,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   const rate = (/** @type {number | null | undefined} */ value) =>
     value == null ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;
   element("#benchmark-state").textContent = benchmark
-    ? `${benchmark.state ?? "--"} (${benchmark.progress_percent?.toFixed(1) ?? "--"}%)` : "Waiting for fresh status";
+    ? `${benchmark.state ?? "--"} (${progressText ?? "--"})` : "Waiting for fresh status";
   element("#benchmark-write").textContent = rate(benchmark?.write_bytes_per_second);
   element("#benchmark-read").textContent = rate(benchmark?.read_bytes_per_second);
   element("#benchmark-result").textContent = !benchmark ? "--" : benchmark.error
@@ -229,7 +246,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
 
 /** Preview one identity panel on mouse hover or keyboard focus; pointer clicks keep native toggling. */
 export function bindIdentityPreviews() {
-  const panels = ["#product-information", "#module-memory"]
+  const panels = ["#product-information", "#module-memory", "#uptime-information"]
     .map(selector => /** @type {HTMLDetailsElement} */ (element(selector)));
   for (const details of panels) {
     const show = () => {

@@ -269,22 +269,42 @@ await run("command lifecycle gates, restart recovery, and confirmation focus", a
   check(page.activeElement === opener, "focus was not restored to the opener");
 });
 
-await run("Configure Board opens the settings modal and Close keeps unsaved edits", async () => {
+await run("Boot configuration opens the settings modal and Close keeps unsaved edits", async () => {
   const el = id => page.querySelector(`#${id}`);
   const dialog = el("settings-dialog");
   dialog.close();
   check(!el("settings-open").disabled && el("settings-save").closest("dialog") === dialog,
-    "Configure Board is unavailable or Save&Reboot is outside the modal");
+    "Boot configuration is unavailable or Save&Reboot is outside the modal");
   el("settings-open").click();
-  check(dialog.open && dialog.matches(":modal"), "Configure Board did not open a modal");
+  check(dialog.open && dialog.matches(":modal"), "Boot configuration did not open a modal");
   el("settings-close").click();
   check(!dialog.open, "Close did not dismiss the settings modal");
+});
+
+await run("desktop diagnostics share one row and Uptime exposes the reset cause", async () => {
+  const tiles = [...page.querySelectorAll(".runtime-summary > div")];
+  check(tiles.length === 4, "diagnostics must have four tiles");
+  const top = tiles[0].getBoundingClientRect().top;
+  check(tiles.every(tile => Math.abs(tile.getBoundingClientRect().top - top) < 1),
+    "desktop diagnostics wrap onto another row");
+  const style = element => page.defaultView.getComputedStyle(element);
+  check(parseFloat(style(tiles[0]).borderBottomLeftRadius) > 0
+    && parseFloat(style(tiles[3]).borderBottomRightRadius) > 0, "diagnostic bottom corners are square");
+  const details = page.querySelector("#uptime-information");
+  details.open = false;
+  details.querySelector("summary").click();
+  check(details.open && details.contains(page.querySelector("#board-reset-cause")), "reset cause missing");
+  details.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  check(!details.open, "Escape did not close the uptime preview");
 });
 
 await run("narrow viewport does not overflow horizontally", async () => {
   if (dashboard) dashboard.style.width = "360px";
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   check(page.documentElement.scrollWidth <= page.documentElement.clientWidth, "dashboard overflows horizontally");
+  const bottomLeft = page.querySelector(".runtime-summary > div:nth-child(3)");
+  check(parseFloat(page.defaultView.getComputedStyle(bottomLeft).borderBottomLeftRadius) > 0,
+    "wrapped diagnostics have a square bottom-left corner");
 });
 
 await run("Wi-Fi cancellation failure keeps the section usable and retry succeeds", async () => {

@@ -97,13 +97,33 @@ Copyright (c) 2026 Ji Dong
     <section class="runtime" aria-labelledby="settings-title">
       <div class="section-heading">
         <div>
-          <h2 id="settings-title">Board configuration</h2>
+          <h2 id="settings-title"><button class="section-link" id="settings-open" type="button"
+            aria-haspopup="dialog" aria-controls="settings-dialog" disabled>Board configuration</button></h2>
+          <p class="settings-dirty" id="settings-dirty-indicator" hidden>Unsaved changes</p>
         </div>
         <div class="actions">
-          <button class="button" id="settings-save" type="button" disabled>Save&amp;Reboot</button>
           <button class="button button-secondary" id="settings-reboot" type="button" disabled>Reboot Board</button>
         </div>
       </div>
+      <p id="direct-wireless-summary" role="status" aria-live="polite"></p>
+      <details class="pin-map-disclosure">
+        <summary>Pin configuration</summary>
+        <div class="pin-tables">
+          <table>
+            <caption id="board-uart-title">Monitor UART</caption>
+            <tbody id="board-uart"></tbody>
+          </table>
+          <table>
+            <caption id="board-storage-title">Storage</caption>
+            <tbody id="board-storage-pins"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <dialog class="confirmation-dialog settings-dialog" id="settings-dialog" tabindex="-1"
+      aria-labelledby="settings-dialog-title">
+      <h2 id="settings-dialog-title">Configure board</h2>
       <div class="settings-controls">
         <label for="settings-clock">System clock
           <select id="settings-clock" disabled>
@@ -125,39 +145,38 @@ Copyright (c) 2026 Ji Dong
           </select>
         </label>
       </div>
-      <p id="direct-wireless-summary" role="status" aria-live="polite"></p>
-      <details class="pin-map-disclosure">
-        <summary>Pin configuration</summary>
-        <div class="pin-tables">
-          <table>
-            <caption id="board-uart-title">Monitor UART</caption>
-            <tbody id="board-uart"></tbody>
-          </table>
-          <table>
-            <caption id="board-storage-title">Storage</caption>
-            <tbody id="board-storage-pins"></tbody>
-          </table>
-        </div>
-      </details>
-    </section>
+      <div class="dialog-actions">
+        <button class="button button-cancel" id="settings-close" type="button" autofocus>Close</button>
+        <button class="button" id="settings-save" type="button" disabled>Save&amp;Reboot</button>
+      </div>
+    </dialog>
 
     <section class="runtime" aria-labelledby="runtime-title">
       <div class="section-heading">
         <div>
           <h2 id="runtime-title">Live diagnostics</h2>
         </div>
+        <div class="diagnostics-wireless">
+          <div id="direct-wifi-diagnostics" hidden><span>Wi-Fi</span> <strong id="direct-wifi-state">--</strong></div>
+          <div id="direct-ble-diagnostics" hidden><span>Bluetooth</span> <strong id="direct-ble-state">--</strong></div>
+        </div>
       </div>
       <dl class="runtime-grid runtime-summary">
-        <div><dt>Uptime</dt><dd id="uptime">--</dd></div>
-        <div><dt>Reset cause</dt><dd id="board-reset-cause">--</dd></div>
+        <div>
+          <dt><details class="identity-details uptime-details" id="uptime-information">
+            <summary><span>Uptime <span aria-hidden="true">?</span></span></summary>
+            <div class="identity-popover"><dl>
+              <div><dt>Reset cause</dt><dd id="board-reset-cause">--</dd></div>
+            </dl></div>
+          </details></dt>
+          <dd id="uptime">--</dd>
+        </div>
         <div title="Per-core service load; -- means unavailable">
           <dt>Service load (Core 0 / Core 1)</dt>
           <dd id="cpu-usage-core0">-- / --</dd>
         </div>
         <div><dt>Board temperature</dt><dd id="temperature">--</dd></div>
         <div><dt>Storage bus speed</dt><dd id="memory-speed">--</dd></div>
-        <div id="direct-wifi-diagnostics" hidden><dt>Wi-Fi</dt><dd id="direct-wifi-state">--</dd></div>
-        <div id="direct-ble-diagnostics" hidden><dt>Bluetooth</dt><dd id="direct-ble-state">--</dd></div>
       </dl>
       <p class="sample-time" id="telemetry-freshness" role="status">telemetry: unavailable</p>
     </section>
@@ -165,11 +184,17 @@ Copyright (c) 2026 Ji Dong
     <section class="runtime" aria-labelledby="memory-title" hidden>
       <div class="section-heading">
         <div>
-          <h2 id="memory-title">Storage</h2>
+          <h2 id="memory-title">
+            <button class="section-link" id="benchmark-open" type="button" aria-haspopup="dialog"
+              aria-controls="benchmark-dialog"><span id="storage-title-text">Storage</span></button>
+            <span id="storage-title-plain" hidden>Storage</span>
+          </h2>
         </div>
-        <div class="settings-actions" id="msc-controls" hidden>
-          <button class="button" id="msc-enable" type="button" disabled>Enable USB drive</button>
-          <button class="button button-secondary" id="msc-return" type="button" disabled>Return to firmware</button>
+        <div class="settings-actions" id="storage-actions">
+          <span id="benchmark-summary" aria-live="off"></span>
+          <div class="settings-actions" id="msc-controls" hidden>
+            <button class="button" id="msc-toggle" type="button" disabled>Enable USB drive</button>
+          </div>
         </div>
       </div>
       <p class="sample-time" id="memory-note">Waiting for card status</p>
@@ -182,13 +207,28 @@ Copyright (c) 2026 Ji Dong
         <div><dt>Serial</dt><dd id="memory-serial">--</dd></div>
       </dl>
       <p class="sample-time" id="storage-freshness" role="status">storage: unavailable</p>
+    </section>
+
+    <dialog class="confirmation-dialog benchmark-dialog" id="benchmark-dialog" aria-labelledby="benchmark-title">
+      <h2 id="benchmark-title">Storage benchmark</h2>
       <div id="benchmark-controls" hidden>
-        <h3>Storage benchmark</h3>
+        <p class="configuration-warning" id="benchmark-write-warning">
+          The selected size is written to and verified in temporary <code>EFTEST.BIN</code>, then cleanup is attempted.
+          Back up the card first; benchmark writes cause card wear. An existing file is never overwritten.
+        </p>
+        <label class="benchmark-confirm">
+          <input id="benchmark-confirm-write" type="checkbox" disabled>
+          I have backed up the card and confirm this write test.
+        </label>
         <div class="settings-actions">
           <label for="benchmark-size">Size (MiB)</label>
           <input id="benchmark-size" type="number" min="1" max="1024" step="1" value="32" disabled>
           <button class="button" id="benchmark-start" type="button" disabled>Start benchmark</button>
           <button class="button button-secondary" id="benchmark-cancel" type="button" disabled>Cancel benchmark</button>
+        </div>
+        <div class="benchmark-progress-row" id="benchmark-progress-row" hidden>
+          <progress id="benchmark-progress" max="100" value="0" aria-label="Benchmark progress" hidden></progress>
+          <span id="benchmark-progress-label">--</span>
         </div>
         <dl class="runtime-grid">
           <div><dt>Benchmark state</dt><dd id="benchmark-state">--</dd></div>
@@ -197,7 +237,10 @@ Copyright (c) 2026 Ji Dong
           <div><dt>Result</dt><dd id="benchmark-result" role="status">--</dd></div>
         </dl>
       </div>
-    </section>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="benchmark-close" type="button" autofocus>Close</button>
+      </div>
+    </dialog>
 
 
     <dialog class="confirmation-dialog" id="msc-dialog" aria-labelledby="msc-dialog-title"
@@ -207,16 +250,6 @@ Copyright (c) 2026 Ji Dong
       <div class="dialog-actions">
         <button class="button button-cancel" id="cancel-msc" type="button" autofocus>Cancel</button>
         <button class="button" id="confirm-msc" type="button">Confirm</button>
-      </div>
-    </dialog>
-
-    <dialog class="confirmation-dialog" id="benchmark-start-dialog" aria-labelledby="benchmark-start-dialog-title"
-      aria-describedby="benchmark-start-warning">
-      <h2 id="benchmark-start-dialog-title">Start storage benchmark?</h2>
-      <p class="configuration-warning" id="benchmark-start-warning"></p>
-      <div class="dialog-actions">
-        <button class="button button-cancel" id="cancel-benchmark-start" type="button" autofocus>Cancel</button>
-        <button class="button button-danger" id="confirm-benchmark-start" type="button">Start benchmark</button>
       </div>
     </dialog>
 

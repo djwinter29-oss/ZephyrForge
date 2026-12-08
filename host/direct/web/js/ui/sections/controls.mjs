@@ -84,9 +84,9 @@ export function deriveControlsViewModel(state, ui, environment) {
       "benchmark-start": ui.formBusy || !eligibility.benchmarkReady,
       "benchmark-cancel": ui.formBusy || !eligibility.benchmarkCancelReady,
       "benchmark-size": ui.formBusy || !eligibility.benchmarkReady,
-      "msc-enable": ui.formBusy || !eligibility.mscReady || state.memory?.msc?.enabled === true
-        || !state.memory?.initialized,
-      "msc-return": ui.formBusy || !eligibility.mscReady || state.memory?.msc?.enabled !== true,
+      "benchmark-confirm-write": ui.formBusy || !eligibility.benchmarkReady,
+      "msc-toggle": ui.formBusy || !eligibility.mscReady
+        || state.memory?.msc?.enabled !== true && !state.memory?.initialized,
       "usb-open": Boolean(state.busy || eligibility.connectionLocked && bluetooth),
       "bluetooth-open": Boolean(state.busy || eligibility.connectionLocked && !bluetooth),
       "usb-connect": Boolean(state.busy || bluetooth || usbUnsupported),
@@ -96,8 +96,10 @@ export function deriveControlsViewModel(state, ui, environment) {
       "bluetooth-connection-close": Boolean(state.busy),
       "settings-save": Boolean(reasons["settings-save"]) || !ui.settingsDirty && !ui.wirelessDirty,
       "settings-reboot": Boolean(reasons["settings-reboot"]),
+      "settings-open": Boolean(state.busy || !state.connected),
     },
     text: {
+      "msc-toggle": state.memory?.msc?.enabled === true ? "Return to firmware" : "Enable USB drive",
       "usb-connect": !bluetooth && (state.connected || state.reconnecting) ? "Disconnect" : "Select board",
       "bluetooth-scan": bleLinked ? "Disconnect" : "Scan for boards",
       "usb-connection-status": usbUnsupported ? "USB HID requires a supported browser on HTTPS or localhost."
@@ -125,6 +127,7 @@ export function deriveControlsViewModel(state, ui, environment) {
 export function renderControls(state, ui, environment) {
   const model = deriveControlsViewModel(state, ui, environment);
   element("led-control").hidden = !((state.hardware?.capabilities ?? 0) & CAP.LED);
+  element("settings-dirty-indicator").hidden = !ui.settingsDirty && !ui.wirelessDirty;
   queryElement("select#led-colour").value = state.freshness?.[REPORT.TELEMETRY] === "fresh"
     ? String(state.runtime?.led_colour ?? "") : "";
   queryElement("select#led-colour").disabled = ui.formBusy || !ui.eligibility.ledReady;
@@ -138,9 +141,12 @@ export function renderControls(state, ui, environment) {
   setText(model.text);
   queryElement("select#settings-clock").disabled = model.settingsDisabled;
   for (const [id, disabled] of Object.entries(model.disabled)) {
-    if (id === "direct-ble-control-key" || id === "benchmark-size") queryElement(`input#${id}`).disabled = disabled;
+    if (id === "direct-ble-control-key" || id === "benchmark-size" || id === "benchmark-confirm-write")
+      queryElement(`input#${id}`).disabled = disabled;
     else queryElement(`button#${id}`).disabled = disabled;
   }
+  if (!queryElement("input#benchmark-confirm-write").checked)
+    queryElement("button#benchmark-start").disabled = true;
   for (const [id, title] of Object.entries(model.titles)) element(id).title = title;
   element("settings-note").hidden = !model.text["settings-note"];
   element("status-message").hidden = model.hideStatus;

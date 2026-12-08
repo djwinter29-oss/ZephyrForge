@@ -32,6 +32,7 @@ const settingsDialog = dialog("settings-dialog");
 const configurationDialog = dialog("configuration-dialog");
 const rebootDialog = dialog("reboot-dialog");
 const mscDialog = dialog("msc-dialog");
+const benchmarkDialog = dialog("benchmark-dialog");
 const boardSwitchDialog = dialog("board-switch-dialog");
 
 /** @param {string} url @param {RequestInit} options @param {number} timeoutMs */
@@ -93,6 +94,7 @@ const boardSession = createBoardSession({
     settingsDialog.close();
     rebootDialog.close();
     mscDialog.close();
+    benchmarkDialog.close();
     boardSwitchDialog.close();
     deviceActions.invalidateConfirmation();
     pendingBoardSelection = null;
@@ -213,6 +215,7 @@ function acceptConnection(snapshot) {
     settingsDialog.close();
     rebootDialog.close();
     mscDialog.close();
+    benchmarkDialog.close();
     deviceActions.invalidateConfirmation();
     resetDashboardDrafts();
   }
@@ -294,13 +297,23 @@ element("wireless-discard").addEventListener("click", async () => {
 element("led-colour").addEventListener("change", deviceActions.setLed);
 element("benchmark-start").addEventListener("click", () => deviceActions.benchmark(true));
 element("benchmark-cancel").addEventListener("click", () => deviceActions.benchmark(false));
-element("msc-enable").addEventListener("click", () => deviceActions.requestMsc(true));
-element("msc-return").addEventListener("click", () => deviceActions.requestMsc(false));
+element("benchmark-confirm-write").addEventListener("change", refresh);
+benchmarkDialog.addEventListener("close", () => {
+  /** @type {HTMLInputElement} */ (element("benchmark-confirm-write")).checked = false;
+  refresh();
+});
+element("benchmark-open").addEventListener("click", () => {
+  const button = /** @type {HTMLButtonElement} */ (element("benchmark-open"));
+  if (!button.disabled) benchmarkDialog.showModal();
+});
+element("benchmark-close").addEventListener("click", () => benchmarkDialog.close());
+element("msc-toggle").addEventListener("click", () =>
+  deviceActions.requestMsc(currentSnapshot?.msc?.enabled !== true));
 element("cancel-msc").addEventListener("click", () => mscDialog.close());
 element("confirm-msc").addEventListener("click", deviceActions.setMsc);
 rescanBoardsButton.addEventListener("click", boardSession.rescanBoards);
 clockControl.addEventListener("change", () => settings.setClock(clockControl.value));
-for (const [id, bit] of [["settings-ssh", 1], ["settings-uart", 2]]) {
+for (const [id, bit] of /** @type {[string, number][]} */ ([["settings-ssh", 1], ["settings-uart", 2]])) {
   const control = /** @type {HTMLSelectElement} */ (element(id));
   control.addEventListener("change", () => settings.setShell(bit, control.value));
 }
@@ -353,7 +366,7 @@ window.addEventListener("beforeunload", event => {
   event.preventDefault();
   event.returnValue = "";
 });
-for (const modal of [configurationDialog, rebootDialog, mscDialog]) {
+for (const modal of [configurationDialog, rebootDialog, mscDialog, benchmarkDialog]) {
   modal.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       event.preventDefault();

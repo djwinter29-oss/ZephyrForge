@@ -17,10 +17,27 @@ test("a local wireless workflow locks MSC controls as well as save and reboot", 
   state.settings.board_flags = 0x45;
   state.memory = { ...state.memory, initialized: false, sample_valid: false,
     msc: { enabled: true, transition_pending: false } };
-  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-return"], false);
+  const ready = deriveControlsViewModel(state, ui(state), environment);
+  assert.equal(ready.disabled["msc-toggle"], false);
+  assert.equal(ready.text["msc-toggle"], "Return to firmware");
   const busy = deriveControlsViewModel(state, ui(state, { formBusy: true }), environment);
-  assert.equal(busy.disabled["msc-return"], true);
-  assert.equal(busy.disabled["msc-enable"], true);
+  assert.equal(busy.disabled["msc-toggle"], true);
+});
+
+test("the ownership button switches action from fresh firmware-reported state", () => {
+  const state = { ...snapshot(), link: "usb" };
+  state.settings.board_flags = 0x45;
+  state.memory = { ...state.memory, initialized: true, sample_valid: true,
+    msc: { enabled: false, transition_pending: false } };
+  const firmware = deriveControlsViewModel(state, ui(state), environment);
+  assert.equal(firmware.text["msc-toggle"], "Enable USB drive");
+  assert.equal(firmware.disabled["msc-toggle"], false);
+  state.memory.msc.enabled = true;
+  const usb = deriveControlsViewModel(state, ui(state), environment);
+  assert.equal(usb.text["msc-toggle"], "Return to firmware");
+  assert.equal(usb.disabled["msc-toggle"], false);
+  state.memory.msc.transition_pending = true;
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-toggle"], true);
 });
 
 test("ESP32-S3 clock choices are Default, 80, 160 and 240 MHz and keep an unsupported saved value visible", () => {
@@ -45,6 +62,7 @@ test("STM32 clock choices contain only the board build clock", () => {
 test("Bluetooth keeps clock save and reboot available while radios and credentials stay USB-only", () => {
   const state = { ...snapshot(), link: "ble", settings_supported: true };
   const model = deriveControlsViewModel(state, ui(state), environment);
+  assert.equal(model.disabled["settings-open"], false);
   assert.equal(model.disabled["settings-save"], false);
   assert.equal(model.disabled["settings-reboot"], false);
   assert.match(model.text["settings-note"], /radio and credential provisioning remain USB-only/);
@@ -68,6 +86,7 @@ test("save and reboot wait for fresh storage and name the same reason the sessio
 test("unsupported browsers explain the WebHID and Web Bluetooth requirements", () => {
   const state = { ...snapshot(), connected: false, link: "usb" };
   const model = deriveControlsViewModel(state, ui(state), { secure: false, hid: false, ble: false });
+  assert.equal(model.disabled["settings-open"], true);
   assert.match(model.text["usb-connection-status"], /USB HID requires/);
   assert.match(model.text["bluetooth-connection-status"], /Web Bluetooth requires/);
   assert.equal(model.disabled["usb-connect"], true);

@@ -21,21 +21,36 @@ test("benchmark confirmation refuses a replacement board and MSC remains USB-onl
   const dialogs = mountBoardOperationDialogs({
     getSession: () => session,
     run: async operation => operation(),
+    refresh() {},
     reportError: message => errors.push(message),
   });
   try {
+    await dom.fire("#benchmark-open", "click");
+    assert.equal(dom.element("dialog#benchmark-dialog").open, true);
     await dom.fire("#benchmark-start", "click");
-    assert.equal(dom.element("#benchmark-start-dialog").open, true);
+    assert.deepEqual(calls, [], "the in-modal confirmation is enforced at the action boundary");
+    assert.equal(dom.element("dialog#benchmark-dialog").open, true);
+    dom.element("#benchmark-confirm-write").checked = true;
+    dom.element("#benchmark-start").disabled = false;
     session.connectionGeneration++;
     session.state.hardware.serial_number = "board-2";
-    await dom.fire("#confirm-benchmark-start", "click");
+    await dom.fire("#benchmark-start", "click");
     assert.deepEqual(calls, []);
     assert.equal(errors.length, 1);
-    await dom.fire("button#msc-enable", "click");
+    assert.equal(dom.element("dialog#benchmark-dialog").open, true,
+      "starting never opens another dialog or closes the benchmark view");
+    await dom.fire("button#msc-toggle", "click");
     session.state.link = "ble";
     await dom.fire("#confirm-msc", "click");
     assert.deepEqual(calls, []);
     assert.equal(errors.length, 2);
+    session.state.link = "usb";
+    session.state.memory = { msc: { enabled: true } };
+    await dom.fire("button#msc-toggle", "click");
+    assert.match(dom.element("#msc-warning").textContent, /eject/i);
+    assert.deepEqual(calls, [], "return still requires explicit eject confirmation");
+    await dom.fire("#confirm-msc", "click");
+    assert.deepEqual(calls, [["msc", false, true]]);
   } finally {
     dialogs.close();
     if (previousDocument === undefined) delete globalThis.document;

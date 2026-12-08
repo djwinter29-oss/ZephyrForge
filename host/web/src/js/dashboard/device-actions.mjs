@@ -146,10 +146,10 @@ export function createDeviceActions({
   /** @param {boolean} start */
   async function benchmark(start) {
     if (!(start ? operationState().canStartBenchmark : operationState().canCancelBenchmark)) return;
+    const confirmation = /** @type {HTMLInputElement} */ (element("benchmark-confirm-write"));
+    if (start && !confirmation.checked) return;
     const size = start ? Number(/** @type {HTMLInputElement} */ (element("benchmark-size")).value) : 0;
-    const warning = `Write and verify ${size} MiB in EFTEST.BIN, then delete that file? `
-      + "Back up the card first. This causes card wear.";
-    if (start && !window.confirm(warning)) return;
+    if (start) confirmation.checked = false;
     const boardId = getSelectedBoard();
     await runCommandLifecycle({ refresh: "always" }, async () => {
       const response = await fetchWithDeadline(boardUrl("/api/benchmark", boardId), {

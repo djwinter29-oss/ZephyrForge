@@ -274,22 +274,26 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(html, /id="mcu"|Microcontroller/);
   assert.match(html, />Save&amp;Reboot<\/button>/);
   assert.match(html, />Reboot Board<\/button>/);
-  assert.match(html, /id="settings-title">Boot configuration<\/h2>/);
+  assert.match(html, /id="settings-title"><button[^>]*>[\s\S]*?Boot configuration/);
   assert.doesNotMatch(html, /Board configuration/);
   assert.doesNotMatch(html, /BOOT CONFIGURATION/);
   assert.doesNotMatch(html, /class="eyebrow"/);
   assert.doesNotMatch(html, /metric-product/);
-  const diagnostics = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];
+  const diagnostics = html.split('aria-labelledby="runtime-title"')[1].split("</section>")[0];
   assert.deepEqual([...diagnostics.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Uptime", "Reset cause", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed",
-      "Wi-Fi", "Bluetooth"]);
+    ["Reset cause", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed"]);
+  assert.match(diagnostics, /id="uptime-information"[\s\S]*?<summary>[\s\S]*?Uptime[\s\S]*?board-reset-cause/);
+  assert.ok(diagnostics.indexOf('id="wifi-state"') < diagnostics.indexOf('class="runtime-grid'));
+  assert.ok(diagnostics.indexOf('id="ble-state"') < diagnostics.indexOf('class="runtime-grid'));
   assert.doesNotMatch(html, /id="cpu-usage-core1"|id="cdc-state"|id="msc-control"|id="self-test/);
   assert.doesNotMatch(html, /\bPico\b|>PF</);
   const storage = html.split('aria-labelledby="memory-title"')[1].split("</section>")[0];
   assert.deepEqual([...storage.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
     ["Memory state", "Capacity", "Filesystem", "Manufacturer", "Product", "Serial"]);
   assert.doesNotMatch(html, /id="memory-mode"/);
-  const pins = html.match(/<details class="pin-map-disclosure"([^>]*)>(\s*<summary>Pin configuration[\s\S]*?)<\/details>/);
+  const settingsSection = html.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
+  const pins = settingsSection.match(
+    /<details class="pin-map-disclosure"([^>]*)>(\s*<summary>Pin configuration[\s\S]*?)<\/details>/);
   assert.ok(pins);
   assert.doesNotMatch(pins[1], /\bopen\b/);
   assert.match(pins[2], /<summary>Pin configuration<\/summary>/);

@@ -30,8 +30,10 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   const element = id => queryElement(`#${id}`);
   /** @param {string} id */
   const button = id => queryElement(`button#${id}`);
+  const settingsOpen = button("settings-open");
   const settingsSave = button("settings-save");
   const settingsReboot = button("settings-reboot");
+  const settingsDialog = queryElement("dialog#settings-dialog");
   const settingsClock = queryElement("select#settings-clock");
   const settingsRadios = [
     queryElement("select#direct-settings-wifi"),
@@ -39,7 +41,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   ];
   const configurationDialog = queryElement("dialog#configuration-dialog");
   const rebootDialog = queryElement("dialog#reboot-dialog");
-  const dialogs = [configurationDialog, rebootDialog];
+  const dialogs = [settingsDialog, configurationDialog, rebootDialog];
   /** @type {ReturnType<typeof captureBoardTarget> | null} */
   let configurationTarget = null;
   /** @type {ReturnType<typeof captureBoardTarget> | null} */
@@ -53,6 +55,10 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   };
   const bluetoothLink = () => getSession().state.link === "ble";
 
+  settingsOpen.addEventListener("click", () => {
+    if (!settingsOpen.disabled) settingsDialog.showModal();
+  });
+  element("settings-close").addEventListener("click", () => settingsDialog.close());
   for (const control of [settingsClock, ...settingsRadios]) {
     control.addEventListener("change", () => {
       const settings = getSession().state.settings;

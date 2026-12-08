@@ -38,14 +38,16 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot clock, radio and diagnostic-shell switches, plus reset cause |
-| Pin configuration | Management UART, storage, and card-detect allocation |
+| Boot/board configuration | Next-boot clock, radio and diagnostic-shell switches, plus pin allocation |
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
-| Storage | Card identity, capacity, filesystem, ownership, and available actions |
+| Storage | Card identity, capacity, filesystem, ownership, and available actions; its heading opens benchmark details |
 
 Hover or focus Product for board/MCU details, or Module memory for SRAM/PSRAM reservations and flash capacity.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap
 usage. Flash capacity is physical capacity, not free space.
+
+The Uptime **?** opens the reset-cause preview. Wi-Fi and Bluetooth status sit beside the Live diagnostics heading;
+the remaining diagnostic tiles share one row on wider screens.
 
 Unavailable values display `--`, never a fabricated zero. Stale data is not current data, and unknown card presence
 is not confirmed absence. Per-core load shows Core 0 / Core 1; an unused core remains unavailable. Storage appears
@@ -62,7 +64,10 @@ select SDMMC, SPI, or no storage when [building the image](../development/firmwa
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** **Save&Reboot** (inside the Python/.NET **Configure Board** dialog) confirms changes, saves, and schedules a reboot. See
+- **Boot configuration** (Python/.NET) or **Board configuration** (Direct): the underlined heading opens the dialog.
+  Clock and radio switches are inside it; the collapsed **Pin configuration** disclosure below the main-page heading
+  shows pin allocation. **Save&Reboot** confirms changes, saves, and
+  schedules a reboot. See
   [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.

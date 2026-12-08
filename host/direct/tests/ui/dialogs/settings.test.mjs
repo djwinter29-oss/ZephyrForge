@@ -40,7 +40,17 @@ test("configuration dialog confirms a settings save and reboot dialog dispatches
     isDisposed: () => false,
   });
   try {
+    await dom.fire("#settings-open", "click");
+    assert.equal(dom.element("dialog#settings-dialog").open, true);
     dom.element("select#settings-clock").value = "160";
+    await dom.fire("#settings-clock", "change");
+    await dom.fire("#settings-close", "click");
+    assert.equal(dom.element("dialog#settings-dialog").open, false);
+    assert.equal(dom.element("select#settings-clock").value, "160",
+      "closing configuration preserves the unsaved draft");
+    assert.equal(ui.getState().settings_dirty, true);
+    await dom.fire("#settings-open", "click");
+    assert.equal(dom.element("dialog#settings-dialog").open, true);
     await dom.fire("#settings-save", "click");
     assert.equal(dom.element("dialog#configuration-dialog").open, true);
     assert.match(dom.element("#configuration-board-target").textContent, /Test board.*board-1.*USB HID/);

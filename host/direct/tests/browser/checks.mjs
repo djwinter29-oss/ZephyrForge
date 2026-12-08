@@ -50,11 +50,31 @@ await run("connection dialog opens with focus and Escape closes it", async () =>
   check(page.activeElement === opener, "focus was not restored to the opener");
 });
 
+await run("desktop diagnostics share one row and Uptime exposes the reset cause", async () => {
+  const tiles = [...page.querySelectorAll(".runtime-summary > div")];
+  check(tiles.length === 4, "diagnostics must have four tiles");
+  const top = tiles[0].getBoundingClientRect().top;
+  check(tiles.every(tile => Math.abs(tile.getBoundingClientRect().top - top) < 1),
+    "desktop diagnostics wrap onto another row");
+  const style = element => page.defaultView.getComputedStyle(element);
+  check(parseFloat(style(tiles[0]).borderBottomLeftRadius) > 0
+    && parseFloat(style(tiles[3]).borderBottomRightRadius) > 0, "diagnostic bottom corners are square");
+  const details = page.querySelector("#uptime-information");
+  details.open = false;
+  details.querySelector("summary").click();
+  check(details.open && details.contains(page.querySelector("#board-reset-cause")), "reset cause missing");
+  details.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  check(!details.open, "Escape did not close the uptime preview");
+});
+
 await run("dashboard fits a narrow viewport without horizontal overflow", async () => {
   dashboard.style.width = "360px";
   dashboard.style.height = "800px";
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   check(page.documentElement.scrollWidth <= page.documentElement.clientWidth, "page overflows horizontally");
+  const bottomLeft = page.querySelector(".runtime-summary > div:nth-child(3)");
+  check(parseFloat(page.defaultView.getComputedStyle(bottomLeft).borderBottomLeftRadius) > 0,
+    "wrapped diagnostics have a square bottom-left corner");
 });
 
 await run("invalid Bluetooth key stays visible while disconnected", async () => {
@@ -224,6 +244,7 @@ await run("fake WebHID board connects, reports and saves through the production 
     await waitFor(() => page.querySelector("#uptime").textContent !== "--", "telemetry input report was not shown");
     await waitFor(() => page.querySelector("#memory-filesystem").textContent === "FAT32",
       "storage input report was not shown");
+    page.querySelector("#settings-open").click();
     clock.value = "160";
     clock.dispatchEvent(new Event("change"));
     await Promise.resolve();
@@ -245,6 +266,7 @@ await run("save completion preserves newer drafts", async () => {
         rejectSave = reject;
       });
       await Promise.resolve();
+      page.querySelector("#settings-open").click();
       const clock = page.querySelector("#settings-clock");
       clock.value = "160";
       clock.dispatchEvent(new Event("change"));
@@ -274,6 +296,7 @@ await run("failed replacement-key saves expose a blocker and allow regeneration 
       fixture.client.saveConfiguration = async () => { throw new Error("Replacement save failed"); };
       page.querySelector("#direct-ble-generate").click();
       await Promise.resolve();
+      page.querySelector("#settings-open").click();
       const save = page.querySelector("#settings-save");
       check(!save.disabled, "replacement key did not enable Save");
       save.click();

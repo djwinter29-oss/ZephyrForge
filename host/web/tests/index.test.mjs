@@ -10,9 +10,12 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
     const section = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
     const settings = dashboard.split('id="settings-dialog"')[1].split('id="configuration-dialog"')[0];
-    assert.match(section, /id="settings-open"[^>]*>Configure Board/);
+    assert.match(section, /id="settings-open"[^>]*>[\s\S]*?Boot configuration/);
     assert.doesNotMatch(section, /id="settings-save"|settings-controls/);
     assert.match(settings, /id="settings-save"/);
+    assert.match(section, /class="pin-map-disclosure"/);
+    assert.match(section, /id="board-uart"[\s\S]*id="board-storage-pins"/);
+    assert.doesNotMatch(settings, /pin-map-disclosure/);
     const footer = dashboard.split('<footer class="status-line"')[1].split("</footer>")[0];
     assert.doesNotMatch(settings, /id="settings-note"/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
@@ -53,7 +56,13 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.match(dashboard, /id="led-colour"/);
     assert.match(dashboard, /id="benchmark-start"/);
     assert.match(dashboard, /id="benchmark-cancel"/);
-    assert.match(dashboard, /id="msc-enable"/);
-    assert.match(dashboard, /id="msc-return"/);
+    assert.match(dashboard, /id="benchmark-open"[^>]*aria-controls="benchmark-dialog"/);
+    assert.match(dashboard, /id="benchmark-confirm-write"/);
+    assert.doesNotMatch(dashboard, /benchmark-start-dialog|cancel-benchmark-start|confirm-benchmark-start/);
+    const benchmark = dashboard.split('id="benchmark-dialog"')[1].split('id="msc-dialog"')[0];
+    assert.match(benchmark, /id="benchmark-progress"/);
+    assert.match(benchmark, /id="benchmark-result"/);
+    assert.match(dashboard, /id="msc-toggle"/);
+    assert.doesNotMatch(dashboard, /id="msc-enable"|id="msc-return"/);
   }
 });

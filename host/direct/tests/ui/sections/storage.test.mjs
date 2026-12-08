@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { withDocument, snapshot } from "../../support/view.mjs";
+import { CAP, REPORT } from "../../../web/js/protocol/constants.mjs";
 import { deriveStorageViewModel } from "../../../web/js/ui/sections/storage.mjs";
 
 test("initialized unmounted storage retains hardware identity without claiming mount readiness", () => {
@@ -182,3 +183,29 @@ test("storage view models retain only their explicitly supplied display history"
     "a separate view cannot inherit another view's retained card details");
   assert.equal(deriveStorageViewModel({ connected: false }).retained.details, null);
 });
+
+test("benchmark modal summarizes fresh progress and withholds stale progress", () =>
+  withDocument((el, renderStatus) => {
+    const state = snapshot();
+    state.hardware.capabilities |= CAP.SELF_TEST;
+    state.freshness[REPORT.BENCHMARK] = "fresh";
+    state.self_test = { active: true, state: "writing", progress_percent: 36.5 };
+    renderStatus(state);
+    assert.equal(el("#benchmark-open").hidden, false);
+    assert.equal(el("#benchmark-summary").textContent, "Running · 36.5%");
+    assert.equal(el("#benchmark-progress").hidden, false);
+    assert.equal(el("#benchmark-progress-row").hidden, false);
+    assert.equal(el("#benchmark-progress").value, 36.5);
+
+    renderStatus({ ...state, freshness: { ...state.freshness, [REPORT.BENCHMARK]: "stale" } });
+    assert.equal(el("#benchmark-progress").hidden, true);
+    assert.equal(el("#benchmark-progress-row").hidden, true);
+    assert.equal(el("#benchmark-summary").textContent, "Waiting for fresh status");
+
+    renderStatus({ ...state, self_test: { active: false, state: "passed", progress_percent: 100 } });
+    assert.equal(el("#benchmark-summary").hidden, true);
+    assert.equal(el("#benchmark-state").textContent, "passed (100.0%)",
+      "successful results remain available inside the modal");
+    renderStatus({ ...state, self_test: { active: false, state: "failed" } });
+    assert.equal(el("#benchmark-summary").hidden, false, "failures remain visible on the main page");
+  }));

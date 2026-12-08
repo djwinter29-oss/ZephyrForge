@@ -35,9 +35,10 @@ def monitored_context(browser: Browser, errors: list[str], **options) -> Browser
 
 def check_accessibility(browser: Browser, origin: str, errors: list[str]) -> None:
     """Run pinned axe-core rules on both pages in light and dark modes."""
-    dialogs = (None, "usb-connection-dialog", "bluetooth-connection-dialog", "msc-dialog",
-               "benchmark-start-dialog", "configuration-dialog", "reboot-dialog", "direct-wifi-dialog",
-               "direct-ble-dialog", "recovery-abandon-dialog", "disconnect-dialog")
+    dialogs = (None, "settings-dialog", "benchmark-dialog", "usb-connection-dialog",
+               "bluetooth-connection-dialog", "msc-dialog", "configuration-dialog",
+               "reboot-dialog", "direct-wifi-dialog", "direct-ble-dialog", "recovery-abandon-dialog",
+               "disconnect-dialog")
     for scheme in ("light", "dark"):
         with monitored_context(browser, errors, color_scheme=scheme) as context:
             page = context.new_page()
@@ -86,6 +87,7 @@ def check_forced_colors(browser: Browser, origin: str, errors: list[str]) -> Non
         }""")
         if focus["outlineStyle"] != "solid" or focus["outlineWidth"] < 2:
             raise AssertionError(f"Forced-colors focus indicator is not visible: {focus}")
+        page.evaluate("document.querySelector('#settings-dialog').showModal()")
         page.locator(".pin-map-disclosure > summary").focus()
         focus = page.locator(".pin-map-disclosure > summary").evaluate("""node => {
             const style = getComputedStyle(node);

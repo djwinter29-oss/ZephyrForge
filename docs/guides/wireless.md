@@ -20,8 +20,9 @@ Use a locally built image configured for your regulatory region before enabling 
 
 ## Open radio settings
 
-On ESP32-S3 or Pico W, connect over USB and use **Configure Board** under **Boot configuration** in Python/.NET or open **Board configuration**
-in Direct. Choose **Configure…** beside the radio. This opens provisioning without changing the next-boot switch.
+On ESP32-S3 or Pico W, connect over USB and open the underlined **Boot configuration** heading in Python/.NET or
+**Board configuration** in Direct. Choose **Configure…** beside the radio. This opens provisioning without changing
+the next-boot switch.
 
 ## Wi-Fi
 

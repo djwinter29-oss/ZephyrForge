@@ -86,10 +86,25 @@ export function createStorageSection() {
     queryElement("#memory-note").hidden = !model.text["memory-note"];
     queryElement('[aria-labelledby="memory-title"]').hidden = model.hidden;
     const status = state.freshness?.[REPORT.BENCHMARK] === "fresh" ? state.self_test : null;
-    queryElement("#benchmark-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.SELF_TEST);
+    const benchmarkSupported = Boolean((state.hardware?.capabilities ?? 0) & CAP.SELF_TEST);
+    queryElement("button#benchmark-open").hidden = !benchmarkSupported;
+    queryElement("#storage-title-plain").hidden = benchmarkSupported;
+    queryElement("#benchmark-summary").hidden = !benchmarkSupported || status?.state === "passed";
+    queryElement("#benchmark-controls").hidden = !benchmarkSupported;
+    const progressPercent = typeof status?.progress_percent === "number" && Number.isFinite(status.progress_percent)
+      ? status.progress_percent : null;
+    const progress = queryElement("progress#benchmark-progress");
+    progress.hidden = progressPercent === null;
+    queryElement("#benchmark-progress-row").hidden = progressPercent === null;
+    if (progressPercent !== null) progress.value = progressPercent;
+    const progressText = progressPercent === null ? null : `${progressPercent.toFixed(1)}%`;
     const rate = value => value == null ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;
     setText({
-      "benchmark-state": status ? `${status.state} (${status.progress_percent.toFixed(1)}%)`
+      "benchmark-summary": !status ? "Waiting for fresh status"
+        : status.active ? `Running · ${progressText ?? "--"}`
+          : status.state === "idle" ? "Not run" : status.state ?? "Complete",
+      "benchmark-progress-label": progressText ?? "--",
+      "benchmark-state": status ? `${status.state} (${progressText ?? "--"})`
         : "Waiting for fresh status",
       "benchmark-write": rate(status?.write_bytes_per_second),
       "benchmark-read": rate(status?.read_bytes_per_second),

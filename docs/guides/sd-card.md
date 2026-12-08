@@ -29,6 +29,9 @@ This needs a [USB dashboard connection](dashboard-use.md#connect-over-usb) and f
 enabled. An initialized card can be exported even if firmware could not mount its filesystem. BLE cannot change
 card ownership.
 
+Storage has one ownership button: **Enable USB drive** while firmware owns the card, and **Return to firmware**
+while USB owns it. It is disabled during handoff or when fresh status does not permit the action.
+
 1. Choose **Enable USB drive**. The native USB device briefly disconnects and reconnects; reconnect the dashboard
    to the same board if needed.
 2. Check that Storage status shows USB ownership before using the drive. An accepted command is not a completed
@@ -47,16 +50,20 @@ Reinserting a card never automatically exports it to USB.
 
 ## Run a benchmark
 
-The benchmark needs USB control, a visible benchmark action, and a volume mounted for firmware. BLE can read its
-progress but cannot start or cancel it. It never runs automatically at boot or insertion.
+The benchmark needs USB control, a mounted volume, and firmware with benchmark support. BLE can read its progress but
+cannot start or cancel it. It never runs automatically at boot or insertion.
 
-1. Choose **1-1024 MiB**; the dashboard defaults to **32 MiB**. Leave room for that size plus a 32 KiB chunk.
-2. Confirm the card-write warning and start the run.
+1. Select the underlined **Storage** heading to open the benchmark modal. Choose **1-1024 MiB**; the dashboard
+   defaults to **32 MiB**. Leave room for that size plus a 32 KiB chunk.
+2. Read the card-write warning, check the backup/write confirmation, and start the run in the same modal. It reports
+   firmware progress and the terminal result. Closing it does not cancel the run; its current status remains beside
+   Storage while running. Successful results are shown only in the modal; the full report is available when reopened.
 3. Wait for the terminal result. Admission only queues the work; filesystem preflight can still fail.
 
-The worker writes, reads, and verifies a temporary `SD:/EFTEST.BIN`, then removes it. An existing file with that name
-is never overwritten or removed. Settings, reboot, and USB handoff are blocked during the run, but management reads
-remain available. This causes real card writes and wear, not a read-only check or sustained-workload qualification.
+The worker writes, reads, and verifies a temporary `SD:/EFTEST.BIN`, then attempts to remove it. An existing file with
+that name is never overwritten or removed. Settings, reboot, and USB handoff are blocked during the run, but
+management reads remain available. This causes real card writes and wear, not a read-only check or
+sustained-workload qualification.
 For throughput accounting, see [benchmark timing](../reference/sd-storage.md#admission-progress-and-timing).
 
 ### Cancel or clean up

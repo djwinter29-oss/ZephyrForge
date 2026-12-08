@@ -27,17 +27,25 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   for (const path of ["../../web/index.html"]) {
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
     const settings = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
+    const settingsDialog = dashboard.split('id="settings-dialog"')[1].split('id="benchmark-dialog"')[0];
     const footer = dashboard.split('<footer class="status-line"')[1].split("</footer>")[0];
-    assert.doesNotMatch(settings, /id="settings-note"/);
+    assert.match(settings, /id="settings-open"[^>]*>[\s\S]*?Board configuration/);
+    assert.doesNotMatch(settings, /id="settings-save"|settings-controls/);
+    assert.match(settingsDialog, /id="settings-save"/);
+    assert.match(settingsDialog, /id="settings-clock"/);
+    assert.match(settings, /class="pin-map-disclosure"/);
+    assert.match(settings, /id="board-uart"[\s\S]*id="board-storage-pins"/);
+    assert.doesNotMatch(settingsDialog, /pin-map-disclosure/);
+    assert.doesNotMatch(settings, /<details class="pin-map-disclosure"[^>]*\bopen\b/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
-    assert.match(settings, /id="direct-settings-wifi"[\s\S]*?<option value="configure">Configure…<\/option>/);
-    assert.match(settings, /id="direct-settings-ble"[\s\S]*?<option value="configure">Configure…<\/option>/);
-    const board = settings.split('<div class="settings-controls">')[1].split("</div>")[0];
+    assert.match(settingsDialog, /id="direct-settings-wifi"[\s\S]*?<option value="configure">Configure…<\/option>/);
+    assert.match(settingsDialog, /id="direct-settings-ble"[\s\S]*?<option value="configure">Configure…<\/option>/);
+    const board = settingsDialog.split('<div class="settings-controls">')[1].split("</div>")[0];
     assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
       ["settings-clock", "direct-settings-wifi", "direct-settings-ble"]);
     assert.match(board, /<label for="direct-settings-wifi" hidden>[\s\S]*<label for="direct-settings-ble" hidden>/);
     assert.doesNotMatch(board, /type="checkbox"/);
-    assert.doesNotMatch(settings, /id="direct-wifi-ssid"|id="direct-wifi-password"|id="direct-ble-secret"/);
+    assert.doesNotMatch(settingsDialog, /id="direct-wifi-ssid"|id="direct-wifi-password"|id="direct-ble-secret"/);
     assert.match(dashboard, /<dialog[^>]*id="direct-wifi-dialog"/);
     assert.match(dashboard, /<dialog[^>]*id="direct-ble-dialog"/);
     assert.doesNotMatch(dashboard, /id="wireless-save"/);
@@ -50,6 +58,8 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     assert.match(dashboard, /id="benchmark-start"/);
     assert.match(dashboard, /id="benchmark-cancel"/);
     assert.match(dashboard, /id="msc-controls"/);
+    assert.match(dashboard, /id="benchmark-confirm-write"/);
+    assert.doesNotMatch(dashboard, /benchmark-start-dialog|cancel-benchmark-start|confirm-benchmark-start/);
   }
   assert.doesNotMatch(html, /25 MHz|50 MHz|Core 1 \/ Core 2|PicoForge|RP2350/);
   assert.match(html, /Internal SRAM reserved \/ total/);
@@ -60,7 +70,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /class="eyebrow">USB HID · authenticated Bluetooth LE<\/p>/);
   assert.doesNotMatch(html, /id="mcu"|id="memory-timing"|id="board-config"/);
   assert.doesNotMatch(html, /metric-product/);
-  assert.match(html, /id="settings-title">Board configuration/);
+  assert.match(html, /id="settings-title"><button[^>]*>Board configuration/);
   const identity = html.split('aria-label="Hardware identity"')[1].split("</section>")[0];
   assert.deepEqual([...identity.matchAll(/<strong id="([^"]+)"/g)].map(match => match[1]),
     ["product-name", "serial", "identity-clock", "firmware-version", "memory-capacity"]);
@@ -69,20 +79,24 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]), ["board-model", "board-mcu"]);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
   assert.doesNotMatch(html, /memory-inventory-title/);
-  const runtime = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];
+  const runtime = html.split('aria-labelledby="runtime-title"')[1].split("</section>")[0];
   assert.deepEqual([...runtime.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Uptime", "Reset cause", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed",
-      "Wi-Fi", "Bluetooth"]);
+    ["Reset cause", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed"]);
+  assert.match(runtime, /id="uptime-information"[\s\S]*?<summary>[\s\S]*?Uptime[\s\S]*?board-reset-cause/);
+  assert.ok(runtime.indexOf('id="direct-wifi-state"') < runtime.indexOf('class="runtime-grid'));
+  assert.ok(runtime.indexOf('id="direct-ble-state"') < runtime.indexOf('class="runtime-grid'));
   const storage = html.split('aria-labelledby="memory-title"')[1].split("</section>")[0];
   assert.deepEqual([...storage.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Memory state", "Capacity", "Filesystem", "Manufacturer", "Product", "Serial",
-      "Benchmark state", "Write throughput", "Read/verify throughput", "Result"]);
+    ["Memory state", "Capacity", "Filesystem", "Manufacturer", "Product", "Serial"]);
+  const benchmark = html.split('id="benchmark-dialog"')[1].split('id="msc-dialog"')[0];
+  assert.match(benchmark, /id="benchmark-progress"/);
+  assert.match(benchmark, /id="benchmark-result"/);
   assert.doesNotMatch(html, /id="memory-mode"/);
-  assert.match(html, /<details class="pin-map-disclosure">/);
-  assert.match(html, /id="board-uart"[\s\S]*id="board-storage-pins"/);
+  assert.match(html, /id="benchmark-open"[^>]*aria-controls="benchmark-dialog"/);
+  assert.match(html, /id="settings-open"[^>]*aria-controls="settings-dialog"/);
   const dialogs = [...html.matchAll(/<dialog class="confirmation-dialog" id="([^"]+)-dialog"/g)];
   assert.deepEqual(dialogs.map(match => match[1]),
-    ["msc", "benchmark-start", "configuration", "reboot", "recovery-abandon", "disconnect", "usb-connection"]);
+    ["msc", "configuration", "reboot", "recovery-abandon", "disconnect", "usb-connection"]);
   for (const name of ["telemetry", "storage"]) {
     assert.match(html, new RegExp(`id="${name}-freshness" role="status"`));
   }

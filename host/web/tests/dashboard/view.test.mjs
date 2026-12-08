@@ -111,12 +111,65 @@ test("presentation uses the supplied operation projection consistently without r
     assert.equal(el("#command-resync").hidden, false);
   }));
 
+  test("benchmark modal progress uses only fresh reported values", () => withDocument(el => {
+    const state = snapshot();
+    state.hardware.capabilities |= 32;
+    state.self_test_stale = false;
+    state.self_test = { active: true, state: "writing", progress_percent: 42.5 };
+    renderServerStatus(state);
+    assert.equal(el("#benchmark-open").hidden, false);
+    assert.equal(el("#benchmark-summary").textContent, "Running · 42.5%");
+    assert.equal(el("#benchmark-progress").hidden, false);
+    assert.equal(el("#benchmark-progress-row").hidden, false);
+    assert.equal(el("#benchmark-progress").value, 42.5);
+    assert.equal(el("#benchmark-progress-label").textContent, "42.5%");
+
+    renderServerStatus({ ...state, self_test_stale: true });
+    assert.equal(el("#benchmark-progress").hidden, true);
+    assert.equal(el("#benchmark-progress-row").hidden, true);
+    assert.equal(el("#benchmark-summary").textContent, "Waiting for fresh status");
+
+    renderServerStatus({ ...state, self_test: { active: false, state: "passed", progress_percent: 100 } });
+    assert.equal(el("#benchmark-summary").hidden, true);
+    assert.equal(el("#benchmark-state").textContent, "passed (100.0%)",
+      "successful results remain available inside the modal");
+    renderServerStatus({ ...state, self_test: { active: false, state: "failed" } });
+    assert.equal(el("#benchmark-summary").hidden, false, "failures remain visible on the main page");
+  }));
+
+test("ready firmware-owned storage has no inactive USB-drive notice", () => withDocument(el => {
+  const state = snapshot();
+  state.board_configuration = { board_flags: 64 };
+  renderServerStatus(state);
+  assert.equal(el("#msc-toggle").disabled, false);
+  assert.equal(el("#msc-toggle").textContent, "Enable USB drive");
+  assert.equal(el("#msc-help").hidden, true);
+  assert.equal(el("#msc-help").textContent, "");
+  renderServerStatus({ ...state, storage_stale: true });
+  assert.equal(el("#msc-help").hidden, false, "real storage blockers remain visible");
+}));
+
+test("the storage ownership button follows reported ownership and handoff readiness", () => withDocument(el => {
+  const state = snapshot();
+  state.board_configuration = { board_flags: 64 };
+  state.msc = { enabled: true, transition_pending: false };
+  renderServerStatus(state);
+  assert.equal(el("#msc-toggle").textContent, "Return to firmware");
+  assert.equal(el("#msc-toggle").disabled, false);
+  state.msc.transition_pending = true;
+  renderServerStatus(state);
+  assert.equal(el("#msc-toggle").disabled, true);
+  renderServerStatus({ ...state, storage_stale: true });
+  assert.equal(el("#msc-toggle").disabled, true);
+}));
+
 test("unsupported hidden controls do not leave their blocker guidance visible", () => withDocument(el => {
   const state = snapshot();
   renderServerStatus(state);
-  for (const id of ["#led-control", "#msc-controls", "#benchmark-controls",
+  for (const id of ["#led-control", "#msc-controls", "#benchmark-open", "#benchmark-summary", "#benchmark-controls",
     "#led-help", "#msc-help", "#benchmark-help"])
     assert.equal(el(id).hidden, true, `${id} should be hidden when its feature is unsupported`);
+  assert.equal(el("#storage-title-plain").hidden, false, "unsupported benchmarks retain a plain Storage heading");
 }));
 
 test("missing-card guidance uses reported board wiring, not a fixed GPIO", () => withDocument(el => {
@@ -220,9 +273,11 @@ test("card details survive stale benchmark admission without enabling storage op
   state.memory = { ...state.memory, bus_clock_hz: 40000000, capacity_bytes: 64 * 1024 ** 3,
     manufacturer: { id: 3, product_name: "SD64G", product_revision: "1.0",
       manufacture_year: 2026, manufacture_month: 11, serial_number: 0x12345678 } };
+  el("#benchmark-confirm-write").checked = true;
   renderServerStatus(state);
   assert.equal(el("#benchmark-start").disabled, false);
-  assert.equal(el("#msc-enable").disabled, false);
+  assert.equal(el("#benchmark-open").hidden, false);
+  assert.equal(el("#msc-toggle").disabled, false);
   const ids = ["#memory-speed", "#memory-size", "#memory-filesystem",
     "#memory-manufacturer", "#memory-product", "#memory-serial"];
   const details = ids.map(id => el(id).textContent);
@@ -232,14 +287,18 @@ test("card details survive stale benchmark admission without enabling storage op
   assert.notEqual(el("#memory-state").textContent, "Ready");
   assert.match(el("#memory-note").textContent, /last-known.*fresh storage status/);
   assert.equal(el("#benchmark-start").disabled, true);
-  assert.equal(el("#msc-enable").disabled, true);
+  assert.equal(el("#benchmark-open").hidden, false,
+    "last-known card details keep the report entry available while operation gates stay closed");
+  assert.equal(el("#msc-toggle").disabled, true);
   const busy = { ...state, memory: { configured: true, sample_valid: false },
     self_test: { active: true, state: "writing" } };
   renderServerStatus(busy);
   assert.deepEqual(ids.map(id => el(id).textContent), details);
   assert.equal(el("#memory-state").textContent, "Busy (benchmarking)");
   assert.equal(el("#benchmark-start").disabled, true);
-  assert.equal(el("#msc-enable").disabled, true);
+  assert.equal(el("#benchmark-summary").textContent, "Running · --");
+  assert.equal(el("#benchmark-progress").hidden, true);
+  assert.equal(el("#msc-toggle").disabled, true);
   for (const invalidation of [
     { connected: false },
     { ...state, memory: { configured: true, sample_valid: true, presence_known: true, present: false } },

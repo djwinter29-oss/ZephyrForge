@@ -44,11 +44,8 @@ const BROWSER = Object.freeze({
   NotSupportedError: "The browser does not support this device operation",
 });
 
-/** @brief Dynamic confirmation-dialog and settings status copy owned by the presentation layer. */
+/** @brief Dialog and settings status copy owned by the presentation layer. */
 export const UI_TEXT = Object.freeze({
-  /** @param {number} size */
-  benchmarkWarning: size => `Firmware writes and verifies ${size} MiB in EFTEST.BIN, then deletes that file. `
-    + "Back up the card first; the benchmark causes card wear.",
   benchmarkBoardChanged: "Board changed; reopen the benchmark.",
   storageBoardChanged: "Board changed; reopen the storage dialog.",
   settingsBoardChanged: "Board changed; reopen the settings confirmation.",

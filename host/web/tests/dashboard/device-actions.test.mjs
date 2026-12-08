@@ -8,6 +8,7 @@ import { createDeviceActions } from "../../src/js/dashboard/device-actions.mjs";
 function setup(context, fetchReply = async () => ({ ok: true, status: 200, json: async () => ({ accepted: true }) })) {
   const elements = new Map([
     ["#benchmark-size", { value: "32" }],
+    ["#benchmark-confirm-write", { checked: false }],
     ["#led-colour", { value: "5" }],
     ["#reboot-dialog", { open: false, showModal() { this.open = true; }, close() { this.open = false; } }],
     ["#reboot-board-target", { textContent: "" }],
@@ -17,10 +18,8 @@ function setup(context, fetchReply = async () => ({ ok: true, status: 200, json:
     ["#msc-warning", { textContent: "" }],
     ["#confirm-msc", { textContent: "" }],
   ]);
-  const previous = { document: globalThis.document, window: globalThis.window };
+  const previous = { document: globalThis.document };
   globalThis.document = { querySelector: selector => elements.get(selector) ?? null };
-  const confirmations = [];
-  globalThis.window = { confirm: message => { confirmations.push(message); return true; } };
   context.after(() => Object.assign(globalThis, previous));
 
   const calls = [];
@@ -56,17 +55,22 @@ function setup(context, fetchReply = async () => ({ ok: true, status: 200, json:
     setSettingsMessage: message => messages.push(message),
   });
   return {
-    actions, calls, confirmations, elements, messages, published, snapshot, uncertain,
+    actions, calls, elements, messages, published, snapshot, uncertain,
     setOperations: next => { operations = next; },
     selectBoard: board => { selectedBoard = board; },
     disconnect: () => { connectionGeneration++; },
   };
 }
 
-test("benchmark actions require confirmation and send explicit start/cancel payloads", async context => {
-  const { actions, calls, confirmations, published, setOperations } = setup(context);
+test("benchmark actions require inline confirmation and send explicit start/cancel payloads", async context => {
+  const { actions, calls, elements, published, setOperations } = setup(context);
   await actions.benchmark(true);
-  assert.match(confirmations[0], /Write and verify 32 MiB/);
+  assert.equal(calls.length, 0, "an unchecked write confirmation blocks the benchmark");
+
+  elements.get("#benchmark-confirm-write").checked = true;
+  await actions.benchmark(true);
+  assert.equal(elements.get("#benchmark-confirm-write").checked, false,
+    "each start attempt consumes its confirmation");
   assert.equal(calls[0].url, "/api/benchmark?board=board-a");
   assert.equal(calls[0].timeoutMs, 15000);
   assert.deepEqual(JSON.parse(calls[0].options.body), {
@@ -81,14 +85,15 @@ test("benchmark actions require confirmation and send explicit start/cancel payl
   });
 
   setOperations({ canStartBenchmark: false, canCancelBenchmark: true, canSetLed: false });
+  elements.get("#benchmark-confirm-write").checked = true;
   await actions.benchmark(true);
   assert.equal(calls.length, 2, "stale operation state blocks the write before confirmation");
-  assert.equal(confirmations.length, 1);
+  assert.equal(elements.get("#benchmark-confirm-write").checked, true,
+    "a rejected attempt does not consume confirmation when it was not admitted");
 });
 
-test("benchmark cancellation by the user sends no command", async context => {
+test("an unchecked benchmark confirmation sends no command", async context => {
   const { actions, calls } = setup(context);
-  globalThis.window.confirm = () => false;
   await actions.benchmark(true);
   assert.equal(calls.length, 0);
 });
@@ -108,7 +113,8 @@ test("LED changes require admission, publish acknowledgement and mark telemetry 
 
 test("uncertain benchmark admission is surfaced without retrying", async context => {
   const failure = new TypeError("connection lost");
-  const { actions, calls, uncertain } = setup(context, async () => { throw failure; });
+  const { actions, calls, uncertain, elements } = setup(context, async () => { throw failure; });
+  elements.get("#benchmark-confirm-write").checked = true;
   await actions.benchmark(true);
   assert.equal(calls.length, 1);
   assert.equal(uncertain.length, 1);
