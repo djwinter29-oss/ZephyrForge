@@ -4,6 +4,7 @@
 
 - **Find the board and service** · [Advertising](#advertising), [GATT layout](#gatt-layout)
 - **Open a session** · [Pairing and bonding](#pairing-and-bonding), [session unlock](#session-unlock)
+- **Understand security stages** · [Security workflow](#security-workflow), [security properties](#security-properties)
 - **Send a command** · [Command proofs](#command-proofs), [exchange sequence](#exchange-sequence),
   [control request and result](#control-characteristic)
 - **Diagnose a failure** · [Validation order](#validation-order), [uncertain outcomes](#uncertain-outcomes),
@@ -78,7 +79,7 @@ Encryption is mandatory on every BLE-capable target, including future board port
 management mode.
 
 The management service requires an encrypted link: every ZephyrForge characteristic uses encrypted read/write
-permissions, and the board requests encryption as soon as a central connects.
+permissions. The central initiates pairing and encryption; the board does not send a connection-time Security Request.
 Pairing is LE Secure Connections Just Works, with no application passkey or
 confirmation prompts. The host operating system may require its own consent. Pairing is not bondable: keys stay
 in RAM and no peer keys are persisted.
@@ -89,6 +90,41 @@ readable without encryption. BLE cannot provision credentials, but its
 settings-save command can write the settings record. The Control key is provisioned through USB HID
 and loaded from boot settings; a fresh image leaves Bluetooth off until a key is saved, and this requirement is not
 bypassed with unauthenticated access.
+
+### Security workflow
+
+```mermaid
+stateDiagram-v2
+    [*] --> Off: Boot settings loaded
+    Off --> Advertising: BLE enabled, key present, controller ready
+    Advertising --> Connected: Central connects
+    state Connected {
+        [*] --> EncryptionPending
+        EncryptionPending --> EncryptedLocked: Central initiates Secure Connections encryption
+        EncryptionPending --> EncryptionPending: Pending or failed encryption; management denied
+        EncryptedLocked --> Authorized: Valid SESSION01 challenge proof
+        EncryptedLocked --> EncryptedLocked: Bad MAC; consume challenge and start retry delay
+        Authorized --> Authorized: Read reports or admit a validated authorized command
+    }
+    Connected --> Advertising: Disconnect, clear session, restart advertising
+```
+
+The central must establish security level `L2` or higher; Secure Connections-only configuration excludes legacy
+pairing. The operating system controls its pairing UI. The firmware's Connected status means only that a central
+is connected; it does not mean encryption or Control-key authorization succeeded. The encrypted attribute
+permissions remain enforced while encryption is absent, pending or failed.
+
+Encryption protects the radio link; the session proof establishes that the client knows the Control key.
+Before unlock, only identity and challenge reads and the proof write are available in the management service,
+and all three still require encryption. Standard GAP/GATT and Device Information access have the permissions
+listed in [GATT layout](#gatt-layout).
+
+After unlock, status reads need no further proof. Commands still pass envelope, busy-state, argument and
+cross-interface checks. Non-exempt commands additionally consume a proof bound to the exact request;
+[command proofs](#command-proofs) defines the opcode exemption and [validation order](#validation-order)
+defines the checks. Disconnect clears session authorization and challenge/proof state; the global bad-MAC delay
+survives disconnect but resets at boot. Link encryption, application authorization and command admission are
+therefore distinct success conditions.
 
 ## GATT layout
 
@@ -255,8 +291,16 @@ tests verify this vector.
 ```mermaid
 sequenceDiagram
     participant C as Central
+    participant O as Central OS Bluetooth stack
     participant P as GATT server
     C->>P: Connect (locked)
+    C->>O: Initiate encrypted pairing
+    opt Host requires consent
+        O-->>C: Operating-system pairing prompt
+        C->>O: Complete host pairing procedure
+    end
+    O->>P: LE Secure Connections pairing and encryption
+    Note over C,P: Continue only after encrypted access succeeds; session is still locked
     opt Client subscribes to Service Changed
         C->>P: Write CCCD 2902 = 2
         P-->>C: Write Response
@@ -264,13 +308,13 @@ sequenceDiagram
     end
     C->>P: Read 0001 - extract UID at payload offset 3
     C->>P: Read 0100 - receive nonce
-    C->>P: Write 0101 - HMAC(key, nonce || UID || domain || SESSION01)
+    C->>P: Write 0101 - first 16 bytes of HMAC-SHA256(key, nonce || UID || domain || SESSION01)
     P-->>C: Write Response - connection is unlocked
     C->>P: Read 0100 - receive a fresh nonce
-    C->>P: Write 0101 - HMAC(key, nonce || UID || domain || 9-byte request)
-    P-->>C: Write Response - proof accepted
+    C->>P: Write 0101 - first 16 bytes of HMAC-SHA256(key, nonce || UID || domain || 9-byte request)
+    P-->>C: Write Response - proof staged, not yet verified
     C->>P: Write 0014 - exact 9-byte request
-    P-->>C: Write Response - request admitted
+    P-->>C: Write Response - required proof verified and request admitted
     loop Until status is terminal
         C->>P: Read 0014 - match transaction ID and opcode
         P-->>C: Pending or terminal result

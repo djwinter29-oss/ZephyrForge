@@ -12,6 +12,16 @@ const ui = (state, changes = {}) => ({ eligibility: deriveOperationEligibility(s
   ...changes });
 const environment = { secure: true, hid: true, ble: true };
 
+test("Bluetooth connection status names the pending setup stage and preserves failures", () => {
+  const state = { ...snapshot(), connected: false, link: "ble", busy: true,
+    connection_progress: { code: "ble-setup-progress", detail: "service-changed" } };
+  const model = deriveControlsViewModel(state, ui(state), environment);
+  assert.match(model.text["bluetooth-connection-status"], /waiting for Service Changed setup/);
+  state.error = "Discovery failed";
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["bluetooth-connection-status"],
+    "Discovery failed");
+});
+
 test("a local wireless workflow locks MSC controls as well as save and reboot", () => {
   const state = { ...snapshot(), link: "usb" };
   state.settings.board_flags = 0x45;

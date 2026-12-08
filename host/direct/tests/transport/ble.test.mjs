@@ -153,9 +153,16 @@ test("BLE discovery retries only read-only setup on the chosen board and retains
   const client = new BoardSession(new BleTransport({ requestDevice: async () => { prompts++; return ble; } },
     { sleep: async () => {} }),
     { pendingStore: fakeConnection().pendingStore, sleep: async () => {}, wirelessPolling: false });
+  const progress = [];
+  const unsubscribe = client.store.subscribe(() => {
+    if (client.state.connection_progress) progress.push(client.state.connection_progress.detail);
+  });
   await client.connect(new Uint8Array(32).fill(0xab));
   assert.equal(client.state.connected, true);
   assert.deepEqual([prompts, connects], [1, 2]);
+  assert.ok(progress.includes("gatt-connect") && progress.includes("encrypted-identity")
+    && progress.includes("session-unlock"));
+  assert.equal(client.state.connection_progress, null);
   await client.disconnect();
   failures = 3; connects = 0;
   await client.connect(new Uint8Array(32).fill(0xab));
@@ -163,7 +170,69 @@ test("BLE discovery retries only read-only setup on the chosen board and retains
   assert.equal(connects, 3);
   assert.match(describe(client.state.error), /No matching service/);
   assert.equal(client.transport.bleKey, null);
+  assert.equal(client.state.connection_progress, null);
+  unsubscribe();
 });
+
+for (const stage of ["gatt-connect", "service-changed", "session-unlock"]) {
+  test(`BLE bounds stalled ${stage} and does not replay late setup`, async context => {
+    context.mock.timers.enable({ apis: ["setTimeout"] });
+    const ble = new EventTarget();
+    let connects = 0, proofs = 0, release;
+    let notify;
+    const stalled = new Promise(resolve => { notify = resolve; });
+    const hang = () => {
+      notify();
+      return new Promise(resolve => { release = resolve; });
+    };
+    ble.gatt = {
+      connected: false,
+      async connect() {
+        connects++;
+        this.connected = true;
+        if (stage === "gatt-connect") return hang();
+        return { async getPrimaryService(uuid) {
+          if (uuid === 0x1801) {
+            if (stage === "service-changed") return hang();
+            return { async getCharacteristic() { return { async startNotifications() {} }; } };
+          }
+          return { async getCharacteristic(uuid) {
+            const id = parseInt(uuid.slice(4, 8), 16);
+            return {
+              async readValue() {
+                if (id === 256) return hang();
+                const value = identity();
+                return new DataView(value.buffer);
+              },
+              async writeValueWithResponse() { proofs++; },
+            };
+          } };
+        } };
+      },
+      disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+    };
+    const previousWarn = console.warn;
+    console.warn = () => {};
+    const transport = new BleTransport({ requestDevice: async () => ble });
+    try {
+      const rejected = assert.rejects(
+        transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
+        error => error.code === REASON.BLE_SETUP_FAILED && error.detail.stage === stage);
+      await stalled;
+      context.mock.timers.tick(30_000);
+      await rejected;
+      assert.equal(connects, 1);
+      assert.equal(transport.device, null);
+      if (stage === "session-unlock") release(new DataView(new Uint8Array(16).buffer));
+      else release({});
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(proofs, 0, "late setup must not send a proof");
+    } finally {
+      console.warn = previousWarn;
+      await transport.disconnect();
+    }
+  });
+}
 
 test("BLE serializes reads and proved writes, skips aborted queued I/O and continues after rejection", async () => {
   const transport = new BleTransport({});

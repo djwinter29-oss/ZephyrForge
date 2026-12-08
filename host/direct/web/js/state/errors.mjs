@@ -84,6 +84,7 @@ export const REASON = Object.freeze({
   USB_CHANGED: "usb-changed",
   BLE_KEY_LENGTH: "ble-key-length",
   BLE_SETUP_FAILED: "ble-setup-failed",
+  BLE_SETUP_PROGRESS: "ble-setup-progress",
   BLE_PAIRING_TIMEOUT: "ble-pairing-timeout",
   BLE_CHALLENGE: "ble-challenge",
   BLE_UNLOCK_REJECTED: "ble-unlock-rejected",

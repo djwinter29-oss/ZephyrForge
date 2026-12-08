@@ -110,7 +110,8 @@ export function deriveControlsViewModel(state, ui, environment) {
       "bluetooth-connection-status": bleUnsupported
         ? "Web Bluetooth requires a supported browser and operating system on HTTPS or localhost."
         : bluetooth && (state.error || state.action_error) ? state.error ?? state.action_error
-          : bluetooth && state.busy ? "Select a nearby board; connecting through Bluetooth…"
+          : bluetooth && state.busy ? describe(state.connection_progress)
+            ?? "Select a nearby board; connecting through Bluetooth…"
           : bluetooth && state.connected ? `Connected to ${ui.bleName || state.hardware?.board_name || "ZephyrForge"}.`
             : "Enter the control key, then scan for nearby ZephyrForge boards.",
       "settings-note": settingsNote,

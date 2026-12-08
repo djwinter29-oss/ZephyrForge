@@ -196,6 +196,8 @@ export const MESSAGES = Object.freeze({
   [REASON.USB_DISCONNECTED]: "USB device disconnected",
   [REASON.USB_CHANGED]: "USB connection changed",
   [REASON.BLE_KEY_LENGTH]: "Control key must be 32 bytes",
+  /** @param {unknown} stage */
+  [REASON.BLE_SETUP_PROGRESS]: stage => `Bluetooth: waiting for ${fieldName(stage)}…`,
   [REASON.BLE_PAIRING_TIMEOUT]: "Bluetooth link encryption did not complete within 30 seconds. "
     + "No Control-key proof or command was sent. Complete operating-system pairing and reconnect.",
   /** @param {unknown} detail */

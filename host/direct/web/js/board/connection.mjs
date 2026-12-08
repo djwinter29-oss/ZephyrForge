@@ -50,6 +50,7 @@ export const EMPTY = Object.freeze({
   wireless: null, wireless_error: null, wireless_poll_error: null, recovery_message: null, recovered_opcode: null,
   freshness: Object.fromEntries(TRACKED_REPORTS.map(id => [id, /** @type {const} */ ("unavailable")])),
   reboot_pending: false,
+  connection_progress: null,
 });
 
 /**
@@ -90,6 +91,11 @@ export class Connection {
         if (this.reconnectUid && !session.device && !session.state.busy) void this.reconnect();
       },
       suspend: () => session.polling.expireReports(true),
+      progress: event => {
+        if (this.phase === PHASE.CONNECTING && event instanceof CustomEvent && typeof event.detail === "string") {
+          this.change({ connection_progress: { code: REASON.BLE_SETUP_PROGRESS, detail: event.detail } });
+        }
+      },
     };
     for (const [type, handler] of Object.entries(this.handlers)) transport.addEventListener(type, handler);
   }
@@ -137,7 +143,7 @@ export class Connection {
     const s = this.session;
     if (s.state.busy || s.device || s.state.reconnecting) return;
     const signal = this.signal;
-    this.transition(PHASE.CONNECTING, { busy: true, error: s.commands.recoveryError });
+    this.transition(PHASE.CONNECTING, { busy: true, error: s.commands.recoveryError, connection_progress: null });
     try {
       if (await s.transport.connect(options, signal)) await this.initialize();
     } catch (error) { if (!signal.aborted) this.settle({ error: errorValue(error) }); }
@@ -157,7 +163,7 @@ export class Connection {
   /** @brief End a connect attempt that never reached initialization. */
   /** @param {Partial<import("../state/reducer.mjs").DashboardState>} changes */
   settle(changes) {
-    if (this.phase === PHASE.CONNECTING) this.transition(PHASE.DISCONNECTED, changes);
+    if (this.phase === PHASE.CONNECTING) this.transition(PHASE.DISCONNECTED, { connection_progress: null, ...changes });
     else this.change(changes);
   }
 

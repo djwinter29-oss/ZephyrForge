@@ -25,11 +25,31 @@ The release owner also approves the [qualification envelope and budgets](../vali
 
 ## Management links
 
+```mermaid
+flowchart TD
+    Operator["Trusted local operator"] --> USB["USB HID: physical-access trust"]
+    USB --> Settings["Provision next-boot settings and Control key"]
+    Settings --> Boot["Load validated settings before consumers start"]
+    Boot --> Gate{"BLE enabled and Control key present?"}
+    Gate -->|No| Off["BLE remains off"]
+    Gate -->|Yes| BLE["Advertise and accept one central"]
+    Central["Nearby central"] --> BLE
+    BLE --> Encryption["LE Secure Connections: encrypted link"]
+    Encryption --> Unlock["Control-key challenge proof: session authorization"]
+    Unlock --> Commands["Command validation and required per-command proof"]
+    USB --> Control["Shared control dispatcher and resource arbitration"]
+    Commands --> Control
+```
+
 USB HID is the management link on every target and uses physical access. On the ESP32-S3, BLE additionally
 authenticates commands with the Control key, and the link is encrypted with unauthenticated Just Works pairing.
 That stops passive observers but not an active man-in-the-middle during pairing, who could read the saved SSID and
 IP address. See the
 [Bluetooth security properties](bluetooth-le.md#security-properties).
+
+These are separate boundaries: a physical USB connection does not use the BLE proof exchange, an encrypted BLE
+connection is not yet an authorized management session, and authorization does not override command validation
+or storage ownership. The [BLE session workflow](bluetooth-le.md#security-workflow) distinguishes each stage.
 
 Optional diagnostic shells are disabled by default. UART requires trusted physical access; network diagnostics
 use SSH encryption and public-key authentication, not the BLE Control key. The plaintext TCP shell and browser
@@ -38,6 +58,18 @@ host-key checking. See [diagnostic shells](../guides/console.md) for provisionin
 
 Python and .NET bridge hosts bind to loopback. Do not expose or reverse-proxy them to a network without a separate
 authentication design. See the [host API](http-api.md#routes).
+
+### Design assessment
+
+The workflow is reasonable within the trusted local-development envelope: provision credentials through physical
+USB access, require encrypted BLE transport, and separately authorize management using challenge proofs.
+It is not mutual peer authentication or a hardened production design; the
+[BLE threat table](bluetooth-le.md#security-properties) defines the remaining risks.
+
+Non-bondable pairing avoids persistent peer keys but requires fresh pairing for each connection. This is a deliberate
+security and lifecycle choice, not a guarantee of host compatibility. The
+[Windows pairing limitation](../guides/dashboards/direct.md#connect-a-board) remains an operational defect even when
+link encryption succeeds. Suppressing a host dialog by removing encryption would weaken the design, not fix it.
 
 ## Stored credentials
 

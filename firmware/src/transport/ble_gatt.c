@@ -31,7 +31,6 @@ extern int zf_ble_test_adv_start(const struct bt_le_adv_param *param, const stru
 extern int zf_ble_test_adv_stop(void);
 extern struct bt_conn *zf_ble_test_conn_ref(struct bt_conn *conn);
 extern void zf_ble_test_conn_unref(struct bt_conn *conn);
-extern int zf_ble_test_conn_secure(struct bt_conn *conn);
 extern int zf_ble_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay);
 extern int zf_ble_test_work_cancel(struct k_work_delayable *work, struct k_work_sync *sync);
 extern int zf_ble_test_csrand_get(void *dst, size_t len);
@@ -42,7 +41,6 @@ extern int zf_ble_test_csrand_get(void *dst, size_t len);
 #define ble_adv_stop() zf_ble_test_adv_stop()
 #define ble_conn_ref(conn) zf_ble_test_conn_ref(conn)
 #define ble_conn_unref(conn) zf_ble_test_conn_unref(conn)
-#define ble_conn_secure(conn) zf_ble_test_conn_secure(conn)
 #define ble_work_reschedule(work, delay) zf_ble_test_work_reschedule(work, delay)
 #define ble_work_cancel(work, sync) zf_ble_test_work_cancel(work, sync)
 #define ble_csrand_get(dst, len) zf_ble_test_csrand_get(dst, len)
@@ -53,7 +51,6 @@ extern int zf_ble_test_csrand_get(void *dst, size_t len);
 #define ble_adv_stop() bt_le_adv_stop()
 #define ble_conn_ref(conn) bt_conn_ref(conn)
 #define ble_conn_unref(conn) bt_conn_unref(conn)
-#define ble_conn_secure(conn) bt_conn_set_security(conn, BT_SECURITY_L2)
 #define ble_work_reschedule(work, delay) k_work_reschedule(work, delay)
 #define ble_work_cancel(work, sync) k_work_cancel_delayable_sync(work, sync)
 #define ble_csrand_get(dst, len) sys_csrand_get(dst, len)
@@ -172,12 +169,7 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	snapshot_attr = NULL;
 	atomic_set(&state, ZF_BLE_CONNECTED);
 	zf_app_unlock();
-	/* The management service needs an encrypted link; request it so no central has to start pairing itself. */
-	err = ble_conn_secure(conn);
-	if (err != 0) {
-		LOG_WRN("Link encryption request failed: %d", err);
-	}
-	/* The main loop switches telemetry sampling on management-link changes. */
+	/* The central owns pairing; encrypted attribute permissions still gate management access. */
 	zf_app_wakeup();
 	LOG_INF("Central connected");
 }

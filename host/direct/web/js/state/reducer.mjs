@@ -16,14 +16,14 @@ export const DOMAIN_KEYS = Object.freeze([
   "link", "phase", "connected", "reconnecting", "busy", "error", "hardware", "settings", "settings_supported",
   "runtime", "memory", "self_test", "filesystem_format", "wireless", "wireless_error", "wireless_poll_error",
   "recovery_message", "recovered_opcode", "freshness", "reboot_pending", "outcome_uncertain", "wireless_busy",
-  "pending_request", "pending_wireless",
+  "pending_request", "pending_wireless", "connection_progress",
 ]);
 
 /** @brief Per-connection facts reset when a connection opens or closes; pending request facts survive. */
 export const CONNECTION_FACTS = Object.freeze([
   "hardware", "settings", "settings_supported", "runtime", "memory", "self_test", "filesystem_format",
   "wireless", "wireless_error", "wireless_poll_error", "recovery_message", "recovered_opcode", "freshness",
-  "reboot_pending",
+  "reboot_pending", "connection_progress",
 ]);
 
 const PHASE = ["phase", "connected", "reconnecting"];
@@ -33,7 +33,7 @@ const REPORTS = ["runtime", "memory", "self_test", "filesystem_format", "wireles
  * which board/connection.mjs alone emits (architecture.test.mjs).
  */
 export const DOMAIN_EVENTS = Object.freeze({
-  "connection/changed": [...PHASE, "busy", "error"],
+  "connection/changed": [...PHASE, "busy", "error", "connection_progress"],
   "connection/opened": [...PHASE, ...CONNECTION_FACTS, "busy", "error", "outcome_uncertain"],
   "connection/closed": [...PHASE, ...CONNECTION_FACTS, "busy", "error", "outcome_uncertain"],
   "command/started": ["busy", "pending_request", "error", "recovery_message", "recovered_opcode"],
@@ -79,6 +79,7 @@ export const UI_KEYS = Object.freeze([
  * @property {boolean} [reconnecting]
  * @property {boolean} [busy]
  * @property {ReasonValue} [error]
+ * @property {ReasonValue} [connection_progress]
  * @property {(ReturnType<typeof import("../protocol/codec.mjs").decodeIdentityReport>
  *   & Partial<ReturnType<typeof import("../protocol/codec.mjs").decodeMemoryInventory>>) | null} [hardware]
  * @property {BoardSettings | null} [settings]
