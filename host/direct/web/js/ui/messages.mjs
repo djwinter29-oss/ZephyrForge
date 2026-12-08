@@ -17,7 +17,6 @@ export const FIELDS = Object.freeze({
   "device-selection": "device selection", "boot-settings": "boot settings",
   "control-key": "Control key (64 hex digits)",
   "gatt-connect": "GATT connection",
-  "service-changed": "Service Changed setup",
   "report-service": "management service discovery",
   "report-characteristics": "report characteristic discovery",
   "encrypted-identity": "encrypted identity read",
@@ -198,8 +197,11 @@ export const MESSAGES = Object.freeze({
   [REASON.BLE_KEY_LENGTH]: "Control key must be 32 bytes",
   /** @param {unknown} stage */
   [REASON.BLE_SETUP_PROGRESS]: stage => `Bluetooth: waiting for ${fieldName(stage)}…`,
-  [REASON.BLE_PAIRING_TIMEOUT]: "Bluetooth link encryption did not complete within 30 seconds. "
-    + "No Control-key proof or command was sent. Complete operating-system pairing and reconnect.",
+  /** @param {unknown} detail */
+  [REASON.BLE_PAIRING_TIMEOUT]: detail => "Bluetooth link encryption did not complete within 30 seconds. "
+    + (detail ? `Last browser read error: ${describe(detail)}. ` : "")
+    + "No Control-key proof or command was sent. Close other pairing clients and inspect the OS pairing error "
+    + "before retrying.",
   /** @param {unknown} detail */
   [REASON.BLE_SETUP_FAILED]: detail => {
     if (!detail || typeof detail !== "object" || !("stage" in detail) || !("error" in detail)) {

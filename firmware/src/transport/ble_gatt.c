@@ -25,32 +25,38 @@ LOG_MODULE_REGISTER(zf_ble, LOG_LEVEL_INF);
 
 #if defined(CONFIG_ZF_BLE_GATT_TEST)
 extern int zf_ble_test_bt_enable(void);
+extern int zf_ble_test_auth_info_cb_register(struct bt_conn_auth_info_cb *cb);
 extern int zf_ble_test_bt_set_name(const char *name);
 extern int zf_ble_test_adv_start(const struct bt_le_adv_param *param, const struct bt_data *ad, size_t ad_len,
 				 const struct bt_data *sd, size_t sd_len);
 extern int zf_ble_test_adv_stop(void);
 extern struct bt_conn *zf_ble_test_conn_ref(struct bt_conn *conn);
 extern void zf_ble_test_conn_unref(struct bt_conn *conn);
+extern int zf_ble_test_conn_set_security(struct bt_conn *conn, bt_security_t level);
 extern int zf_ble_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay);
 extern int zf_ble_test_work_cancel(struct k_work_delayable *work, struct k_work_sync *sync);
 extern int zf_ble_test_csrand_get(void *dst, size_t len);
 #define ble_bt_enable() zf_ble_test_bt_enable()
+#define ble_auth_info_cb_register(cb) zf_ble_test_auth_info_cb_register(cb)
 #define ble_bt_set_name(name) zf_ble_test_bt_set_name(name)
 #define ble_adv_start(param, ad, ad_len, sd, sd_len) \
 	zf_ble_test_adv_start(param, ad, ad_len, sd, sd_len)
 #define ble_adv_stop() zf_ble_test_adv_stop()
 #define ble_conn_ref(conn) zf_ble_test_conn_ref(conn)
 #define ble_conn_unref(conn) zf_ble_test_conn_unref(conn)
+#define ble_conn_set_security(conn, level) zf_ble_test_conn_set_security(conn, level)
 #define ble_work_reschedule(work, delay) zf_ble_test_work_reschedule(work, delay)
 #define ble_work_cancel(work, sync) zf_ble_test_work_cancel(work, sync)
 #define ble_csrand_get(dst, len) zf_ble_test_csrand_get(dst, len)
 #else
 #define ble_bt_enable() bt_enable(NULL)
+#define ble_auth_info_cb_register(cb) bt_conn_auth_info_cb_register(cb)
 #define ble_bt_set_name(name) bt_set_name(name)
 #define ble_adv_start(param, ad, ad_len, sd, sd_len) bt_le_adv_start(param, ad, ad_len, sd, sd_len)
 #define ble_adv_stop() bt_le_adv_stop()
 #define ble_conn_ref(conn) bt_conn_ref(conn)
 #define ble_conn_unref(conn) bt_conn_unref(conn)
+#define ble_conn_set_security(conn, level) bt_conn_set_security(conn, level)
 #define ble_work_reschedule(work, delay) k_work_reschedule(work, delay)
 #define ble_work_cancel(work, sync) k_work_cancel_delayable_sync(work, sync)
 #define ble_csrand_get(dst, len) sys_csrand_get(dst, len)
@@ -156,6 +162,7 @@ static void slow_down(struct k_work *work)
 static void connected(struct bt_conn *conn, uint8_t err)
 {
 	struct k_work_sync sync;
+	int security_err;
 
 	if (err != 0) {
 		return;
@@ -169,7 +176,12 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	snapshot_attr = NULL;
 	atomic_set(&state, ZF_BLE_CONNECTED);
 	zf_app_unlock();
-	/* The central owns pairing; encrypted attribute permissions still gate management access. */
+	security_err = ble_conn_set_security(conn, BT_SECURITY_L2);
+	if (security_err != 0) {
+		LOG_WRN("Link encryption request failed: %d", security_err);
+	} else {
+		LOG_INF("Link encryption requested");
+	}
 	zf_app_wakeup();
 	LOG_INF("Central connected");
 }
@@ -199,6 +211,23 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 	}
 }
 
+static void pairing_complete(struct bt_conn *conn, bool bonded)
+{
+	ARG_UNUSED(conn);
+	LOG_INF("Pairing complete (bonded %u)", (unsigned int)bonded);
+}
+
+static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
+{
+	ARG_UNUSED(conn);
+	LOG_WRN("Pairing failed (security error %u)", (unsigned int)reason);
+}
+
+static struct bt_conn_auth_info_cb auth_info_callbacks = {
+	.pairing_complete = pairing_complete,
+	.pairing_failed = pairing_failed,
+};
+
 /* The connection object is free again, so connectable advertising can restart. */
 static void recycled(void)
 {
@@ -225,7 +254,14 @@ static uint16_t build(uint16_t chr, uint8_t *out)
 		return ZF_BLE_CONTROL_SIZE;
 	}
 	if (chr == CHR_NONCE) {
-		if (ble_csrand_get(out, ZF_BLE_AUTH_NONCE_SIZE) != 0) {
+		int err = ble_csrand_get(out, ZF_BLE_AUTH_NONCE_SIZE);
+
+		if (err != 0) {
+			session.nonce_valid = false;
+			session.proof_staged = false;
+			memset(session.nonce, 0, sizeof(session.nonce));
+			memset(session.proof, 0, sizeof(session.proof));
+			LOG_ERR("Challenge random source failed: %d", err);
 			return 0;
 		}
 		zf_ble_auth_set_nonce(&session, out);
@@ -263,9 +299,14 @@ static ssize_t read_report(struct bt_conn *conn, const struct bt_gatt_attr *attr
 		result = BT_GATT_ERR(ZF_ATT_ERR_REJECTED);
 	} else if (offset == 0) {
 		snapshot_length = build(chr, snapshot);
-		snapshot_attr = attr;
-		result = MIN(len, snapshot_length);
-		memcpy(buf, snapshot, result);
+		if (snapshot_length == 0) {
+			snapshot_attr = NULL;
+			result = BT_GATT_ERR(BT_ATT_ERR_UNLIKELY);
+		} else {
+			snapshot_attr = attr;
+			result = MIN(len, snapshot_length);
+			memcpy(buf, snapshot, result);
+		}
 	} else if (snapshot_attr != attr || offset > snapshot_length) {
 		result = BT_GATT_ERR(ZF_ATT_ERR_INVALID_OFFSET);
 	} else {
@@ -366,6 +407,9 @@ void zf_ble_gatt_init(bool enabled)
 	zf_app_unlock();
 
 	err = ble_bt_enable();
+	if (err == 0) {
+		err = ble_auth_info_cb_register(&auth_info_callbacks);
+	}
 	if (err == 0) {
 		(void)snprintf(name, sizeof(name), "zf-%.5s", zf_board_serial());
 		err = ble_bt_set_name(name);

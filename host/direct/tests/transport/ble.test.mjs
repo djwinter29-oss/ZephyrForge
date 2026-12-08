@@ -15,16 +15,11 @@ import {
 } from "../support/fixtures.mjs";
 import { status } from "../support/wireless.mjs";
 
-test("BLE maps normalized68byte control to restricted9byte wire form and HMACs those exact bytes", async () => {
+test("BLE discovers only management and HMACs exact restricted9byte control requests", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "crypto");
-  const previousWarn = console.warn;
   Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
   const setup = fakeConnection();
   const writes = [], requested = [], requestedServices = [], discoveryOrder = [];
-  let notificationStarts = 0;
-  let serviceChangedAvailable = true;
-  const warnings = [];
-  console.warn = (...args) => warnings.push(args);
   const nonce = Uint8Array.from({ length: 16 }, (_, index) => index);
   const benchmark = new Uint8Array(32); benchmark[0] = 1;
   const ble = new EventTarget();
@@ -36,14 +31,7 @@ test("BLE maps normalized68byte control to restricted9byte wire form and HMACs t
       this.connected = true;
       return { async getPrimaryService(uuid) {
         if (uuid === 0x1801) {
-          if (!serviceChangedAvailable) throw Object.assign(new Error("Service is hidden"), { name: "NotFoundError" });
-          return { async getCharacteristic(uuid) {
-            assert.equal(uuid, 0x2a05);
-            return { async startNotifications() {
-              notificationStarts++;
-              discoveryOrder.push("service_changed_subscription");
-            } };
-          } };
+          throw new DOMException("Generic Attribute discovery disconnects this host.", "NetworkError");
         }
         assert.equal(uuid, BLE_SERVICE);
         discoveryOrder.push("zephyrforge_service_discovery");
@@ -76,9 +64,8 @@ test("BLE maps normalized68byte control to restricted9byte wire form and HMACs t
     assert.equal(client.state.connected, true);
     assert.equal(BLE_SERVICE, "ef5c0000-7c91-4d70-8b32-6e856443f502");
     assert.deepEqual(filters, [{ services: [BLE_SERVICE] }, { namePrefix: "zf-" }]);
-    assert.ok(requestedServices.includes(0x1801));
-    assert.equal(notificationStarts, 1);
-    assert.deepEqual(discoveryOrder.slice(0, 2), ["service_changed_subscription", "zephyrforge_service_discovery"]);
+    assert.deepEqual(requestedServices, [BLE_SERVICE]);
+    assert.deepEqual(discoveryOrder, ["zephyrforge_service_discovery"]);
     assert.deepEqual(requested, [1, 2, 3, 10, 12, 20, 256, 257, 13]);
     assert.equal(client.state.freshness[11], "unavailable");
     assert.equal(client.state.hardware.psram_total_bytes, 8 << 20);
@@ -105,7 +92,6 @@ test("BLE maps normalized68byte control to restricted9byte wire form and HMACs t
     await client.readWireless();
     assert.equal(client.state.wireless.ssid_hex, "");
     await client.disconnect();
-    serviceChangedAvailable = false;
     values[1][17] |= CAP.SELF_TEST;
     requested.length = 0;
     await client.connect(new Uint8Array(32).fill(0xab));
@@ -117,17 +103,14 @@ test("BLE maps normalized68byte control to restricted9byte wire form and HMACs t
     benchmark[1] = 7;
     await client.polling.pollReports();
     assert.equal(client.state.self_test.sequence, 7, "later polls keep reading live benchmark status");
-    assert.equal(notificationStarts, 1);
-    assert.ok(warnings.some(([message]) => message.includes("Service Changed is unavailable")));
   } finally {
     await client.disconnect();
-    console.warn = previousWarn;
     if (previous) Object.defineProperty(globalThis, "crypto", previous);
     else delete globalThis.crypto;
   }
 });
 
-test("BLE discovery retries only read-only setup on the chosen board and retains the final failure", async () => {
+test("BLE setup failures require an explicit new connection and retain the original failure", async () => {
   const ble = new EventTarget();
   const values = { 1: identity(), 2: config(), 3: telemetry(), 10: storage(), 12: status(),
     256: new Uint8Array(16) };
@@ -158,8 +141,12 @@ test("BLE discovery retries only read-only setup on the chosen board and retains
     if (client.state.connection_progress) progress.push(client.state.connection_progress.detail);
   });
   await client.connect(new Uint8Array(32).fill(0xab));
+  assert.equal(client.state.connected, false);
+  assert.deepEqual([prompts, connects], [1, 1]);
+  assert.match(describe(client.state.error), /No matching service/);
+  await client.connect(new Uint8Array(32).fill(0xab));
   assert.equal(client.state.connected, true);
-  assert.deepEqual([prompts, connects], [1, 2]);
+  assert.deepEqual([prompts, connects], [2, 2]);
   assert.ok(progress.includes("gatt-connect") && progress.includes("encrypted-identity")
     && progress.includes("session-unlock"));
   assert.equal(client.state.connection_progress, null);
@@ -167,14 +154,14 @@ test("BLE discovery retries only read-only setup on the chosen board and retains
   failures = 3; connects = 0;
   await client.connect(new Uint8Array(32).fill(0xab));
   assert.equal(client.state.connected, false);
-  assert.equal(connects, 3);
+  assert.equal(connects, 1);
   assert.match(describe(client.state.error), /No matching service/);
   assert.equal(client.transport.bleKey, null);
   assert.equal(client.state.connection_progress, null);
   unsubscribe();
 });
 
-for (const stage of ["gatt-connect", "service-changed", "session-unlock"]) {
+for (const stage of ["gatt-connect", "report-service", "session-unlock"]) {
   test(`BLE bounds stalled ${stage} and does not replay late setup`, async context => {
     context.mock.timers.enable({ apis: ["setTimeout"] });
     const ble = new EventTarget();
@@ -189,13 +176,17 @@ for (const stage of ["gatt-connect", "service-changed", "session-unlock"]) {
       connected: false,
       async connect() {
         connects++;
+        if (stage === "gatt-connect") {
+          await hang();
+          this.connected = true;
+          return {};
+        }
         this.connected = true;
-        if (stage === "gatt-connect") return hang();
         return { async getPrimaryService(uuid) {
           if (uuid === 0x1801) {
-            if (stage === "service-changed") return hang();
             return { async getCharacteristic() { return { async startNotifications() {} }; } };
           }
+          if (stage === "report-service") return hang();
           return { async getCharacteristic(uuid) {
             const id = parseInt(uuid.slice(4, 8), 16);
             return {
@@ -227,6 +218,7 @@ for (const stage of ["gatt-connect", "service-changed", "session-unlock"]) {
       else release({});
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(proofs, 0, "late setup must not send a proof");
+      assert.equal(ble.gatt.connected, false, "a late native connection must not remain open");
     } finally {
       console.warn = previousWarn;
       await transport.disconnect();
@@ -274,11 +266,16 @@ test("BLE serializes reads and proved writes, skips aborted queued I/O and conti
   }
 });
 
-for (const stage of ["service-changed", "report-service", "encrypted-identity"]) {
-  test(`BLE setup preserves the browser failure and identifies ${stage}`, async () => {
+for (const [stage, failure] of [
+  ["report-service", new DOMException("GATT operation not authorized.", "SecurityError")],
+  ["encrypted-identity", new DOMException("GATT operation not authorized.", "SecurityError")],
+  ["encrypted-identity", new DOMException("Connection already in progress.", "NetworkError")],
+  ["encrypted-identity", new DOMException("GATT Server is disconnected.", "NetworkError")],
+]) {
+  test(`BLE setup preserves ${failure.message} at ${stage}`, async () => {
     const ble = new EventTarget();
-    let connects = 0, waits = 0;
-    const failure = new DOMException("GATT operation not authorized.", "SecurityError");
+    let connects = 0, waits = 0, proofs = 0;
+    const pairingWait = stage === "encrypted-identity" && failure.name === "SecurityError";
     ble.gatt = {
       connected: false,
       async connect() {
@@ -286,10 +283,6 @@ for (const stage of ["service-changed", "report-service", "encrypted-identity"])
         this.connected = true;
         return { async getPrimaryService(uuid) {
           if (uuid === 0x1801) {
-            if (stage === "service-changed") {
-              ble.gatt.connected = false;
-              throw new DOMException("GATT Server is disconnected.", "NetworkError");
-            }
             return { async getCharacteristic() {
               return { async startNotifications() {} };
             } };
@@ -306,14 +299,15 @@ for (const stage of ["service-changed", "report-service", "encrypted-identity"])
     const previousWarn = console.warn;
     console.warn = (...args) => warnings.push(args);
     const transport = new BleTransport({ requestDevice: async () => ble }, { sleep: async () => { waits++; } });
+    transport.prove = async () => { proofs++; };
     try {
       await assert.rejects(transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
-        error => stage === "encrypted-identity" ? error.code === REASON.BLE_PAIRING_TIMEOUT
+        error => pairingWait ? error.code === REASON.BLE_PAIRING_TIMEOUT && describe(error).includes(failure.message)
           : error.code === REASON.BLE_SETUP_FAILED && error.detail.stage === stage
-            && describe(error).includes(stage === "service-changed"
-              ? "GATT Server is disconnected." : failure.message));
-      assert.equal(connects, stage === "encrypted-identity" ? 1 : 3);
-      assert.equal(waits, stage === "encrypted-identity" ? 30 : 2);
+            && describe(error).includes(failure.message));
+      assert.equal(connects, 1);
+      assert.equal(waits, pairingWait ? 30 : 0);
+      assert.equal(proofs, 0);
       assert.equal(warnings.length, connects);
       assert.ok(warnings.every(([, diagnostic]) => diagnostic.stage === stage));
       assert.equal(transport.bleKey, null);
@@ -370,45 +364,53 @@ test("BLE keeps pairing consent alive on the same GATT link and honours cancella
   } finally { await transport.disconnect(); }
 });
 
-test("BLE times out an unresolved encrypted read without sending a proof or retrying the connection", async context => {
-  context.mock.timers.enable({ apis: ["setTimeout"] });
-  const ble = new EventTarget();
-  let connects = 0, proofs = 0;
-  let reading;
-  const started = new Promise(resolve => { reading = resolve; });
-  ble.gatt = {
-    connected: false,
-    async connect() {
-      connects++;
-      this.connected = true;
-      return { async getPrimaryService(uuid) {
-        if (uuid === 0x1801) {
-          return { async getCharacteristic() { return { async startNotifications() {} }; } };
-        }
-        return { async getCharacteristic() {
-          return { readValue() { reading(); return new Promise(() => {}); } };
+for (const rejectedFirst of [false, true]) {
+  test(`BLE bounds an unresolved encrypted read and retains a prior rejection (${rejectedFirst})`, async context => {
+    context.mock.timers.enable({ apis: ["setTimeout"] });
+    const ble = new EventTarget();
+    let connects = 0, proofs = 0, reads = 0;
+    let reading;
+    const started = new Promise(resolve => { reading = resolve; });
+    ble.gatt = {
+      connected: false,
+      async connect() {
+        connects++;
+        this.connected = true;
+        return { async getPrimaryService(uuid) {
+          if (uuid === 0x1801) {
+            return { async getCharacteristic() { return { async startNotifications() {} }; } };
+          }
+          return { async getCharacteristic() {
+            return { readValue() {
+              if (rejectedFirst && reads++ === 0)
+                throw new DOMException("GATT operation not authorized.", "SecurityError");
+              reading();
+              return new Promise(() => {});
+            } };
+          } };
         } };
-      } };
-    },
-    disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
-  };
-  const transport = new BleTransport({ requestDevice: async () => ble });
-  transport.prove = async () => { proofs++; };
-  const previousWarn = console.warn;
-  console.warn = () => {};
-  try {
-    const rejected = assert.rejects(
-      transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
-      { code: REASON.BLE_PAIRING_TIMEOUT });
-    await started;
-    context.mock.timers.tick(30_000);
-    await rejected;
-    assert.equal(connects, 1);
-    assert.equal(proofs, 0);
-    assert.equal(ble.gatt.connected, false);
-    assert.equal(transport.bleKey, null);
-  } finally { console.warn = previousWarn; }
-});
+      },
+      disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+    };
+    const transport = new BleTransport({ requestDevice: async () => ble }, { sleep: async () => {} });
+    transport.prove = async () => { proofs++; };
+    const previousWarn = console.warn;
+    console.warn = () => {};
+    try {
+      const rejected = assert.rejects(
+        transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
+        error => error.code === REASON.BLE_PAIRING_TIMEOUT
+          && (!rejectedFirst || describe(error).includes("GATT operation not authorized.")));
+      await started;
+      context.mock.timers.tick(30_000);
+      await rejected;
+      assert.equal(connects, 1);
+      assert.equal(proofs, 0);
+      assert.equal(ble.gatt.connected, false);
+      assert.equal(transport.bleKey, null);
+    } finally { console.warn = previousWarn; }
+  });
+}
 
 test("BLE distinguishes proof rejection from ambiguous command-write failure", async () => {
   const transport = new BleTransport({});
@@ -432,9 +434,10 @@ test("BLE distinguishes proof rejection from ambiguous command-write failure", a
   assert.equal(writes, 1, "the ambiguous failure occurs after command dispatch");
 });
 
-test("BLE disconnect fences queued writes without blocking a new connection", async () => {
+test("BLE disconnect fences queued I/O when the same browser device object is reused", async () => {
   const transport = new BleTransport({});
-  transport.device = Object.assign(new EventTarget(), { gatt: { disconnect() {} } });
+  const device = Object.assign(new EventTarget(), { gatt: { disconnect() {} } });
+  transport.device = device;
   let release, freshReads = 0, writes = 0;
   transport.characteristics.set(3, { async readValue() {
     await new Promise(resolve => { release = resolve; });
@@ -442,14 +445,14 @@ test("BLE disconnect fences queued writes without blocking a new connection", as
   } });
   transport.characteristics.set(20, { async writeValueWithResponse() { writes++; } });
   const signal = new AbortController().signal;
-  const oldRead = transport.readReport(3, signal);
+  const oldRead = assert.rejects(transport.readReport(3, signal), { code: REASON.CONNECTION_CHANGED });
   const oldWrite = assert.rejects(transport.writeReport(20, buildControlRequest(1, 1, { args: [0] }), signal),
     { code: REASON.CONNECTION_CHANGED });
   const pending = [oldRead, oldWrite];
   try {
     await new Promise(resolve => setImmediate(resolve));
     transport.onDisconnect();
-    transport.device = Object.assign(new EventTarget(), { gatt: { disconnect() {} } });
+    transport.device = device;
     transport.characteristics.set(3, { async readValue() { freshReads++; return telemetry(); } });
     pending.push(transport.readReport(3, signal));
     await new Promise(resolve => setImmediate(resolve));
@@ -462,6 +465,136 @@ test("BLE disconnect fences queued writes without blocking a new connection", as
     await Promise.allSettled(pending);
     await transport.disconnect();
   }
+});
+
+test("BLE disconnect during a command proof cannot send its proof or command on the next link", async () => {
+  const transport = new BleTransport({});
+  const device = Object.assign(new EventTarget(), { gatt: { connected: true, disconnect() {} } });
+  const signal = new AbortController().signal;
+  let release, proofs = 0, writes = 0;
+  transport.device = device;
+  transport.uid = "0102030405060708";
+  await transport.setControlKey(new Uint8Array(32).fill(0xab));
+  transport.characteristics.set(256, { readValue: () => new Promise(resolve => { release = resolve; }) });
+  const rejected = assert.rejects(
+    transport.writeReport(20, buildControlRequest(1, OP.REBOOT, { flags: 1 }), signal),
+    { code: REASON.CONNECTION_CHANGED });
+  await new Promise(resolve => setImmediate(resolve));
+  await transport.disconnect();
+  transport.device = device;
+  transport.uid = "0102030405060708";
+  await transport.setControlKey(new Uint8Array(32).fill(0xab));
+  transport.characteristics.set(256, { async readValue() { return new DataView(new Uint8Array(16).buffer); } });
+  transport.characteristics.set(257, { async writeValueWithResponse() { proofs++; } });
+  transport.characteristics.set(20, { async writeValueWithResponse() { writes++; } });
+  release(new DataView(new Uint8Array(16).buffer));
+  await rejected;
+  assert.deepEqual([proofs, writes], [0, 0]);
+  await transport.writeReport(20, buildControlRequest(2, OP.REBOOT, { flags: 1 }), signal);
+  assert.deepEqual([proofs, writes], [1, 1]);
+  await transport.disconnect();
+});
+
+test("BLE link loss rejects pending setup immediately instead of waiting for its deadline", async context => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const ble = new EventTarget();
+  let notify;
+  const reading = new Promise(resolve => { notify = resolve; });
+  ble.gatt = {
+    connected: false,
+    async connect() {
+      this.connected = true;
+      return { async getPrimaryService() {
+        return { async getCharacteristic() {
+          return { readValue() { notify(); return new Promise(() => {}); } };
+        } };
+      } };
+    },
+    disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+  };
+  const transport = new BleTransport({ requestDevice: async () => ble });
+  let settled = false;
+  const rejected = assert.rejects(
+    transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
+    error => error.code === REASON.BLE_SETUP_FAILED && error.detail.stage === "encrypted-identity"
+      && error.detail.error === REASON.CONNECTION_CHANGED).finally(() => { settled = true; });
+  try {
+    await reading;
+    ble.gatt.disconnect();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, true, "link loss must cancel the pending read without advancing the deadline");
+    await rejected;
+  } finally {
+    context.mock.timers.tick(30_000);
+    await rejected;
+  }
+});
+
+test("BLE disposal fences a late chooser result without opening GATT or retaining its key", async () => {
+  const ble = new EventTarget();
+  let resolveChooser, notify, connects = 0;
+  const choosing = new Promise(resolve => { notify = resolve; });
+  ble.gatt = { connect() { connects++; }, disconnect() {} };
+  const transport = new BleTransport({ requestDevice: () => {
+    notify();
+    return new Promise(resolve => { resolveChooser = resolve; });
+  } });
+  const rejected = assert.rejects(
+    transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
+    { code: REASON.CONNECTION_CHANGED });
+  await choosing;
+  await transport.dispose();
+  resolveChooser(ble);
+  await rejected;
+  assert.equal(connects, 0);
+  assert.equal(transport.device, null);
+  assert.equal(transport.bleKey, null);
+});
+
+test("BLE rejects overlapping setup and a late old connect does not disconnect a replacement transport", async () => {
+  const ble = new EventTarget();
+  let release, notify, connects = 0;
+  const connecting = new Promise(resolve => { notify = resolve; });
+  ble.gatt = {
+    connected: false,
+    async connect() {
+      if (++connects === 1) {
+        notify();
+        await new Promise(resolve => { release = resolve; });
+      }
+      this.connected = true;
+      return { async getPrimaryService() {
+        return { async getCharacteristic() {
+          return { async readValue() { return new DataView(identity().buffer); } };
+        } };
+      } };
+    },
+    disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+  };
+  const api = { requestDevice: async () => ble };
+  const old = new BleTransport(api);
+  const signal = new AbortController().signal;
+  const rejected = assert.rejects(old.connect(new Uint8Array(32).fill(0xab), signal),
+    error => error.code === REASON.BLE_SETUP_FAILED && error.detail.stage === "gatt-connect");
+  await connecting;
+  const importedKey = old.bleKey;
+  const overlappingKey = new Uint8Array(32).fill(0xcd);
+  await assert.rejects(old.connect(overlappingKey, signal), { code: REASON.CONNECTION_CHANGED });
+  assert.equal(old.bleKey, importedKey);
+  assert.ok(overlappingKey.every(byte => byte === 0));
+  assert.equal(connects, 1);
+  await old.dispose();
+  await rejected;
+  const fresh = new BleTransport(api);
+  fresh.prove = async () => {};
+  try {
+    await fresh.connect(new Uint8Array(32).fill(0xab), signal);
+    release();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(ble.gatt.connected, true);
+    assert.equal(fresh.device, ble);
+    assert.equal(connects, 2);
+  } finally { await fresh.disconnect(); }
 });
 
 test("the bluetooth.md worked proof vector signs SESSION01 and a confirmed reboot", async () => {

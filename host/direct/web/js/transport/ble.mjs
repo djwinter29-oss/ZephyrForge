@@ -11,8 +11,6 @@ import { BoardError, errorValue, REASON } from "../state/errors.mjs";
 export const BLE_SERVICE = "ef5c0000-7c91-4d70-8b32-6e856443f502";
 /** @param {number} id */
 const characteristic = id => `ef5c${id.toString(16).padStart(4, "0")}-7c91-4d70-8b32-6e856443f502`;
-const GATT_SERVICE = 0x1801;
-const SERVICE_CHANGED = 0x2a05;
 /** @brief Required characteristics; benchmark and module-memory mirrors are discovered from identity. */
 const CHARACTERISTICS = [1, 2, 3, 10, 12, 20, 256, 257];
 const encoder = new TextEncoder();
@@ -28,7 +26,6 @@ const isFinalError = error => error !== null && typeof error === "object"
  * @typedef {object} BleCharacteristic
  * @property {() => Promise<DataView>} readValue
  * @property {(value: Uint8Array) => Promise<void>} writeValueWithResponse
- * @property {() => Promise<unknown>} startNotifications
  */
 /** @typedef {{getCharacteristic: (uuid: string | number) => Promise<BleCharacteristic>}} BleService */
 /** @typedef {{getPrimaryService: (uuid: string | number) => Promise<BleService>}} BleServer */
@@ -44,6 +41,8 @@ const isFinalError = error => error !== null && typeof error === "object"
  *   optionalServices: Array<string | number>}) => Promise<BleDevice>} requestDevice
  */
 /** @typedef {import("./transport.mjs").Transport} Transport */
+/** @type {WeakMap<BleDevice, AbortSignal>} Late native connects must not disconnect a replacement transport. */
+const deviceOwners = new WeakMap();
 /**
  * @brief Web Bluetooth byte pipe over the ZephyrForge GATT report mirrors, with session and per-request HMAC proofs.
  * @implements {Transport}
@@ -66,16 +65,20 @@ export class BleTransport extends EventTarget {
     /** @type {Map<number, BleCharacteristic>} */
     this.characteristics = new Map();
     this.gattQueue = Promise.resolve();
+    this.link = new AbortController();
     /** @type {CryptoKey | null} */
     this.bleKey = null;
     /** @type {string | null} */
     this.uid = null;
+    /** @type {ReturnType<typeof errorValue> | null} */
+    this.pairingError = null;
     this.connecting = false;
     this.sleep = sleep;
     this.onDisconnect = () => {
-      if (this.connecting) return;
+      if (!this.device || this.device.gatt.connected) return;
+      const connecting = this.connecting;
       this.detach();
-      this.dispatchEvent(new Event("disconnect"));
+      if (!connecting) this.dispatchEvent(new Event("disconnect"));
     };
   }
 
@@ -132,7 +135,9 @@ export class BleTransport extends EventTarget {
       try { return await this.readReport(1, signal); }
       catch (error) {
         if (signal.aborted || errorName(error) !== "SecurityError" || !device?.gatt.connected) throw error;
-        if (attempt === 30) throw Object.assign(new BoardError(REASON.BLE_PAIRING_TIMEOUT), { final: true });
+        this.pairingError = errorValue(error);
+        if (attempt === 30)
+          throw Object.assign(new BoardError(REASON.BLE_PAIRING_TIMEOUT, this.pairingError), { final: true });
         await this.sleep(1000, signal);
       }
     }
@@ -154,98 +159,89 @@ export class BleTransport extends EventTarget {
     const api = this.api;
     if (!api) throw new BoardError(this.unavailableReason);
     signal.throwIfAborted();
+    if (this.connecting || this.device) {
+      key?.fill(0);
+      throw new BoardError(REASON.CONNECTION_CHANGED);
+    }
+    const linkSignal = this.link.signal;
+    const connectionSignal = AbortSignal.any([signal, linkSignal]);
     this.connecting = true;
     try {
       await this.setControlKey(key);
-      signal.throwIfAborted();
+      connectionSignal.throwIfAborted();
       this.setupProgress("device-selection");
       const device = await api.requestDevice({
         filters: [{ services: [BLE_SERVICE] }, { namePrefix: "zf-" }],
-        optionalServices: [BLE_SERVICE, GATT_SERVICE],
+        optionalServices: [BLE_SERVICE],
       });
-      signal.throwIfAborted();
+      connectionSignal.throwIfAborted();
       this.device = device;
+      deviceOwners.set(device, linkSignal);
       device.addEventListener("gattserverdisconnected", this.onDisconnect);
-      // Retry only read-only setup, at most three times on the selected board; never retry a command.
-      for (let attempt = 1; ; attempt++) {
-        let stage = "gatt-connect";
-        const abort = new AbortController();
-        const setupSignal = AbortSignal.any([signal, abort.signal]);
-        try {
-          this.setupProgress(stage);
-          const server = await withTimeout(device.gatt.connect(), 30_000, setupSignal);
-          setupSignal.throwIfAborted();
-          // Subscribe so cached handles are refreshed; Zephyr sends no forced indication, so never wait for one.
-          stage = "service-changed";
-          this.setupProgress(stage);
-          try {
-            const gatt = await withTimeout(server.getPrimaryService(GATT_SERVICE), 30_000, setupSignal);
-            const changed = await withTimeout(gatt.getCharacteristic(SERVICE_CHANGED), 30_000, setupSignal);
-            await withTimeout(changed.startNotifications(), 30_000, setupSignal);
-          } catch (error) {
-            if (!["NotAllowedError", "NotFoundError", "NotSupportedError", "SecurityError"].includes(errorName(error))) {
-              throw error;
-            }
-            console.warn("Service Changed is unavailable; continuing with platform GATT cache behavior.", error);
-          }
-          setupSignal.throwIfAborted();
-          stage = "report-service";
-          this.setupProgress(stage);
-          const service = await withTimeout(server.getPrimaryService(BLE_SERVICE), 30_000, setupSignal);
-          stage = "report-characteristics";
-          this.setupProgress(stage);
-          for (const id of CHARACTERISTICS) {
-            this.characteristics.set(id,
-              await withTimeout(service.getCharacteristic(characteristic(id)), 30_000, setupSignal));
+      let stage = "gatt-connect";
+      const abort = new AbortController();
+      const setupSignal = AbortSignal.any([connectionSignal, abort.signal]);
+      try {
+        this.setupProgress(stage);
+        const opening = device.gatt.connect().then(server => {
+          if (setupSignal.aborted) {
+            if (!deviceOwners.has(device) || deviceOwners.get(device) === linkSignal) device.gatt.disconnect();
             setupSignal.throwIfAborted();
           }
-          stage = "encrypted-identity";
-          this.setupProgress(stage);
-          let identity;
-          try { identity = await withTimeout(this.readEncryptedIdentity(setupSignal), 30_000, setupSignal); }
-          catch (error) {
-            if (errorName(error) === "TimeoutError") {
-              throw Object.assign(new BoardError(REASON.BLE_PAIRING_TIMEOUT), { final: true });
-            }
-            throw error;
-          }
-          const hardware = decodeIdentityReport(identity);
-          this.uid = hardware.serial_number;
-          stage = "session-unlock";
-          this.setupProgress(stage);
-          try {
-            await withTimeout(this.prove(hexToBytes(this.uid), SESSION_REQUEST, setupSignal), 30_000, setupSignal);
-          }
-          catch (error) {
-            if (setupSignal.aborted || errorName(error) === "TimeoutError" || isFinalError(error)
-              || !device.gatt.connected) throw error;
-            throw Object.assign(new BoardError(REASON.BLE_UNLOCK_REJECTED), { final: true });
-          }
-          stage = "optional-reports";
-          this.setupProgress(stage);
-          if (hardware.capabilities & CAP.SELF_TEST)
-            this.characteristics.set(11,
-              await withTimeout(service.getCharacteristic(characteristic(11)), 30_000, setupSignal));
-          if (hardware.memory_report_supported)
-            this.characteristics.set(13,
-              await withTimeout(service.getCharacteristic(characteristic(13)), 30_000, setupSignal));
-          return true;
-        } catch (error) {
-          abort.abort(error);
-          if (!signal.aborted) {
-            console.warn("BLE setup failed.", { attempt, stage, connected: device.gatt.connected,
-              error: errorValue(error) });
-          }
-          device.gatt.disconnect();
-          this.characteristics.clear();
-          if (signal.aborted || isFinalError(error)) throw error;
-          if (errorName(error) === "TimeoutError") {
-            throw Object.assign(new BoardError(REASON.BLE_SETUP_FAILED, { stage, error: errorValue(error) }),
-              { final: true });
-          }
-          if (attempt === 3) throw new BoardError(REASON.BLE_SETUP_FAILED, { stage, error: errorValue(error) });
-          await this.sleep(500, signal);
+          return server;
+        });
+        const server = await withTimeout(opening, 30_000, setupSignal);
+        setupSignal.throwIfAborted();
+        stage = "report-service";
+        this.setupProgress(stage);
+        const service = await withTimeout(server.getPrimaryService(BLE_SERVICE), 30_000, setupSignal);
+        stage = "report-characteristics";
+        this.setupProgress(stage);
+        for (const id of CHARACTERISTICS) {
+          this.characteristics.set(id,
+            await withTimeout(service.getCharacteristic(characteristic(id)), 30_000, setupSignal));
+          setupSignal.throwIfAborted();
         }
+        stage = "encrypted-identity";
+        this.setupProgress(stage);
+        let identity;
+        try { identity = await withTimeout(this.readEncryptedIdentity(setupSignal), 30_000, setupSignal); }
+        catch (error) {
+          if (errorName(error) === "TimeoutError") {
+            throw Object.assign(new BoardError(REASON.BLE_PAIRING_TIMEOUT, this.pairingError), { final: true });
+          }
+          throw error;
+        }
+        const hardware = decodeIdentityReport(identity);
+        this.uid = hardware.serial_number;
+        stage = "session-unlock";
+        this.setupProgress(stage);
+        try {
+          await withTimeout(this.prove(hexToBytes(this.uid), SESSION_REQUEST, setupSignal), 30_000, setupSignal);
+        }
+        catch (error) {
+          if (setupSignal.aborted || errorName(error) === "TimeoutError" || isFinalError(error)
+            || !device.gatt.connected) throw error;
+          throw Object.assign(new BoardError(REASON.BLE_UNLOCK_REJECTED), { final: true });
+        }
+        stage = "optional-reports";
+        this.setupProgress(stage);
+        if (hardware.capabilities & CAP.SELF_TEST)
+          this.characteristics.set(11,
+            await withTimeout(service.getCharacteristic(characteristic(11)), 30_000, setupSignal));
+        if (hardware.memory_report_supported)
+          this.characteristics.set(13,
+            await withTimeout(service.getCharacteristic(characteristic(13)), 30_000, setupSignal));
+        setupSignal.throwIfAborted();
+        return true;
+      } catch (error) {
+        abort.abort(error);
+        if (!signal.aborted) {
+          console.warn("BLE setup failed.", { stage, connected: device.gatt.connected,
+            error: errorValue(error) });
+        }
+        if (signal.aborted || isFinalError(error)) throw error;
+        throw new BoardError(REASON.BLE_SETUP_FAILED, { stage, error: errorValue(error) });
       }
     } catch (error) {
       await this.disconnect();
@@ -256,17 +252,18 @@ export class BleTransport extends EventTarget {
   /**
    * @brief Serialize GATT I/O, keeping a proof and its write together and fencing queued work by connection.
    * @template T
-   * @param {() => Promise<T>} operation
+   * @param {(signal: AbortSignal) => Promise<T>} operation
    * @param {AbortSignal} signal
    * @return {Promise<T>}
    */
   runGatt(operation, signal) {
     signal.throwIfAborted();
+    const operationSignal = AbortSignal.any([signal, this.link.signal]);
     const device = this.device;
     const result = this.gattQueue.then(() => {
-      signal.throwIfAborted();
+      operationSignal.throwIfAborted();
       if (device !== this.device) throw new BoardError(REASON.CONNECTION_CHANGED);
-      return operation();
+      return operation(operationSignal);
     });
     // The caller retains the rejection; only the queue tail recovers so later I/O can proceed.
     this.gattQueue = result.then(() => {}, () => {});
@@ -276,7 +273,7 @@ export class BleTransport extends EventTarget {
   /** @brief Read a mirror; a 9-byte control result is zero-extended to the 68-byte Feature 20 layout. */
   /** @param {number} id @param {AbortSignal} signal */
   async readReport(id, signal) {
-    return this.runGatt(async () => {
+    return this.runGatt(async signal => {
       const value = await this.getCharacteristic(id).readValue();
       signal.throwIfAborted();
       if (id !== 20) return value;
@@ -296,7 +293,7 @@ export class BleTransport extends EventTarget {
       throw new BoardError(REASON.BLE_FRAME);
     }
     const request = report.slice(0, 9);
-    return this.runGatt(async () => {
+    return this.runGatt(async signal => {
       if (OPCODES[request[2]]?.ble?.proof !== false) {
         if (!this.uid) throw new BoardError(REASON.BLE_UNLOCK_REJECTED);
         try {
@@ -319,7 +316,12 @@ export class BleTransport extends EventTarget {
   /** @brief Forget the session key, queued GATT work and handles; @return the detached device, if any. */
   detach() {
     const device = this.device;
+    if (device && deviceOwners.get(device) === this.link.signal) deviceOwners.delete(device);
+    this.link.abort(new BoardError(REASON.CONNECTION_CHANGED));
+    this.link = new AbortController();
     this.bleKey = null;
+    this.uid = null;
+    this.pairingError = null;
     this.gattQueue = Promise.resolve();
     this.characteristics.clear();
     device?.removeEventListener("gattserverdisconnected", this.onDisconnect);

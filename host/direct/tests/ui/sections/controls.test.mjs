@@ -14,9 +14,9 @@ const environment = { secure: true, hid: true, ble: true };
 
 test("Bluetooth connection status names the pending setup stage and preserves failures", () => {
   const state = { ...snapshot(), connected: false, link: "ble", busy: true,
-    connection_progress: { code: "ble-setup-progress", detail: "service-changed" } };
+    connection_progress: { code: "ble-setup-progress", detail: "report-service" } };
   const model = deriveControlsViewModel(state, ui(state), environment);
-  assert.match(model.text["bluetooth-connection-status"], /waiting for Service Changed setup/);
+  assert.match(model.text["bluetooth-connection-status"], /waiting for management service discovery/);
   state.error = "Discovery failed";
   assert.equal(deriveControlsViewModel(state, ui(state), environment).text["bluetooth-connection-status"],
     "Discovery failed");

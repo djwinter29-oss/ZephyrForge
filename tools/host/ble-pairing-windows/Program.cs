@@ -11,27 +11,35 @@ if (!OperatingSystem.IsWindows())
     Console.Error.WriteLine("This diagnostic requires Windows and its Bluetooth adapter.");
     return 1;
 }
-if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] != "--repair") || args[0].Length != 12 ||
+if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] is not ("--repair" or "--unpair-only")) ||
+    args[0].Length != 12 ||
     !ulong.TryParse(args[0], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var address))
 {
-    Console.Error.WriteLine("Usage: dotnet run --project tools/host/ble-pairing-windows -- BLUETOOTH_ADDRESS [--repair]");
+    Console.Error.WriteLine("Usage: dotnet run --project tools/host/ble-pairing-windows -- " +
+        "BLUETOOTH_ADDRESS [--repair|--unpair-only]");
     Console.Error.WriteLine("Use 12 hexadecimal digits without separators, from chrome://bluetooth-internals.");
     return 1;
 }
 
 Console.WriteLine("Close Direct's Bluetooth connection and any old Windows pairing window first.");
-Console.WriteLine("This test uses native Windows pairing; Windows may show its system consent dialog.");
-Console.WriteLine("It accesses only the selected device and reads its encrypted identity.");
-Console.WriteLine("It does not need a Control key, write settings, or unlock management.");
-var repair = args.Length == 2;
-if (repair)
+var repair = args.Length == 2 && args[1] == "--repair";
+var unpairOnly = args.Length == 2 && args[1] == "--unpair-only";
+if (!unpairOnly)
 {
-    Console.WriteLine($"Repair removes only the Windows pairing entry for address {args[0]}.");
+    Console.WriteLine("This test uses native Windows pairing; Windows may show its system consent dialog.");
+    Console.WriteLine("It accesses only the selected device and reads its encrypted identity.");
+}
+Console.WriteLine("It does not need a Control key, write settings, or unlock management.");
+if (repair || unpairOnly)
+{
+    Console.WriteLine($"Entry removal targets only the Windows pairing entry for address {args[0]}.");
     Console.WriteLine("It does not erase board settings or change firmware security.");
 }
-Console.Write(repair
-    ? "Authorize entry removal and encrypted access for this device? Type yes: "
-    : "Authorize encrypted access for this device? Type yes: ");
+Console.Write(unpairOnly
+    ? "Authorize entry removal only for this device? Type yes: "
+    : repair
+        ? "Authorize entry removal and encrypted access for this device? Type yes: "
+        : "Authorize encrypted access for this device? Type yes: ");
 if (Console.ReadLine() != "yes")
 {
     Console.Error.WriteLine("Operation not authorized; no device operation was started.");
@@ -43,14 +51,16 @@ var stage = "opening device";
 using var deadlineNotice = timeout.Token.Register(() =>
 {
     Console.Error.WriteLine($"60-second deadline reached during {Volatile.Read(ref stage)}.");
-    Console.Error.WriteLine("Encrypted access was not verified. Native cleanup may still be pending.");
+    Console.Error.WriteLine(unpairOnly
+        ? "Pairing-entry removal was not verified. Native cleanup may still be pending."
+        : "Encrypted access was not verified. Native cleanup may still be pending.");
     Console.Error.WriteLine("If this process does not exit, press Ctrl+C; do not start a parallel pairing attempt.");
 });
 try
 {
-    if (repair)
+    if (repair || unpairOnly)
     {
-        stage = "opening cached device for repair";
+        stage = "opening cached device for entry removal";
         using var cached = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask().WaitAsync(timeout.Token);
         if (cached is null)
         {
@@ -58,6 +68,7 @@ try
             return 1;
         }
         Console.WriteLine($"Removing selected Windows pairing entry: {cached.Name}");
+        Console.WriteLine($"Windows reports paired before removal: {cached.DeviceInformation.Pairing.IsPaired}");
         stage = "removing Windows pairing entry";
         var unpaired = await cached.DeviceInformation.Pairing.UnpairAsync().AsTask().WaitAsync(timeout.Token);
         Console.WriteLine($"Native unpairing result: {unpaired.Status}");
@@ -65,6 +76,11 @@ try
         {
             Console.Error.WriteLine("Windows pairing entry removal failed; encrypted access was not started.");
             return 1;
+        }
+        if (unpairOnly)
+        {
+            Console.WriteLine("Unpair-only completed. No pairing or GATT reads were requested.");
+            return 0;
         }
     }
     stage = "opening device";
@@ -75,7 +91,7 @@ try
         return 1;
     }
     Console.WriteLine($"Device: {device.Name}");
-    Console.WriteLine($"Windows saved pairing entry: {device.DeviceInformation.Pairing.IsPaired}");
+    Console.WriteLine($"Windows reports paired: {device.DeviceInformation.Pairing.IsPaired}");
     var pairing = device.DeviceInformation.Pairing.Custom;
     var acceptance = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
     void AcceptSelectedDevice(DeviceInformationCustomPairing sender, DevicePairingRequestedEventArgs request)
@@ -92,6 +108,7 @@ try
         {
             try
             {
+                timeout.Token.ThrowIfCancellationRequested();
                 request.Accept();
                 Console.WriteLine("Confirm-only request accepted.");
             }
@@ -122,6 +139,11 @@ try
         {
             Console.Error.WriteLine("Windows already has a pairing operation pending; no GATT read was started.");
             Console.Error.WriteLine("Close other pairing clients. If this persists, restart Windows before retrying.");
+            return 1;
+        }
+        if (paired.Status is not (DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired))
+        {
+            Console.Error.WriteLine("Native pairing did not succeed; no GATT read was started.");
             return 1;
         }
     }
@@ -163,8 +185,8 @@ try
             Console.Error.WriteLine("Encrypted identity access was not verified.");
             if (read.ProtocolError == 5 && device.DeviceInformation.Pairing.IsPaired && !repair)
             {
-                Console.Error.WriteLine("Windows has a pairing entry, but the link lacks authentication.");
-                Console.Error.WriteLine("Close other board connections, then rerun with --repair to request entry removal.");
+                Console.Error.WriteLine("Windows reports paired, but encrypted access was not established.");
+                Console.Error.WriteLine("This does not prove a saved bond exists. Inspect OS pairing state before repair.");
             }
             return 1;
         }
@@ -230,6 +252,7 @@ try
 }
 catch (OperationCanceledException)
 {
-    Console.Error.WriteLine($"Timed out or cancelled during {stage}; encrypted access was not verified.");
+    Console.Error.WriteLine($"Timed out or cancelled during {stage}; " +
+        (unpairOnly ? "pairing-entry removal was not verified." : "encrypted access was not verified."));
     return 1;
 }

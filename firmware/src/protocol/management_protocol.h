@@ -173,14 +173,14 @@
 #define ZF_WIFI_SECURITY_WPA 0x02u
 #define ZF_WIFI_SECURITY_RSN 0x04u
 
-/** BLE ATT errors returned by the management characteristics. */
-#define ZF_ATT_ERR_INVALID_OFFSET 0x07u
-#define ZF_ATT_ERR_INVALID_LENGTH 0x0Du
-#define ZF_ATT_ERR_UNLIKELY 0x0Eu
-#define ZF_ATT_ERR_REJECTED 0x80u
-#define ZF_ATT_ERR_ENVELOPE 0x81u
-#define ZF_ATT_ERR_RATE_LIMITED 0x82u
-#define ZF_ATT_ERR_UNAVAILABLE 0x83u
+/** BLE ATT errors; signed constants keep BT_GATT_ERR callback results negative on 32- and 64-bit hosts. */
+#define ZF_ATT_ERR_INVALID_OFFSET 0x07 /**< Blob offset does not match the current snapshot. */
+#define ZF_ATT_ERR_INVALID_LENGTH 0x0D /**< Proof length is invalid. */
+#define ZF_ATT_ERR_UNLIKELY 0x0E /**< The operation could not be completed. */
+#define ZF_ATT_ERR_REJECTED 0x80 /**< Session or command authorization was rejected. */
+#define ZF_ATT_ERR_ENVELOPE 0x81 /**< Control request framing is invalid. */
+#define ZF_ATT_ERR_RATE_LIMITED 0x82 /**< The global proof retry delay is active. */
+#define ZF_ATT_ERR_UNAVAILABLE 0x83 /**< The Control key or a fresh challenge is unavailable. */
 
 /** Benchmark lifecycle values encoded in Report 11. */
 typedef enum {

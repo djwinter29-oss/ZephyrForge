@@ -33,6 +33,8 @@ static char serial[] = "0011223344556677";
 static uint8_t report_data[ZF_REPORT_WIRELESS + 1][MAX_REPORT_SIZE];
 
 static int bt_enable_result;
+static int auth_info_register_result;
+static struct bt_conn_auth_info_cb *auth_info;
 static int bt_set_name_result;
 static int adv_stop_result;
 static int adv_start_results[8];
@@ -44,6 +46,10 @@ static unsigned int adv_start_calls;
 static unsigned int adv_stop_calls;
 static unsigned int conn_ref_calls;
 static unsigned int conn_unref_calls;
+static unsigned int security_calls;
+static int security_result;
+static struct bt_conn *security_conn;
+static bt_security_t security_level;
 static unsigned int cancel_calls;
 static unsigned int reschedule_calls;
 static unsigned int wakeup_calls;
@@ -68,6 +74,12 @@ int zf_ble_test_bt_enable(void)
 {
 	++bt_enable_calls;
 	return bt_enable_result;
+}
+
+int zf_ble_test_auth_info_cb_register(struct bt_conn_auth_info_cb *cb)
+{
+	auth_info = cb;
+	return auth_info_register_result;
 }
 
 int zf_ble_test_bt_set_name(const char *name)
@@ -109,6 +121,15 @@ void zf_ble_test_conn_unref(struct bt_conn *conn)
 {
 	++conn_unref_calls;
 	last_conn_unref = conn;
+}
+
+int zf_ble_test_conn_set_security(struct bt_conn *conn, bt_security_t level)
+{
+	zassert_false(app_lock_held);
+	++security_calls;
+	security_conn = conn;
+	security_level = level;
+	return security_result;
 }
 
 int zf_ble_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay)
@@ -282,6 +303,8 @@ static void reset_test_state(void *fixture)
 	}
 	memset(report_data, 0, sizeof(report_data));
 	bt_enable_result = 0;
+	auth_info_register_result = 0;
+	auth_info = NULL;
 	bt_set_name_result = 0;
 	adv_stop_result = 0;
 	memset(adv_start_results, 0, sizeof(adv_start_results));
@@ -293,6 +316,10 @@ static void reset_test_state(void *fixture)
 	adv_stop_calls = 0;
 	conn_ref_calls = 0;
 	conn_unref_calls = 0;
+	security_calls = 0;
+	security_result = 0;
+	security_conn = NULL;
+	security_level = BT_SECURITY_L1;
 	cancel_calls = 0;
 	reschedule_calls = 0;
 	wakeup_calls = 0;
@@ -357,12 +384,20 @@ ZTEST(ble_gatt, test_startup_advertising_retry_and_connection_lifecycle)
 	zassert_true(advertising_under_lock);
 
 	struct bt_conn *conn = fake_conn();
+	zf_ble_test_connected(conn, 0x3e);
+	zassert_equal(security_calls, 0);
 	zf_ble_test_connected(conn, 0);
+	zassert_equal(security_calls, 1);
+	zassert_equal(security_conn, conn);
+	zassert_equal(security_level, BT_SECURITY_L2);
 	zassert_equal(cancel_calls, 1);
 	zassert_equal(conn_ref_calls, 1);
 	zassert_equal(last_conn_ref, conn);
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_CONNECTED);
 	zassert_equal(wakeup_calls, 1);
+	zassert_not_null(auth_info);
+	auth_info->pairing_complete(conn, false);
+	auth_info->pairing_failed(conn, BT_SECURITY_ERR_AUTH_FAIL);
 
 	const struct bt_gatt_attr *config = find_read_attr(ZF_REPORT_CONFIG);
 	uint8_t out[ZF_CONFIG_SIZE];
@@ -381,6 +416,31 @@ ZTEST(ble_gatt, test_startup_advertising_retry_and_connection_lifecycle)
 	zassert_equal(adv_start_calls, 4);
 	zassert_equal(last_adv_interval, 96);
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_ADVERTISING);
+}
+
+ZTEST(ble_gatt, test_pairing_callback_registration_failure_stops_startup)
+{
+	key_configured = true;
+	auth_info_register_result = -EIO;
+	zf_ble_gatt_init(true);
+	zassert_true(zf_ble_gatt_failed());
+	zassert_equal(zf_ble_gatt_state(), ZF_BLE_OFF);
+	zassert_equal(adv_start_calls, 0);
+}
+
+ZTEST(ble_gatt, test_encryption_request_failure_keeps_management_locked)
+{
+	key_configured = true;
+	zf_ble_gatt_init(true);
+	security_result = -EIO;
+	zf_ble_test_connected(fake_conn(), 0);
+	zassert_equal(security_calls, 1);
+	zassert_equal(zf_ble_gatt_state(), ZF_BLE_CONNECTED);
+	const struct bt_gatt_attr *config = find_read_attr(ZF_REPORT_CONFIG);
+	uint8_t out[ZF_CONFIG_SIZE];
+
+	zassert_not_null(config);
+	zassert_equal(config->read(fake_conn(), config, out, sizeof(out), 0), BT_GATT_ERR(ZF_ATT_ERR_REJECTED));
 }
 
 ZTEST(ble_gatt, test_management_values_require_encryption)
@@ -438,16 +498,38 @@ ZTEST(ble_gatt, test_long_read_uses_one_snapshot_and_rejects_bad_offsets)
 		      "out-of-bounds read returned %d", (int)out_of_bounds_result);
 }
 
-ZTEST(ble_gatt, test_nonce_random_failure_returns_empty_value)
+ZTEST(ble_gatt, test_nonce_random_failure_rejects_read_and_invalidates_previous_challenge)
 {
 	key_configured = true;
 	zf_ble_gatt_init(true);
-	random_result = -EIO;
+	zf_ble_test_connected(fake_conn(), 0);
 	const struct bt_gatt_attr *nonce_attr = find_read_attr(CHR_NONCE);
+	const struct bt_gatt_attr *proof_attr = find_proof_attr();
 	uint8_t nonce[ZF_BLE_AUTH_NONCE_SIZE];
+	uint8_t proof[ZF_BLE_AUTH_PROOF_SIZE];
+	static const uint8_t session_request[] = {'S', 'E', 'S', 'S', 'I', 'O', 'N', '0', '1'};
 
 	zassert_not_null(nonce_attr);
-	zassert_equal(nonce_attr->read(NULL, nonce_attr, nonce, sizeof(nonce), 0), 0);
+	zassert_not_null(proof_attr);
+	zassert_equal(nonce_attr->read(NULL, nonce_attr, nonce, sizeof(nonce), 0), sizeof(nonce));
+	zf_ble_auth_proof(control_key, nonce, uid, session_request, sizeof(session_request), proof);
+	random_result = -EIO;
+	zassert_equal(nonce_attr->read(NULL, nonce_attr, nonce, sizeof(nonce), 0), BT_GATT_ERR(BT_ATT_ERR_UNLIKELY));
+	ssize_t rejected = proof_attr->write(NULL, proof_attr, proof, sizeof(proof), 0, 0);
+
+	zassert_equal(rejected, BT_GATT_ERR(ZF_ATT_ERR_UNAVAILABLE), "stale proof result %d", (int)rejected);
+	zassert_equal(nonce_attr->read(NULL, nonce_attr, nonce, sizeof(nonce), 1),
+		      BT_GATT_ERR(ZF_ATT_ERR_INVALID_OFFSET));
+
+	random_result = 0;
+	unlock_session();
+	random_result = -EIO;
+	zassert_equal(nonce_attr->read(NULL, nonce_attr, nonce, sizeof(nonce), 0), BT_GATT_ERR(BT_ATT_ERR_UNLIKELY));
+	const struct bt_gatt_attr *config = find_read_attr(ZF_REPORT_CONFIG);
+	uint8_t out[ZF_CONFIG_SIZE];
+
+	zassert_not_null(config);
+	zassert_equal(config->read(NULL, config, out, sizeof(out), 0), sizeof(out));
 }
 
 ZTEST_SUITE(ble_gatt, NULL, NULL, reset_test_state, NULL, NULL);

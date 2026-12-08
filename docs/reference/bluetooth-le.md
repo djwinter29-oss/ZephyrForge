@@ -79,7 +79,7 @@ Encryption is mandatory on every BLE-capable target, including future board port
 management mode.
 
 The management service requires an encrypted link: every ZephyrForge characteristic uses encrypted read/write
-permissions. The central initiates pairing and encryption; the board does not send a connection-time Security Request.
+permissions. On connection, the board requests security level `L2`; the central performs pairing and encryption.
 Pairing is LE Secure Connections Just Works, with no application passkey or
 confirmation prompts. The host operating system may require its own consent. Pairing is not bondable: keys stay
 in RAM and no peer keys are persisted.
@@ -100,7 +100,7 @@ stateDiagram-v2
     Advertising --> Connected: Central connects
     state Connected {
         [*] --> EncryptionPending
-        EncryptionPending --> EncryptedLocked: Central initiates Secure Connections encryption
+        EncryptionPending --> EncryptedLocked: Secure Connections encryption succeeds
         EncryptionPending --> EncryptionPending: Pending or failed encryption; management denied
         EncryptedLocked --> Authorized: Valid SESSION01 challenge proof
         EncryptedLocked --> EncryptedLocked: Bad MAC; consume challenge and start retry delay
@@ -188,7 +188,7 @@ full-range Service Changed indication on every subscription.
 Clients MUST honor any Service Changed indication they receive and rediscover the database; they MUST NOT reuse
 cached handles across connections. This avoids persisting per-peer cache state.
 
-Browser-specific Service Changed subscription fallback is described in the
+Browser-specific GATT cache handling is described in the
 [Direct protocol notes](../development/host-tools.md#direct-protocol-behavior). It does not change the requirement to
 rediscover the service and avoid reusing cached handles across connections.
 
@@ -210,9 +210,10 @@ Information, `0001`, `0100` and `0101` are accessible; other reads and every `00
 To unlock:
 
 1. Clients MUST read `0001` and keep its 8-byte UID field (raw bytes, in report order).
-2. Clients MUST read `0100` to obtain a 16-byte nonce. If the read is empty or has any other size, clients MUST
-   NOT write a proof; clients SHOULD retry the challenge read or reconnect. The firmware returns an empty value
-   if its random-number request fails.
+2. Clients MUST read `0100` to obtain a 16-byte nonce. If the read fails, is empty or has any other size, clients
+   MUST NOT write a proof; clients SHOULD retry the challenge read or reconnect. A failed random-number request
+   returns ATT error `0x0E` (Unlikely Error) and clears the previous challenge and proof without changing the
+   connection's existing session authorization.
 3. Clients MUST write to `0101` the first 16 bytes of
    `HMAC-SHA256(key, nonce[16] || UID[8] || "PFBLECTL1" || "SESSION01")`.
 
@@ -220,8 +221,8 @@ An accepted proof unlocks the connection until it disconnects. Disconnect clears
 frozen read snapshot. For the `0101` validation order and failure behavior, see [proof rules](#proof-rules).
 
 The server MUST obtain the 16-byte challenge from a cryptographically secure random source. The protocol relies
-on fresh, unpredictable challenges and does not detect repeated values. Random-source failure produces an empty
-challenge read, not a usable nonce; clients MUST validate its length before signing.
+on fresh, unpredictable challenges and does not detect repeated values. Random-source failure rejects the
+challenge read rather than leaving the previous nonce usable; clients MUST validate the read before signing.
 
 ## Command proofs
 
@@ -294,7 +295,7 @@ sequenceDiagram
     participant O as Central OS Bluetooth stack
     participant P as GATT server
     C->>P: Connect (locked)
-    C->>O: Initiate encrypted pairing
+    P->>O: Security Request for encrypted access
     opt Host requires consent
         O-->>C: Operating-system pairing prompt
         C->>O: Complete host pairing procedure
@@ -453,7 +454,7 @@ Direct's polling windows, queued-command deadlines, and browser cache compatibil
 | --- | --- | --- |
 | BT-001 | Session unlock, one-use proofs and reconnect-persistent retry delay. | Firmware authentication tests |
 | BT-002 | HMAC-SHA256 BLE proof vectors, including the worked vector above. | Firmware authentication and Direct transport tests |
-| BT-003 | Service Changed subscription/fallback, UUID lookup, proof signing and the restricted 9-byte command envelope. | Direct transport tests |
+| BT-003 | Management-only service discovery, UUID lookup, proof signing and the restricted 9-byte command envelope. | Direct transport tests |
 | BT-004 | BLE opcode restrictions, save validation, result isolation and USB staging conflicts. | Firmware control tests |
 
 Portable firmware tests and simulated browser transports do not exercise the Zephyr GATT callbacks. The native BLE

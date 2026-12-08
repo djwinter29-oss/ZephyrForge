@@ -116,10 +116,9 @@ Direct validates the [USB HID](../reference/usb-hid.md) and
 [BLE](../reference/bluetooth-le.md) contracts before enabling controls. After reconnecting, it verifies the same
 board and reads outstanding results without resending commands.
 
-For Service Changed compatibility, Direct attempts subscription before discovery. If the browser reports
-`NotAllowedError`, `NotFoundError`, `NotSupportedError`, or `SecurityError`, it warns and continues with browser
-cache behavior; other subscription errors abort setup. It still rediscovers the service and does not reuse cached
-handles across connections.
+Direct discovers only the management service and leaves Service Changed handling and GATT cache invalidation to
+the browser and operating system. It does not subscribe to the standard GATT service from JavaScript or reuse
+characteristic objects across connections.
 
 BLE reads and writes are serialized, including each proof with its command. Direct waits 250 ms between status-read
 rounds, in addition to read latency. Telemetry becomes stale after 3 seconds without a valid receipt; storage and
