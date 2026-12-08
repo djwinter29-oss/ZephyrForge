@@ -16,6 +16,13 @@ export const FIELDS = Object.freeze({
   "completed-result-data": "completed result data", "result-data": "result data",
   "device-selection": "device selection", "boot-settings": "boot settings",
   "control-key": "Control key (64 hex digits)",
+  "gatt-connect": "GATT connection",
+  "service-changed": "Service Changed setup",
+  "report-service": "management service discovery",
+  "report-characteristics": "report characteristic discovery",
+  "encrypted-identity": "encrypted identity read",
+  "session-unlock": "Control-key session unlock",
+  "optional-reports": "optional report discovery",
 });
 
 /** @brief Feature 12 wireless test detail byte (1-6) to text; 0 means no detail. */
@@ -189,6 +196,15 @@ export const MESSAGES = Object.freeze({
   [REASON.USB_DISCONNECTED]: "USB device disconnected",
   [REASON.USB_CHANGED]: "USB connection changed",
   [REASON.BLE_KEY_LENGTH]: "Control key must be 32 bytes",
+  [REASON.BLE_PAIRING_TIMEOUT]: "Bluetooth link encryption did not complete within 30 seconds. "
+    + "No Control-key proof or command was sent. Complete operating-system pairing and reconnect.",
+  /** @param {unknown} detail */
+  [REASON.BLE_SETUP_FAILED]: detail => {
+    if (!detail || typeof detail !== "object" || !("stage" in detail) || !("error" in detail)) {
+      return "Bluetooth setup failed";
+    }
+    return `Bluetooth ${fieldName(detail.stage)} failed: ${describe(detail.error)}`;
+  },
   [REASON.BLE_CHALLENGE]: "The board did not provide a fresh BLE challenge; reconnect and retry.",
   [REASON.BLE_UNLOCK_REJECTED]: "The board rejected the unlock proof. Check the Control key or wait 2 s.",
   [REASON.BLE_PROOF_REJECTED]: "The board rejected or rate-limited the proof. Check the Control key or wait 2 s.",

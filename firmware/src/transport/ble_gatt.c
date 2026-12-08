@@ -197,6 +197,16 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	LOG_INF("Central disconnected (0x%02x)", reason);
 }
 
+static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err err)
+{
+	ARG_UNUSED(conn);
+	if (err != BT_SECURITY_ERR_SUCCESS) {
+		LOG_WRN("Link security failed: %s (%u)", bt_security_err_to_str(err), (unsigned int)err);
+	} else {
+		LOG_INF("Link security level %u", (unsigned int)level);
+	}
+}
+
 /* The connection object is free again, so connectable advertising can restart. */
 static void recycled(void)
 {
@@ -212,6 +222,7 @@ static void recycled(void)
 BT_CONN_CB_DEFINE(conn_callbacks) = {
 	.connected = connected,
 	.disconnected = disconnected,
+	.security_changed = security_changed,
 	.recycled = recycled,
 };
 

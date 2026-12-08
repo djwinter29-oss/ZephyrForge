@@ -4,7 +4,7 @@
 import { OPCODES } from "../protocol/opcodes.mjs";
 import { decodeIdentityReport, hexToBytes } from "../protocol/codec.mjs";
 import { CAP } from "../protocol/constants.mjs";
-import { wait } from "../timers.mjs";
+import { wait, withTimeout } from "../timers.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
 
 /** @brief ZephyrForge's primary Bluetooth LE service UUID. */
@@ -124,18 +124,18 @@ export class BleTransport extends EventTarget {
     signal.throwIfAborted();
   }
 
-  /** @brief Read identity and prove the session with the Control key; @return the decoded identity. */
+  /** @brief Keep the link alive for OS pairing, retrying only encrypted identity reads. */
   /** @param {AbortSignal} signal */
-  async unlock(signal) {
-    const value = await this.readReport(1, signal);
-    const hardware = decodeIdentityReport(value);
-    this.uid = hardware.serial_number;
-    try { await this.prove(hexToBytes(this.uid), SESSION_REQUEST, signal); }
-    catch (error) {
-      if (signal.aborted || isFinalError(error) || !this.device?.gatt.connected) throw error;
-      throw Object.assign(new BoardError(REASON.BLE_UNLOCK_REJECTED), { final: true });
+  async readEncryptedIdentity(signal) {
+    const device = this.device;
+    for (let attempt = 0; ; attempt++) {
+      try { return await this.readReport(1, signal); }
+      catch (error) {
+        if (signal.aborted || errorName(error) !== "SecurityError" || !device?.gatt.connected) throw error;
+        if (attempt === 30) throw Object.assign(new BoardError(REASON.BLE_PAIRING_TIMEOUT), { final: true });
+        await this.sleep(1000, signal);
+      }
     }
-    return hardware;
   }
 
   /**
@@ -161,10 +161,12 @@ export class BleTransport extends EventTarget {
       device.addEventListener("gattserverdisconnected", this.onDisconnect);
       // Retry only read-only setup, at most three times on the selected board; never retry a command.
       for (let attempt = 1; ; attempt++) {
+        let stage = "gatt-connect";
         try {
           const server = await device.gatt.connect();
           signal.throwIfAborted();
           // Subscribe so cached handles are refreshed; Zephyr sends no forced indication, so never wait for one.
+          stage = "service-changed";
           try {
             const gatt = await server.getPrimaryService(GATT_SERVICE);
             await (await gatt.getCharacteristic(SERVICE_CHANGED)).startNotifications();
@@ -175,21 +177,45 @@ export class BleTransport extends EventTarget {
             console.warn("Service Changed is unavailable; continuing with platform GATT cache behavior.", error);
           }
           signal.throwIfAborted();
+          stage = "report-service";
           const service = await server.getPrimaryService(BLE_SERVICE);
+          stage = "report-characteristics";
           for (const id of CHARACTERISTICS) {
             this.characteristics.set(id, await service.getCharacteristic(characteristic(id)));
             signal.throwIfAborted();
           }
-          const hardware = await this.unlock(signal);
+          stage = "encrypted-identity";
+          let identity;
+          try { identity = await withTimeout(this.readEncryptedIdentity(signal), 30_000, signal); }
+          catch (error) {
+            if (errorName(error) === "TimeoutError") {
+              throw Object.assign(new BoardError(REASON.BLE_PAIRING_TIMEOUT), { final: true });
+            }
+            throw error;
+          }
+          const hardware = decodeIdentityReport(identity);
+          this.uid = hardware.serial_number;
+          stage = "session-unlock";
+          try { await this.prove(hexToBytes(this.uid), SESSION_REQUEST, signal); }
+          catch (error) {
+            if (signal.aborted || isFinalError(error) || !device.gatt.connected) throw error;
+            throw Object.assign(new BoardError(REASON.BLE_UNLOCK_REJECTED), { final: true });
+          }
+          stage = "optional-reports";
           if (hardware.capabilities & CAP.SELF_TEST)
             this.characteristics.set(11, await service.getCharacteristic(characteristic(11)));
           if (hardware.memory_report_supported)
             this.characteristics.set(13, await service.getCharacteristic(characteristic(13)));
           return true;
         } catch (error) {
+          if (!signal.aborted) {
+            console.warn("BLE setup failed.", { attempt, stage, connected: device.gatt.connected,
+              error: errorValue(error) });
+          }
           device.gatt.disconnect();
           this.characteristics.clear();
-          if (signal.aborted || attempt === 3 || isFinalError(error)) throw error;
+          if (signal.aborted || isFinalError(error)) throw error;
+          if (attempt === 3) throw new BoardError(REASON.BLE_SETUP_FAILED, { stage, error: errorValue(error) });
           await this.sleep(500, signal);
         }
       }

@@ -205,6 +205,142 @@ test("BLE serializes reads and proved writes, skips aborted queued I/O and conti
   }
 });
 
+for (const stage of ["service-changed", "report-service", "encrypted-identity"]) {
+  test(`BLE setup preserves the browser failure and identifies ${stage}`, async () => {
+    const ble = new EventTarget();
+    let connects = 0, waits = 0;
+    const failure = new DOMException("GATT operation not authorized.", "SecurityError");
+    ble.gatt = {
+      connected: false,
+      async connect() {
+        connects++;
+        this.connected = true;
+        return { async getPrimaryService(uuid) {
+          if (uuid === 0x1801) {
+            if (stage === "service-changed") {
+              ble.gatt.connected = false;
+              throw new DOMException("GATT Server is disconnected.", "NetworkError");
+            }
+            return { async getCharacteristic() {
+              return { async startNotifications() {} };
+            } };
+          }
+          if (stage === "report-service") throw failure;
+          return { async getCharacteristic() {
+            return { async readValue() { throw failure; } };
+          } };
+        } };
+      },
+      disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+    };
+    const warnings = [];
+    const previousWarn = console.warn;
+    console.warn = (...args) => warnings.push(args);
+    const transport = new BleTransport({ requestDevice: async () => ble }, { sleep: async () => { waits++; } });
+    try {
+      await assert.rejects(transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
+        error => stage === "encrypted-identity" ? error.code === REASON.BLE_PAIRING_TIMEOUT
+          : error.code === REASON.BLE_SETUP_FAILED && error.detail.stage === stage
+            && describe(error).includes(stage === "service-changed"
+              ? "GATT Server is disconnected." : failure.message));
+      assert.equal(connects, stage === "encrypted-identity" ? 1 : 3);
+      assert.equal(waits, stage === "encrypted-identity" ? 30 : 2);
+      assert.equal(warnings.length, connects);
+      assert.ok(warnings.every(([, diagnostic]) => diagnostic.stage === stage));
+      assert.equal(transport.bleKey, null);
+      assert.equal(transport.device, null);
+    } finally {
+      console.warn = previousWarn;
+      await transport.disconnect();
+    }
+  });
+}
+
+test("BLE keeps pairing consent alive on the same GATT link and honours cancellation", async () => {
+  const ble = new EventTarget();
+  let connects = 0, disconnects = 0, reads = 0, waits = 0, proofs = 0;
+  ble.gatt = {
+    connected: false,
+    async connect() {
+      connects++;
+      this.connected = true;
+      return { async getPrimaryService(uuid) {
+        if (uuid === 0x1801) {
+          return { async getCharacteristic() { return { async startNotifications() {} }; } };
+        }
+        return { async getCharacteristic() {
+          return { async readValue() {
+            reads++;
+            if (reads < 3) throw new DOMException("GATT operation not authorized.", "SecurityError");
+            const value = identity();
+            return new DataView(value.buffer);
+          } };
+        } };
+      } };
+    },
+    disconnect() { disconnects++; this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+  };
+  const transport = new BleTransport({ requestDevice: async () => ble }, { sleep: async milliseconds => {
+    assert.equal(milliseconds, 1000);
+    assert.equal(ble.gatt.connected, true);
+    assert.equal(disconnects, 0);
+    assert.equal(proofs, 0);
+    waits++;
+  } });
+  transport.prove = async () => { proofs++; };
+  try {
+    assert.equal(await transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal), true);
+    assert.deepEqual([connects, disconnects, reads, waits, proofs], [1, 0, 3, 2, 1]);
+    await transport.disconnect();
+    reads = 0; proofs = 0;
+    const cancelled = new AbortController();
+    transport.sleep = async (_milliseconds, signal) => { cancelled.abort(); signal.throwIfAborted(); };
+    await assert.rejects(transport.connect(new Uint8Array(32).fill(0xab), cancelled.signal), { name: "AbortError" });
+    assert.equal(reads, 1);
+    assert.equal(proofs, 0);
+  } finally { await transport.disconnect(); }
+});
+
+test("BLE times out an unresolved encrypted read without sending a proof or retrying the connection", async context => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const ble = new EventTarget();
+  let connects = 0, proofs = 0;
+  let reading;
+  const started = new Promise(resolve => { reading = resolve; });
+  ble.gatt = {
+    connected: false,
+    async connect() {
+      connects++;
+      this.connected = true;
+      return { async getPrimaryService(uuid) {
+        if (uuid === 0x1801) {
+          return { async getCharacteristic() { return { async startNotifications() {} }; } };
+        }
+        return { async getCharacteristic() {
+          return { readValue() { reading(); return new Promise(() => {}); } };
+        } };
+      } };
+    },
+    disconnect() { this.connected = false; ble.dispatchEvent(new Event("gattserverdisconnected")); },
+  };
+  const transport = new BleTransport({ requestDevice: async () => ble });
+  transport.prove = async () => { proofs++; };
+  const previousWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const rejected = assert.rejects(
+      transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
+      { code: REASON.BLE_PAIRING_TIMEOUT });
+    await started;
+    context.mock.timers.tick(30_000);
+    await rejected;
+    assert.equal(connects, 1);
+    assert.equal(proofs, 0);
+    assert.equal(ble.gatt.connected, false);
+    assert.equal(transport.bleKey, null);
+  } finally { console.warn = previousWarn; }
+});
+
 test("BLE distinguishes proof rejection from ambiguous command-write failure", async () => {
   const transport = new BleTransport({});
   transport.uid = "0102030405060708";

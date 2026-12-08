@@ -63,6 +63,8 @@ __pycache__/
 .pytest_cache/
 host/dotnet/**/bin/
 host/dotnet/**/obj/
+tools/host/ble-pairing-windows/bin/
+tools/host/ble-pairing-windows/obj/
 host/python/src/zephyrforge/web/
 firmware/secrets.conf
 .bundle/

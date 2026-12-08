@@ -78,8 +78,10 @@ Encryption is mandatory on every BLE-capable target, including future board port
 management mode.
 
 The management service requires an encrypted link: every ZephyrForge characteristic uses encrypted read/write
-permissions, and the board requests encryption as soon as a central connects. Pairing is LE Secure Connections
-Just Works, so it needs no user interaction, and it is not bondable: keys stay in RAM and no peer keys are persisted.
+permissions, and the board requests encryption as soon as a central connects.
+Pairing is LE Secure Connections Just Works, with no application passkey or
+confirmation prompts. The host operating system may require its own consent. Pairing is not bondable: keys stay
+in RAM and no peer keys are persisted.
 Just Works does not authenticate the peer, so it protects against passive observation but not an active
 man-in-the-middle during pairing. [Session unlock](#session-unlock) and [command proofs](#command-proofs) still
 authorize application access; pairing is not an alternative to the Control key. The Device Information service is
