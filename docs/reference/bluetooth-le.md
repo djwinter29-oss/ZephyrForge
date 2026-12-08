@@ -62,15 +62,15 @@ key, startup and failure; no separate Starting state is published.
 | Interval | 96 units (60 ms) for 30 seconds after a successful start; 800 units (500 ms) afterward or on retry. |
 | Address | Selected by the controller stack; the current server does not configure rotating-address privacy. |
 | Advertising data | Flags `0x06` (LE General Discoverable, BR/EDR not supported); complete list of 128-bit service UUIDs containing the ZephyrForge service. |
-| Scan response | Complete Local Name `ZephyrForge-<serial>`: 16 uppercase hexadecimal digits of the board unique ID, 28 bytes in total. |
+| Scan response | Complete Local Name `zf-<serial-prefix>`: the first five uppercase hexadecimal digits of the board unique ID, 8 bytes in total. |
 
 The GAP Device Name characteristic returns the same name without unlocking. Advertising starts when the controller
 reaches the working state and restarts after every disconnect. If a restart is rejected transiently, the server remains
 Off and retries advertising rather than claiming it is discoverable. Fast discovery is temporary; the slower interval
 reduces idle radio use. The firmware does not re-advertise while connected, so it serves one central at a time.
-The scan-response name includes the full stable board UID for dashboard selection. Anyone scanning can correlate
-observations using that name, regardless of address behavior; this is an accepted
-privacy tradeoff for a local development tool.
+The scan-response name includes a stable five-character board UID prefix for dashboard selection. This is shorter than
+the full UID and may not uniquely identify nearby boards; anyone scanning can still correlate observations that share
+the prefix, regardless of address behavior.
 
 ## Pairing and bonding
 

@@ -118,7 +118,7 @@ export async function appFixture(context) {
       if (state.boardScanFails) throw new Error("scan down");
       return { ok: true, json: async () => ({
         boards: [
-          { id: "board-a", product_name: "ZephyrForge", serial_number: "board-A", device_path: "/hid/a" },
+          { id: "board-a", product_name: "ZephyrForge", serial_number: "50787D173E8C0000", device_path: "/hid/a" },
           { id: "board-b", product_name: "ZephyrForge HID", serial_number: null, device_path: "/hid/b" },
         ],
         default_board_id: "board-a",

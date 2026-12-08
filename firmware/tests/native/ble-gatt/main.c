@@ -351,7 +351,7 @@ ZTEST(ble_gatt, test_startup_advertising_retry_and_connection_lifecycle)
 	zf_ble_gatt_init(true);
 	zassert_equal(bt_enable_calls, 1);
 	zassert_equal(bt_set_name_calls, 1);
-	zassert_str_equal(advertised_name, "ZephyrForge-0011223344556677");
+	zassert_str_equal(advertised_name, "zf-00112");
 	zassert_equal(adv_start_calls, 1);
 	zassert_true(advertising_name_valid);
 	zassert_equal(last_adv_interval, 96);

@@ -51,7 +51,7 @@ Once the board is running with a saved key:
 
 1. Open Direct in desktop Chrome or Edge, served from localhost or HTTPS.
 2. Choose **Bluetooth** and enter the saved key.
-3. Select `ZephyrForge-<serial>`.
+3. Select `zf-<first five serial characters>`.
 
 Python and .NET can provision a key over USB; use Direct for a BLE connection.
 See the [BLE specification](../reference/bluetooth-le.md) for authentication and the

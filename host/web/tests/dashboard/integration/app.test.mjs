@@ -307,7 +307,7 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   } = await appFixture(context);
   assert.equal(elements.get("#board-select").value, "board-a");
   assert.equal(elements.get("#board-select").children.find(option => option.value === "board-a").textContent,
-    "ZephyrForge / board-A");
+    "zf-50787");
   assert.equal(elements.get("#board-select").children.find(option => option.value === "board-b").textContent,
     "ZephyrForge / HID /hid/b");
   assert.ok(requestedUrls.includes("/api/status?board=board-a"));

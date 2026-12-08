@@ -153,7 +153,7 @@ export class BleTransport extends EventTarget {
       await this.setControlKey(key);
       signal.throwIfAborted();
       const device = await api.requestDevice({
-        filters: [{ services: [BLE_SERVICE] }, { namePrefix: "ZephyrForge-" }],
+        filters: [{ services: [BLE_SERVICE] }, { namePrefix: "zf-" }],
         optionalServices: [BLE_SERVICE, GATT_SERVICE],
       });
       signal.throwIfAborted();

@@ -310,7 +310,7 @@ test("Bluetooth dialog takes the control key, then scans, and preserves transpor
     }
     this.transport.bleKey = {};
     this.transport.device = Object.assign(new EventTarget(), {
-      name: "ZephyrForge-0102", gatt: { connected: true, disconnect() {} },
+      name: "zf-0102", gatt: { connected: true, disconnect() {} },
     });
     const hardware = decodeIdentityReport(identity());
     const wirelessReport = new Uint8Array(53);
@@ -397,7 +397,7 @@ test("Bluetooth dialog takes the control key, then scans, and preserves transpor
     await sync({ pending_request: { opcode: 2, transaction_id: 1 }, outcome_uncertain: true });
     assert.equal(el("#usb-open").disabled, true);
     await fire("#bluetooth-open", "click"); await null;
-    assert.match(el("#bluetooth-connection-status").textContent, /Connected to ZephyrForge-0102/);
+    assert.match(el("#bluetooth-connection-status").textContent, /Connected to zf-0102/);
     assert.equal(el("#direct-ble-control-key").disabled, true);
     assert.equal(el("#bluetooth-scan").textContent, "Disconnect", "one button toggles while connected");
     assert.equal(el("#bluetooth-scan").disabled, false);

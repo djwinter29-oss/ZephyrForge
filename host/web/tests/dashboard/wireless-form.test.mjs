@@ -563,7 +563,7 @@ test("keyless Bluetooth reports that a control key is needed; unavailable report
     assert.equal(elements.get("#ble-state").textContent, "Off (no control key)");
     assert.doesNotMatch(elements.get("#wifi-state").textContent, /key/);
     renderWirelessStatus({ ...snapshot, wireless: { ...snapshot.wireless, ble_key_configured: true } });
-    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (starting)");
+    assert.equal(elements.get("#ble-state").textContent, "zf-AB (starting)");
     renderWirelessStatus({ ...snapshot, connected: false });
     assert.equal(elements.get("#wifi-state").textContent, "--");
     renderWirelessStatus({ ...snapshot, wireless_error: "Read failed" });

@@ -89,7 +89,7 @@ test("switching boards requires confirmation before discarding settings and gene
   await handlers.get("#board-select:change")();
   assert.equal(elements.get("#board-switch-dialog").open, true);
   assert.equal(elements.get("#board-select").value, "board-a");
-  assert.match(elements.get("#board-switch-current").textContent, /board-A/);
+  assert.match(elements.get("#board-switch-current").textContent, /zf-50787/);
   assert.match(elements.get("#board-switch-next").textContent, /\/hid\/b/);
   await handlers.get("#cancel-board-switch:click")();
   assert.equal(elements.get("#board-select").value, "board-a");
@@ -149,7 +149,7 @@ test("browser unload warns only while dashboard drafts are dirty", async context
 test("disconnect expires the reboot confirmation and a new confirmation identifies its board", async context => {
   const { connected, state, handlers, elements, requestedUrls } = await appFixture(context);
   await handlers.get("#reboot-control:click")();
-  assert.match(elements.get("#reboot-board-target").textContent, /board-A/);
+  assert.match(elements.get("#reboot-board-target").textContent, /zf-50787/);
   connected.connected = false;
   await state.tick();
   assert.equal(elements.get("#reboot-dialog").open, false);
@@ -161,7 +161,7 @@ test("disconnect expires the reboot confirmation and a new confirmation identifi
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/reboot?")).length, rebootRequests);
 
   await handlers.get("#reboot-control:click")();
-  assert.match(elements.get("#reboot-board-target").textContent, /board-A/);
+  assert.match(elements.get("#reboot-board-target").textContent, /zf-50787/);
   await handlers.get("#confirm-reboot:click")();
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/reboot?")).length, rebootRequests + 1);
 });

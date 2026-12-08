@@ -69,7 +69,7 @@ extern int zf_ble_test_csrand_get(void *dst, size_t len);
 #define ZF_UUID(suffix) BT_UUID_128_ENCODE(0xef5c0000u | (suffix), 0x7c91, 0x4d70, 0x8b32, 0x6e856443f502)
 #define ZF_UUID_DECLARE(suffix) BT_UUID_DECLARE_128(ZF_UUID(suffix))
 
-#define NAME_SIZE (sizeof("ZephyrForge-") - 1 + 2 * ZF_UID_SIZE)
+#define NAME_SIZE (sizeof("zf-") - 1 + 5)
 #define SNAPSHOT_SIZE ZF_WIRELESS_SIZE
 
 /* The complete name must fit the device-name buffer and one legacy 31-byte scan-response AD element. */
@@ -364,7 +364,7 @@ void zf_ble_gatt_init(bool enabled)
 
 	err = ble_bt_enable();
 	if (err == 0) {
-		(void)snprintf(name, sizeof(name), "ZephyrForge-%s", zf_board_serial());
+		(void)snprintf(name, sizeof(name), "zf-%.5s", zf_board_serial());
 		err = ble_bt_set_name(name);
 	}
 	if (err == 0) {

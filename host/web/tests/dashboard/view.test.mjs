@@ -150,15 +150,15 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     for (const [wireless, expected] of [
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
       [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off (no control key)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (starting)"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "zf-892BA (starting)"],
       [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
+        "zf-892BA (advertising)"],
       [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
+        "zf-892BA (connected)"],
       [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
+        "zf-892BA (connected)"],
       [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
+        "zf-892BA (advertising)"],
       [null, "--"],
     ]) {
       render({ ...state, wireless });

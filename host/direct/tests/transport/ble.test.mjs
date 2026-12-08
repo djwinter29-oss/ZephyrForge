@@ -75,7 +75,7 @@ test("BLE maps normalized68byte control to restricted9byte wire form and HMACs t
     await client.connect(new Uint8Array(32).fill(0xab));
     assert.equal(client.state.connected, true);
     assert.equal(BLE_SERVICE, "ef5c0000-7c91-4d70-8b32-6e856443f502");
-    assert.deepEqual(filters, [{ services: [BLE_SERVICE] }, { namePrefix: "ZephyrForge-" }]);
+    assert.deepEqual(filters, [{ services: [BLE_SERVICE] }, { namePrefix: "zf-" }]);
     assert.ok(requestedServices.includes(0x1801));
     assert.equal(notificationStarts, 1);
     assert.deepEqual(discoveryOrder.slice(0, 2), ["service_changed_subscription", "zephyrforge_service_discovery"]);
