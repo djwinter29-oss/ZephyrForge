@@ -216,14 +216,7 @@ export class BleTransport extends EventTarget {
         this.uid = hardware.serial_number;
         stage = "session-unlock";
         this.setupProgress(stage);
-        try {
-          await withTimeout(this.prove(hexToBytes(this.uid), SESSION_REQUEST, setupSignal), 30_000, setupSignal);
-        }
-        catch (error) {
-          if (setupSignal.aborted || errorName(error) === "TimeoutError" || isFinalError(error)
-            || !device.gatt.connected) throw error;
-          throw Object.assign(new BoardError(REASON.BLE_UNLOCK_REJECTED), { final: true });
-        }
+        await withTimeout(this.prove(hexToBytes(this.uid), SESSION_REQUEST, setupSignal), 30_000, setupSignal);
         stage = "optional-reports";
         this.setupProgress(stage);
         if (hardware.capabilities & CAP.SELF_TEST)
@@ -300,7 +293,7 @@ export class BleTransport extends EventTarget {
           await this.prove(hexToBytes(this.uid), request, signal);
         } catch (error) {
           if (signal.aborted || isFinalError(error) || !this.device?.gatt.connected) throw error;
-          throw new BoardError(REASON.BLE_PROOF_REJECTED);
+          throw new BoardError(REASON.BLE_PROOF_REJECTED, errorValue(error));
         }
       }
       signal.throwIfAborted();

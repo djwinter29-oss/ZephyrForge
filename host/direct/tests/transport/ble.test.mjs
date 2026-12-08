@@ -266,11 +266,13 @@ test("BLE serializes reads and proved writes, skips aborted queued I/O and conti
   }
 });
 
-for (const [stage, failure] of [
+for (const [stage, failure, source] of [
   ["report-service", new DOMException("GATT operation not authorized.", "SecurityError")],
   ["encrypted-identity", new DOMException("GATT operation not authorized.", "SecurityError")],
   ["encrypted-identity", new DOMException("Connection already in progress.", "NetworkError")],
   ["encrypted-identity", new DOMException("GATT Server is disconnected.", "NetworkError")],
+  ["session-unlock", new DOMException("Challenge read failed.", "NetworkError"), "challenge"],
+  ["session-unlock", new DOMException("Proof write rejected.", "SecurityError"), "proof"],
 ]) {
   test(`BLE setup preserves ${failure.message} at ${stage}`, async () => {
     const ble = new EventTarget();
@@ -288,8 +290,16 @@ for (const [stage, failure] of [
             } };
           }
           if (stage === "report-service") throw failure;
-          return { async getCharacteristic() {
-            return { async readValue() { throw failure; } };
+          return { async getCharacteristic(uuid) {
+            const id = parseInt(uuid.slice(4, 8), 16);
+            return {
+              async readValue() {
+                if (stage === "session-unlock" && id === 1) return new DataView(identity().buffer);
+                if (source === "proof") return new DataView(new Uint8Array(16).buffer);
+                throw failure;
+              },
+              async writeValueWithResponse() { throw failure; },
+            };
           } };
         } };
       },
@@ -299,7 +309,7 @@ for (const [stage, failure] of [
     const previousWarn = console.warn;
     console.warn = (...args) => warnings.push(args);
     const transport = new BleTransport({ requestDevice: async () => ble }, { sleep: async () => { waits++; } });
-    transport.prove = async () => { proofs++; };
+    if (stage !== "session-unlock") transport.prove = async () => { proofs++; };
     try {
       await assert.rejects(transport.connect(new Uint8Array(32).fill(0xab), new AbortController().signal),
         error => pairingWait ? error.code === REASON.BLE_PAIRING_TIMEOUT && describe(error).includes(failure.message)
@@ -425,7 +435,8 @@ test("BLE distinguishes proof rejection from ambiguous command-write failure", a
   const report = buildControlRequest(1, OP.REBOOT, { flags: 1 });
   transport.prove = async () => { throw new DOMException("Proof rejected", "NetworkError"); };
   await assert.rejects(transport.writeReport(20, report, signal),
-    error => error.code === REASON.BLE_PROOF_REJECTED && !error.uncertain);
+    error => error.code === REASON.BLE_PROOF_REJECTED && !error.uncertain
+      && describe(error).includes("Proof rejected"));
   assert.equal(writes, 0, "a rejected proof prevents the command write");
 
   transport.prove = async () => {};

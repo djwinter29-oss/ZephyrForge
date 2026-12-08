@@ -211,7 +211,9 @@ export const MESSAGES = Object.freeze({
   },
   [REASON.BLE_CHALLENGE]: "The board did not provide a fresh BLE challenge; reconnect and retry.",
   [REASON.BLE_UNLOCK_REJECTED]: "The board rejected the unlock proof. Check the Control key or wait 2 s.",
-  [REASON.BLE_PROOF_REJECTED]: "The board rejected or rate-limited the proof. Check the Control key or wait 2 s.",
+  /** @param {unknown} detail */
+  [REASON.BLE_PROOF_REJECTED]: detail => "Bluetooth command authorization failed; the command was not sent."
+    + (detail ? ` ${describe(detail)}` : ""),
   [REASON.BLE_FRAME]: "Request does not fit the 9-byte BLE control frame",
   [REASON.BLE_RESULT_LENGTH]: "Expected exactly 9 BLE result bytes",
   [REASON.IO_TIMEOUT]: "Board I/O timeout; command outcome uncertain",

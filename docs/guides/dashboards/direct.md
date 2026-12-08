@@ -48,6 +48,8 @@ already have started pairing. Link loss aborts setup immediately. Disconnect fen
 commands even if the browser reuses the same device object; late setup cannot resume on a replacement connection.
 If identity reads were rejected before the deadline, the timeout retains the last browser error instead of
 replacing it with a generic pairing failure.
+Challenge-read and proof-write failures retain the browser error; a failed challenge read is not diagnosed as
+a rejected Control key. Command authorization failures are reported separately from an uncertain command write.
 The browser console records each setup attempt, including its step and connection state. Compare these with
 the board's UART connection, link-security, and disconnect messages; a browser authorization error alone does
 not identify whether link encryption or session authorization failed. Keep the Control key out of diagnostics.
