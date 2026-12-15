@@ -16,23 +16,25 @@ Run the checks for the component you changed:
   [browser checks](#direct-browser-checks).
 
 Commands below run from the repository root. Use Python 3.10+ in a virtual environment, Node 22 for JavaScript
-checks, and the .NET 10 SDK for .NET and shared-dashboard browser checks.
+checks, and the .NET 10 SDK for .NET and shared-dashboard browser checks. Use Python 3.12 or newer when sharing
+the environment with firmware builds and native tests.
 
 Create or refresh the shared Python development environment with:
 
 ```sh
 python3 tools/devenv/setup.py
-. build/devenv/bin/activate
+. .venv/bin/activate
 ```
 
-On Windows, run `py tools/devenv/setup.py` and activate with `build\devenv\Scripts\activate.bat` in Command Prompt,
-or `.\build\devenv\Scripts\Activate.ps1` in PowerShell.
+On Windows, run `py tools/devenv/setup.py` and activate with `.venv\Scripts\activate.bat` in Command Prompt,
+or `.\.venv\Scripts\Activate.ps1` in PowerShell.
 The script installs the editable Python host and the unlocked dependencies in `tools/devenv/requirements.txt`.
 Use `--venv PATH` to select another environment. For firmware build and native-test dependencies, run it with
 `--workspace PATH` pointing to an initialized workspace with `zephyr/` and `modules/hal/espressif/` checked out at
 the revisions selected by this project. It does not initialize or update the workspace, install SDKs, or fetch radio
 blobs; see [firmware builds](firmware-build.md).
-Release build environments remain separate.
+The host launcher and firmware wrappers also default to the project-root `.venv`. Release build environments
+remain separate.
 
 Tests use simulated devices and loopback HTTP, not real hardware. CI runs them through
 [Host Validation](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise extracted

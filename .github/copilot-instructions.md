@@ -70,7 +70,7 @@
 - Dashboards: `node host/web/tests/run-tests.mjs` and `node host/direct/tests/run-tests.mjs`.
 - Preserve existing Python and dashboard type checks; use the commands in the
   [host development guide](../docs/development/host-tools.md).
-- Documentation: `python3 tools/check_docs.py` and `git diff --check`.
+- Documentation: `python3 tests/docs/check_docs.py` and `git diff --check`.
 - Build and test commands do not authorize flashing, formatting or other hardware operations.
 
 ## Engineering Style

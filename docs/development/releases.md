@@ -21,7 +21,7 @@ stable-tag checklist below.
    PR checks passed on the exact commit you plan to tag. For a production-qualified claim, confirm the approved
    deployment scope and independent qualification/distribution review in the run record before tagging.
 3. Check out that commit, then create and push the tag. Use `vMAJOR.MINOR.PATCH` with components from 0 to 255
-   and no leading zeros, as enforced by the [version helper](../../tools/firmware/release-version.sh).
+   and no leading zeros, as enforced by the [version helper](../../tools/release/release-version.sh).
    Treat release tags as immutable. The workflow checks the tag commit against the triggering commit and binds the
    release to that source SHA; a retagged or mismatched release is refused.
 
@@ -141,8 +141,7 @@ Actions are pinned to commit SHAs. CI has read-only repository access; only the 
 can publish release assets, and only Pages and PyPI deployment get OIDC write permissions.
 SDK release discovery uses the workflow's read-only GitHub token to avoid anonymous API rate limits.
 PR checks cancel superseded runs; release/publication runs are not canceled mid-flight.
-Host Validation runs the firmware tooling suite, including mocked workspace, build-wrapper, packaging and archive
-checks on Linux. Release builds require these checks to pass. No workflow flashes hardware or tests an SD card.
+No workflow flashes hardware or tests an SD card.
 
 ### Repository merge and tag safeguards
 
@@ -156,16 +155,16 @@ repository settings, not automatically installed by checking out the workflows; 
 
 ## Package and publication helpers
 
-Workflows call the scripts in [tools/release](../../tools/release) for packaging, archive smoke checks and release
-downloads. Run them from the repository root with the same prerequisites and environment as the corresponding
-workflow; firmware collection instead runs from the Zephyr workspace root with the checkout named `zephyrforge`.
-The workflows retain triggers, permissions, tool installation, build commands, artifact transfer and publication
-actions.
+Workflows call the scripts in [tools/release](../../tools/release) for packaging and release downloads, and the
+installed-wheel check in [host/python/tests](../../host/python/tests). Run them from the repository root with the
+same prerequisites and environment as the corresponding workflow; firmware collection instead runs from the Zephyr
+workspace root with the checkout named `zephyrforge`. The workflows retain triggers, permissions, tool installation,
+build commands, artifact transfer and publication actions.
 
 | Script | Required environment and inputs |
 | --- | --- |
 | [build-wheel.sh](../../tools/release/build-wheel.sh) | `SETUPTOOLS_SCM_PRETEND_VERSION`; Python/pip. Stages assets and builds into `dist/`. |
-| [check-wheel.sh](../../tools/release/check-wheel.sh) | `VERSION`; wheel in `dist/`. Installs into `build/wheel-check` and runs the installed-wheel check. |
+| [check-wheel.sh](../../host/python/tests/check-wheel.sh) | `VERSION`; wheel in `dist/`. Installs into `build/wheel-check` and runs the installed-wheel check. |
 | [package-direct.py](../../tools/release/package-direct.py) | `VERSION`, `SOURCE_SHA`; Git checkout. Builds and checks the extracted Direct ZIP. |
 | [package-dotnet.py](../../tools/release/package-dotnet.py) | `VERSION`, `RID`; self-contained publish in `build/host-release` and restored packages in `build/nuget`. |
 | [package-firmware.sh](../../tools/release/package-firmware.sh) | `STORAGE`, `FIRMWARE_BUILD`; completed build and its identity snapshot. `BOARD` selects `esp32s3` (default), `pico`, `pico_w`, `pico2` or `pico2_w`. |
@@ -185,7 +184,7 @@ and shared dashboard in the package source, then writes the wheel to `dist/`. Th
 into `build/wheel-check` and tests the installed package with the expected version.
 
 ```sh
-VERSION=$(bash tools/firmware/release-version.sh v0.1.0)
+VERSION=$(bash tools/release/release-version.sh v0.1.0)
 SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" bash tools/release/build-wheel.sh
-VERSION="$VERSION" bash tools/release/check-wheel.sh
+VERSION="$VERSION" bash host/python/tests/check-wheel.sh
 ```

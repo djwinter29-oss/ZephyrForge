@@ -47,7 +47,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.version && format('v{0}', inputs.version) || inputs.tag }}
         run: |
-          version=$(bash tools/firmware/release-version.sh "$RELEASE_TAG")
+          version=$(bash tools/release/release-version.sh "$RELEASE_TAG")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Setup .NET

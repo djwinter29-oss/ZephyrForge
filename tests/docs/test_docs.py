@@ -2,17 +2,23 @@
 
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-CHECKER_SPEC = importlib.util.spec_from_file_location("check_docs", ROOT / "tools/check_docs.py")
+CHECKER_SPEC = importlib.util.spec_from_file_location("check_docs", Path(__file__).with_name("check_docs.py"))
 CHECKER = importlib.util.module_from_spec(CHECKER_SPEC)
 CHECKER_SPEC.loader.exec_module(CHECKER)
 
 
 class DocumentationLinkTests(unittest.TestCase):
+    def test_checker_finds_repository_from_another_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            subprocess.run([sys.executable, str(Path(__file__).resolve().with_name("check_docs.py"))],
+                           cwd=temporary, check=True, capture_output=True, text=True)
+
     def test_heading_anchors_support_markdown_and_duplicate_headings(self):
         anchors = CHECKER.heading_anchors(
             "# A `Code` heading\n# A Code heading\n# [Linked](https://example.test) heading\n"

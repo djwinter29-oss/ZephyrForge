@@ -144,7 +144,7 @@ compiler="$(build_value COMPILER)"
 compiler_version="$(build_value COMPILER_VERSION)"
 west_version="$(build_value WEST_VERSION)"
 sdk_version="$(build_value SDK_VERSION)"
-version_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../firmware" && pwd)/release-version.sh"
+version_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-version.sh"
 if ! bash "$version_helper" "v$firmware_version" >/dev/null 2>&1; then
   printf 'Error: unsupported firmware version in build identity snapshot: %s.\n' "$build_identity" >&2
   exit 1
@@ -229,7 +229,7 @@ inventory_args=(--inputs "$FIRMWARE_BUILD/dependency-inputs.json" --workspace "$
 if "$release_build"; then
   inventory_args+=(--strict)
 fi
-python3 "$(dirname "${BASH_SOURCE[0]}")/component-inventory.py" "${inventory_args[@]}"
+python3 "$(dirname "${BASH_SOURCE[0]}")/internal/component-inventory.py" "${inventory_args[@]}"
 for component in "${components[@]}"; do
   find "$component" -name .git -prune -o -type f \
     \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \

@@ -5,4 +5,4 @@ set -euo pipefail
 
 python -m venv build/wheel-check
 build/wheel-check/bin/python -m pip install --disable-pip-version-check dist/*.whl
-build/wheel-check/bin/python -I tools/check_python_wheel.py "$VERSION"
+build/wheel-check/bin/python -I host/python/tests/check_python_wheel.py "$VERSION"

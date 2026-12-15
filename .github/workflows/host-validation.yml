@@ -36,7 +36,7 @@ jobs:
         run: |
           python tools/devenv/setup.py
           python -c 'import os, pathlib; print(pathlib.Path(os.environ["GITHUB_WORKSPACE"]) /
-          "build" / "devenv" / ("Scripts" if os.name == "nt" else "bin"))' >> "$GITHUB_PATH"
+          ".venv" / ("Scripts" if os.name == "nt" else "bin"))' >> "$GITHUB_PATH"
 
       - name: Run Python host tests
         run: python -m unittest discover -s host/python/tests -v
@@ -44,9 +44,9 @@ jobs:
       - name: Check firmware hardware-runner safety without hardware
         run: python -m unittest discover -s tests/hardware -v
 
-      - name: Check firmware tooling without hardware
+      - name: Run firmware LED startup test
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
-        run: python -m unittest discover -s tests/tools -v
+        run: python -m unittest discover -s tests/firmware -v
 
       - name: Type-check Python host
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
@@ -59,9 +59,7 @@ jobs:
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
         run: |
           SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 bash tools/release/build-wheel.sh
-          python -m venv build/wheel-check
-          build/wheel-check/bin/python -m pip install dist/*.whl
-          build/wheel-check/bin/python -I tools/check_python_wheel.py
+          VERSION=0.0.0 bash host/python/tests/check-wheel.sh
 
       - name: Setup Node.js
         if: matrix.python == '3.12'
@@ -121,8 +119,9 @@ jobs:
 
       - name: Install browser test dependencies
         run: |
-          python -m pip install --disable-pip-version-check --no-input --upgrade --editable host/python \
-            -r tools/devenv/requirements.txt
+          python tools/devenv/setup.py
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+          . .venv/bin/activate
           python -m playwright install --with-deps chromium
 
       - name: Run Direct browser checks
@@ -157,18 +156,17 @@ jobs:
 
       - name: Initialize Zephyr workspace
         run: |
-          python -m pip install --disable-pip-version-check --no-input --upgrade \
-            -r zephyrforge/tools/devenv/requirements.txt
+          python zephyrforge/tools/devenv/setup.py
+          echo "$GITHUB_WORKSPACE/zephyrforge/.venv/bin" >> "$GITHUB_PATH"
+          . zephyrforge/.venv/bin/activate
           west init -l zephyrforge
           west update --narrow -o=--depth=1
-          python -m pip install --disable-pip-version-check --no-input --upgrade \
-            -r zephyrforge/tools/devenv/requirements.txt -r zephyr/scripts/requirements-base.txt
-          python -m pip check
+          python zephyrforge/tools/devenv/setup.py --workspace "$PWD"
 
       - name: Run firmware unit and native tests
         run: |
           export ZEPHYR_BASE="$PWD/zephyr"
-          bash zephyrforge/tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
+          bash zephyrforge/tools/firmware/internal/apply-zephyr-patches.sh "$ZEPHYR_BASE"
           ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
             -T zephyrforge/firmware/ztests/portable -T zephyrforge/firmware/ztests/boards \
             -T zephyrforge/firmware/ztests/report -T zephyrforge/firmware/ztests/control \
@@ -228,4 +226,6 @@ jobs:
           python-version: "3.12"
 
       - name: Check documentation
-        run: python tools/check_docs.py
+        run: |
+          python tests/docs/check_docs.py
+          python -m unittest discover -s tests/docs -v

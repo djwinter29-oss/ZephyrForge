@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 zephyr="${1:?Usage: apply-zephyr-patches.sh ZEPHYR_CHECKOUT}"
 expected="$(python -m west list zephyr -f '{abspath}')"
 [[ "$(realpath "$zephyr")" == "$(realpath "$expected")" ]] || {

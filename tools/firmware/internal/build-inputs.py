@@ -234,7 +234,7 @@ def main():
             raise ValueError("Release dependencies/tooling do not match approved inputs")
     # The per-file listing lets the build report which SDK file changed when the receipt inputs drift.
     with args.output.with_suffix(".sdk-files").open("w") as listing:
-        identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/sdk-1.0.1.sha256",
+        identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/internal/sdk-1.0.1.sha256",
                                 args.root / "build/sdk-cache", args.strict, listing)
     receipt = {"schema_version": 1, "conformant": not issues, "python_packages_verified": False,
                "dependencies": dependencies,

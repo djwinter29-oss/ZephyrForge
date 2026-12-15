@@ -2,7 +2,6 @@
 set -euo pipefail
 board=esp32s3
 storage=sdmmc
-storage_selected=false
 conf=prj.conf
 disabled=()
 enabled=()
@@ -34,7 +33,7 @@ while (($#)); do
 			board="$2"; shift 2 ;;
 		--storage)
 			(($# >= 2)) || { printf 'Error: --storage requires sdmmc, sd-spi or none.\n' >&2; exit 1; }
-			storage="$2"; storage_selected=true; shift 2 ;;
+			storage="$2"; shift 2 ;;
 		--without)
 			(($# >= 2)) || { printf 'Error: --without requires a module name.\n' >&2; exit 1; }
 			module_symbol "$2" >/dev/null || {
@@ -131,12 +130,6 @@ for feature in "${enabled[@]}" "${disabled[@]}"; do
 	fi
 	seen_modules+="$feature "
 done
-for feature in "${enabled[@]}"; do
-	if [[ " ${disabled[*]} " == *" $feature "* ]]; then
-		printf 'Error: module %s cannot be both enabled and disabled.\n' "$feature" >&2
-		exit 1
-	fi
-done
 kconfig=()
 if [[ -n "$ssh_authorized_key" ]]; then
 	kconfig+=("-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE=\"$ssh_authorized_key\"")
@@ -158,10 +151,10 @@ if [[ -n "$benchmark_chunk_size" ]]; then
 	build+="-benchmark-$benchmark_chunk_size"
 fi
 export ZEPHYRFORGE_VALIDATE_BUILD_CONFIG=1
-source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/internal/env.sh"
 unset ZEPHYRFORGE_VALIDATE_BUILD_CONFIG
 if [[ "$board" == pico* ]]; then
-	bash "$root/tools/firmware/check-pico-pio.sh" "$workspace/modules/hal/rpi_pico"
+	bash "$root/tools/firmware/internal/check-pico-pio.sh" "$workspace/modules/hal/rpi_pico"
 fi
 cache="$root/build/$build/CMakeCache.txt"
 if [[ -f "$cache" ]]; then
@@ -245,7 +238,8 @@ fi
 if "$release_build"; then
 	input_args+=(--strict)
 fi
-python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.initial.json"
+python "$root/tools/firmware/internal/build-inputs.py" "${input_args[@]}" \
+	--output "$build_dir/dependency-inputs.initial.json"
 python -m pip list --format=json | python -c '
 import json
 import sys
@@ -282,7 +276,6 @@ for i in "${!module_names[@]}"; do
 		exit 1
 	fi
 done
-config="$build_dir/zephyr/.config"
 devicetree="$build_dir/zephyr/zephyr.dts"
 for input in "$config" "$devicetree"; do
 	if [[ ! -s "$input" ]]; then
@@ -296,7 +289,8 @@ if [[ -n "$benchmark_chunk_size" ]] &&
 	exit 1
 fi
 python -m west build -d "$root/build/$build"
-python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.json"
+python "$root/tools/firmware/internal/build-inputs.py" "${input_args[@]}" \
+	--output "$build_dir/dependency-inputs.json"
 if ! cmp -s "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json"; then
 	printf 'Error: dependency or SDK inputs changed during the build; no identity receipt will be issued.\n' >&2
 	diff -u "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json" >&2 || true

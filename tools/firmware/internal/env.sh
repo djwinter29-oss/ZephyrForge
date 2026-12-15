@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 toolchain="${toolchain:-xtensa-espressif_esp32s3_zephyr-elf}"
 base="${PYTHON:-python3}"
 packages=()
@@ -61,10 +61,21 @@ except configparser.Error as exc:
 ' "$1" "$2"
 }
 
-if [[ -f "$west_config" ]]; then
-configured_manifest="$(west_manifest_setting path "$west_config")"
-configured_file="$(west_manifest_setting file "$west_config")"
+validate_manifest_file() {
+	local manifest_root="$1" configured_file manifest_file
+	configured_file="$(west_manifest_setting file "$west_config")"
 	[[ -n "$configured_file" ]] || configured_file=west.yml
+	manifest_file="$configured_file"
+	[[ "$manifest_file" == /* ]] || manifest_file="$manifest_root/$manifest_file"
+	if [[ ! -f "$manifest_file" || "$(realpath "$manifest_file")" != "$(realpath "$root/west.yml")" ]]; then
+		printf "Error: west workspace must select this checkout's west.yml, not %s.\n" \
+			"$configured_file" >&2
+		exit 1
+	fi
+}
+
+if [[ -f "$west_config" ]]; then
+	configured_manifest="$(west_manifest_setting path "$west_config")"
 	manifest_root="$configured_manifest"
 	[[ "$manifest_root" == /* ]] || manifest_root="$workspace/$manifest_root"
 	if [[ -d "$manifest_root" ]]; then
@@ -73,17 +84,11 @@ configured_file="$(west_manifest_setting file "$west_config")"
 				"$root" "$configured_manifest" >&2
 			exit 1
 		fi
-		manifest_file="$configured_file"
-		[[ "$manifest_file" == /* ]] || manifest_file="$manifest_root/$manifest_file"
-		if [[ ! -f "$manifest_file" || "$(realpath "$manifest_file")" != "$(realpath "$root/west.yml")" ]]; then
-			printf "Error: west workspace must select this checkout's west.yml, not %s.\n" \
-				"$configured_file" >&2
-			exit 1
-		fi
+		validate_manifest_file "$manifest_root"
 	fi
 fi
 
-venv="${VENV_DIR:-$workspace/.venv}"
+venv="${VENV_DIR:-$root/.venv}"
 [[ "$venv" == /* ]] || venv="$PWD/$venv"
 bin="$venv/bin"
 [[ -d "$venv/Scripts" ]] && bin="$venv/Scripts"
@@ -101,6 +106,10 @@ if [[ ! -f "$venv/pyvenv.cfg" || ! -f "$bin/activate" ]]; then
 fi
 
 source "$bin/activate"
+if ! python -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'; then
+	printf 'Error: firmware requires Python 3.12 or newer in %s; select a compatible VENV_DIR.\n' "$venv" >&2
+	exit 1
+fi
 cd "$workspace"
 unset ZEPHYR_BASE
 if [[ ! -f "$root/tools/devenv/requirements.txt" ]]; then
@@ -134,16 +143,9 @@ if [[ ! -d "$manifest_root" || "$(realpath "$manifest_root")" != "$(realpath "$r
 		"$root" "$manifest_path" >&2
 	exit 1
 fi
-manifest_file="$(west_manifest_setting file "$west_config")"
-[[ -n "$manifest_file" ]] || manifest_file=west.yml
-[[ "$manifest_file" == /* ]] || manifest_file="$manifest_root/$manifest_file"
-if [[ ! -f "$manifest_file" || "$(realpath "$manifest_file")" != "$(realpath "$root/west.yml")" ]]; then
-	printf "Error: west workspace must select this checkout's west.yml, not %s.\n" \
-		"$manifest_file" >&2
-	exit 1
-fi
+validate_manifest_file "$manifest_root"
 if [[ "${ZEPHYRFORGE_VALIDATE_BUILD_CONFIG:-}" == 1 ]]; then
-	python "$root/tools/firmware/check-build-cmake-args.py" "$workspace"
+	python "$root/tools/firmware/internal/check-build-cmake-args.py" "$workspace"
 fi
 # Keep dependencies aligned with the pinned manifest; west preserves local working-tree changes.
 python -m west update --narrow -o=--depth=1
@@ -164,7 +166,7 @@ if [[ "$(sha256sum "$root/tools/devenv/requirements.txt" | awk '{print $1}')" !=
 fi
 python -m pip check
 export ZEPHYR_BASE="$zephyr"
-bash "$root/tools/firmware/apply-zephyr-patches.sh" "$zephyr"
+bash "$root/tools/firmware/internal/apply-zephyr-patches.sh" "$zephyr"
 if [[ "$toolchain" == xtensa-* ]]; then
 	python -m west blobs fetch hal_espressif
 elif [[ "${board:-}" == *_w ]]; then

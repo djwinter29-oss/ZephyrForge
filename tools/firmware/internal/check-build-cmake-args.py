@@ -51,16 +51,15 @@ def validate_arguments(arguments):
             index += 1
             continue
 
-        is_unset = argument == "-U" or argument.startswith("-U")
+        is_unset = argument.startswith("-U")
         name = setting.split("=", 1)[0]
         if not is_unset:
             name = name.split(":", 1)[0]
         if name.startswith("CONFIG_ZF_"):
             raise ValueError("must not override wrapper-owned CONFIG_ZF_* module settings")
         protected = next((item for item in PROTECTED if fnmatch.fnmatchcase(item, name)), None)
-        project_variable = name.startswith("CMAKE_PROJECT_") or any(
-            fnmatch.fnmatchcase(variable, name) if is_unset else False
-            for variable in PROJECT_VARIABLES
+        project_variable = name.startswith("CMAKE_PROJECT_") or (
+            is_unset and any(fnmatch.fnmatchcase(variable, name) for variable in PROJECT_VARIABLES)
         )
         if protected is not None:
             raise ValueError(f"must not override wrapper-owned CMake setting {protected}")

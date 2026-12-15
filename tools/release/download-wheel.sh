@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Ji Dong
 set -euo pipefail
 
-version=$(bash tools/firmware/release-version.sh "$RELEASE_TAG")
+version=$(bash tools/release/release-version.sh "$RELEASE_TAG")
 test "$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease \
   --jq '.isDraft == false and .isPrerelease == false')" = true
 git fetch --no-tags origin "refs/tags/$RELEASE_TAG"

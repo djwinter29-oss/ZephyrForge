@@ -90,7 +90,6 @@ For qualification, complete these checks before testing the board:
    [native runtime, transport and filesystem tests](../development/firmware.md#zephyr-native-runtime-transport-and-filesystem-tests).
 2. Build ESP32-S3 SDMMC and SPI images using the
    [build wrapper](../development/firmware-build.md#build-with-the-wrapper).
-3. Run the [firmware tooling tests](../development/firmware.md#build-and-tooling-checks).
 
 Inspect generated configuration: correct PROCPU target, 16 MB flash, 8 MB octal PSRAM, selected storage driver,
 four-bit native bus, and both FAT mkfs options disabled. Builds and portable mocks are not physical qualification.

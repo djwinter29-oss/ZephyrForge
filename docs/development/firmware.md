@@ -65,8 +65,7 @@ portable test definitions exercise the same feature gates. `drivers/` holds impl
 | `ztests/report/` | Portable report-composition configurations |
 | `ztests/native/` | Zephyr `native_sim` suites |
 
-Repository-wide build, package, documentation and tooling tests live at `tests/tools/`; opt-in firmware hardware
-checks live at `tests/hardware/`.
+Firmware LED tests live at `tests/firmware/`; opt-in firmware hardware checks live at `tests/hardware/`.
 
 Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
 Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
@@ -108,7 +107,7 @@ workspace path (here the parent directory), then activate it:
 
 ```sh
 python3 tools/devenv/setup.py --workspace ..
-. build/devenv/bin/activate
+. .venv/bin/activate
 export ZEPHYR_BASE="$(west list zephyr -f '{abspath}')"
 ```
 
@@ -160,7 +159,7 @@ These checks enforce exact byte counts and phase timing through final close/sync
 In an initialized workspace, apply the maintained Zephyr patches before testing the production SD stack:
 
 ```sh
-bash tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
+bash tools/firmware/internal/apply-zephyr-patches.sh "$ZEPHYR_BASE"
 west build -b native_sim/native/64 firmware/ztests/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-runtime/zephyr/zephyr.exe --flash_in_ram
 west build -b native_sim/native/64 firmware/ztests/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
@@ -226,10 +225,10 @@ Use [firmware builds](firmware-build.md) for target commands and generated-confi
 compile every target driver. Pico builds also regenerate the SD PIO header with the manifest-selected assembler
 and compare it with the checked-in output, ignoring only the assembler version banner.
 
-The build, flash, packaging, and workspace wrappers have software-only tests:
+Run the LED startup test without hardware:
 
 ```sh
-python -m unittest discover -s tests/tools -v
+python -m unittest discover -s tests/firmware -v
 ```
 
 [Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately

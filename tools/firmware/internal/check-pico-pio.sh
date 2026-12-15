@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 module="${1:?Usage: check-pico-pio.sh RPI_PICO_HAL_MODULE}"
 pio_dir="$module/tools/pioasm"
 source="$root/firmware/src/drivers/sdio_pio.pio"

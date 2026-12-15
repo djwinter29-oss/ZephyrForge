@@ -18,7 +18,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", nargs="?", help="expected version; defaults to installed distribution metadata")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[3]
     assert sys.flags.isolated, "Run this check with python -I to exclude checkout imports and PYTHONPATH"
 
     import zephyrforge

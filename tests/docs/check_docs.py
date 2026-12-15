@@ -64,7 +64,7 @@ def link_failure(source: Path, target: str) -> str | None:
 
 
 def main() -> int:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     failures: list[str] = []
     count = 0
     files = [root / "README.md", root / "CONTRIBUTING.md", root / "SECURITY.md"]

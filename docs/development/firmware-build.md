@@ -187,9 +187,10 @@ The wrapper builds a standalone Zephyr application. It rejects `build.cmake-args
 selected board, firmware profile, version, module switches, Zephyr base, SDK, or toolchain. Use a separate manual
 west build when a configuration outside the wrapper options is required.
 
-`PYTHON` selects the interpreter used to create the workspace venv (for example `PYTHON=python3.12`).
+Firmware requires Python 3.12 or newer. `PYTHON` selects the interpreter used to create the project-root `.venv`
+(for example `PYTHON=python3.12`). An existing venv must also use a compatible interpreter.
 `VENV_DIR` selects another venv; relative paths are resolved from the current directory. The scripts do not
-automatically select an unrelated active venv. To run manual west commands, activate the workspace venv yourself.
+automatically select an unrelated active venv. To run manual west commands, activate the venv yourself.
 
 When upgrading the pinned Zephyr baseline, preserve local dependency edits and use a separate workspace rather
 than resetting a patched checkout. Use fresh build directories and the matching SDK.
@@ -218,11 +219,11 @@ From outside this repository:
 mkdir zephyrforge-workspace
 cd zephyrforge-workspace
 git clone https://github.com/djwinter29-oss/ZephyrForge zephyrforge
-python3.12 zephyrforge/tools/devenv/setup.py --venv .venv
-. .venv/bin/activate
+python3.12 zephyrforge/tools/devenv/setup.py
+. zephyrforge/.venv/bin/activate
 west init -l zephyrforge
 west update --narrow -o=--depth=1
-python zephyrforge/tools/devenv/setup.py --venv .venv --workspace .
+python zephyrforge/tools/devenv/setup.py --workspace .
 ```
 
 For ESP32-S3, install the radio blobs and Xtensa toolchain:
@@ -240,7 +241,7 @@ If SDK discovery fails, set `ZEPHYR_SDK_INSTALL_DIR` to the installed SDK direct
 Apply the project's patches before a manual target build:
 
 ```sh
-bash zephyrforge/tools/firmware/apply-zephyr-patches.sh "$(west list zephyr -f '{abspath}')"
+bash zephyrforge/tools/firmware/internal/apply-zephyr-patches.sh "$(west list zephyr -f '{abspath}')"
 ```
 
 For an existing checkout, put it at `zephyrforge-workspace/zephyrforge` or use a Linux symlink, then run

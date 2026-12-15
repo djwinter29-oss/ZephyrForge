@@ -34,7 +34,8 @@ Choose the content's home before adding a page:
 Keep component READMEs as entry points to these pages rather than second copies of installation or API guides.
 Add a new task to the documentation index, and update incoming links when moving its page.
 
-Run `python3 tools/check_docs.py` and `git diff --check` after moving or editing documents.
+Run `python3 tests/docs/check_docs.py` and `git diff --check` after moving or editing documents. For changes to the
+checker, also run `python3 -m unittest discover -s tests/docs -v`.
 
 ## Repository maintenance
 

@@ -19,7 +19,7 @@ for board in esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi; d
     rm -f "$archive"
     (cd "build/firmware-packages/zephyrforge-$artifact_board-$storage-software-build" &&
       zip -r -X "$workspace/$archive" .)
-    python3 "$release_tools/normalize-archive.py" zip "$archive"
+    python3 "$release_tools/internal/normalize-archive.py" zip "$archive"
   done
 done
 cd build/packages
