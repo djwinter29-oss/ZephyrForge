@@ -18,6 +18,9 @@ Run the checks for the component you changed:
 Commands below run from the repository root. Use Python 3.10+ in a virtual environment, Node 22 for JavaScript
 checks, and the .NET 10 SDK for .NET and shared-dashboard browser checks.
 
+Python test tools are centralized in `tests/requirements.txt` without a lock so upgrades can be tested promptly.
+Use `--upgrade` when refreshing an existing test environment; release build environments remain separate.
+
 Tests use simulated devices and loopback HTTP, not real hardware. CI runs them through
 [Host Validation](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise extracted
 packages.
@@ -33,7 +36,7 @@ eligibility must agree between controls and command handlers.
 Install the package and test dependencies, then run unit and type checks:
 
 ```sh
-python3 -m pip install --editable host/python -r host/python/tests/requirements.txt
+python3 -m pip install --upgrade --editable host/python -r tests/requirements.txt
 python3 -m unittest discover -s host/python/tests -v
 (cd host/python && pyright)
 ```
@@ -81,7 +84,7 @@ See the [shared dashboard HTTP API](../reference/http-api.md) for routes and req
 ```sh
 node host/web/tests/run-tests.mjs
 npx --yes --package typescript@5.9.3 tsc --project host/web/tsconfig.json
-python3 -m pip install -r host/web/tests/browser/requirements.txt
+python3 -m pip install --upgrade -r tests/requirements.txt
 python3 -m playwright install chromium
 python3 host/web/tests/browser/run.py
 ```
@@ -138,7 +141,7 @@ floors of 80% lines, 55% branches, and 50% functions. LCOV output supplies per-f
 ### Direct browser checks
 
 ```sh
-python3 -m pip install -r host/direct/tests/browser/requirements.txt
+python3 -m pip install --upgrade -r tests/requirements.txt
 python3 -m playwright install chromium
 python3 host/direct/tests/browser/run.py
 ```

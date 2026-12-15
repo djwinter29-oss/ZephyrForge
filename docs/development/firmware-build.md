@@ -148,13 +148,6 @@ pip-compile --generate-hashes --allow-unsafe --no-header --no-annotate --no-emit
 pip-compile --generate-hashes --allow-unsafe --no-header --no-annotate --no-emit-index-url --no-emit-trusted-host --output-file tools/firmware/requirements.lock tools/firmware/requirements.in
 ```
 
-The native test job also installs its separate Twister runtime lock. After updating the firmware lock or Zephyr
-version, regenerate it with:
-
-```sh
-pip-compile --generate-hashes --no-header --no-annotate --no-emit-index-url --no-emit-trusted-host --output-file firmware/ztests/requirements.lock firmware/ztests/requirements.in
-```
-
 Validate installation in two fresh environments, using fresh build directories and the same source, configuration,
 firmware version and `SOURCE_DATE_EPOCH`. Incremental caches can retain old compile-time strings after the epoch changes.
 Compare image hashes and retain host architecture, distribution and tool versions with the results. Two environments

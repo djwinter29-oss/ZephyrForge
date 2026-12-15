@@ -103,13 +103,10 @@ Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as we
 ## Host-native unit tests
 
 Use a dedicated Python environment for native tests, separate from the release build environment. CI uses Python 3.12
-on Linux; the locks are also checked locally with Python 3.13 on Linux. From the repository root, install the firmware
-build dependencies and the additional hash-locked Twister dependencies:
+on Linux. In an initialized Zephyr workspace, install the unlocked test dependencies and Zephyr's base requirements:
 
 ```sh
-python -m pip install --require-hashes --only-binary=:all: -r tools/firmware/bootstrap.lock
-python -m pip install --require-hashes --no-build-isolation -r tools/firmware/requirements.lock
-python -m pip install --require-hashes -r firmware/ztests/requirements.lock
+python -m pip install --upgrade -r tests/requirements.txt -r "$ZEPHYR_BASE/scripts/requirements-base.txt"
 ```
 
 In an initialized Zephyr workspace with the host toolchain, run:
@@ -229,7 +226,7 @@ and compare it with the checked-in output, ignoring only the assembler version b
 The build, flash, packaging, and workspace wrappers have software-only tests:
 
 ```sh
-python3 -m pip install -r tests/tools/requirements.txt
+python3 -m pip install --upgrade -r tests/requirements.txt
 python3 -m unittest discover -s tests/tools -v
 ```
 
