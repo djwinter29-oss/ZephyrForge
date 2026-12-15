@@ -81,8 +81,9 @@ Boot reads and validates the record before any settings consumer starts. Later c
 the [architecture reference](../development/architecture.md#lifecycle-and-failure-handling) defines startup order.
 
 `zf_settings_load()` reads 148 bytes from the partition start. Read failure loads defaults with source
-`READ_ERROR`; an invalid or erased record loads defaults with source `DEFAULTS`; a valid record uses source `SAVED`.
-Defaults include no credentials.
+`READ_ERROR`; an erased record loads defaults with source `DEFAULTS`, a non-erased invalid record loads defaults
+with source `INVALID`, and a valid record uses source `SAVED`. Defaults include no credentials.
+USB Feature `14` reports the boot-time source; a later successful save does not change that boot observation.
 
 A record is valid only if all of these hold: magic `EFCF`, version `1`, size `148`, matching CRC-32, clock profile
 `0`–`3`, a zero byte 9, no unknown service bits, legacy byte 11 at most `3`, SSID length at most 32 with zero padding,

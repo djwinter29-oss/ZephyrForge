@@ -116,6 +116,8 @@ typedef struct {
 void zf_report_encode_identity(const zf_identity_t *identity, uint8_t out[ZF_IDENTITY_SIZE]);
 /** Encode the boot memory inventory; unavailable components have zero wire values. */
 void zf_report_encode_memory(const zf_memory_inventory_t *memory, uint8_t out[ZF_MEMORY_SIZE]);
+/** Encode the boot settings source using the ZF_SETTINGS_HEALTH_* values. */
+void zf_report_encode_settings_health(uint8_t source, uint8_t out[ZF_SETTINGS_HEALTH_SIZE]);
 /** Encode Feature 2 from a saved-configuration snapshot. */
 void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SIZE]);
 /** Encode Feature 3 from a telemetry snapshot. */

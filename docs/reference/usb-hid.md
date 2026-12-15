@@ -64,6 +64,7 @@ the interface but do not replace validation of its product ID, report version, l
 | `11` | [Storage benchmark status](#report-id-11-storage-benchmark-status), optional | Input, read-only | Device publishes / host reads | 32 |
 | `12` | [Wireless status](#report-id-12-wireless-status) | Feature, read-only | Host reads | 48 |
 | `13` | [Module memory inventory](#report-id-13-module-memory-inventory) | Feature, read-only | Host reads | 16 |
+| `14` | [Boot settings health](#report-id-14-boot-settings-health) | Feature, read-only | Host reads | 2 |
 | `20` | [Control command & result](#report-id-20-control-command--result) | Feature, read/write | Host writes/reads | 68 |
 
 Report `0` is unused; unassigned IDs have no payload or padding. Feature `20` is the only writable report.
@@ -100,6 +101,7 @@ All current report layouts use version `1`, independently of firmware semantic v
 
 Monitor Report `11` only when capability bit 5 is set; it is absent otherwise.
 Read Feature `13` only when identity extension bit 0 advertises memory inventory.
+Read Feature `14` only when identity extension bit 1 advertises boot settings health.
 
 ## Report ID 1: Device identity & capabilities
 
@@ -115,7 +117,7 @@ Read after connection. Identity and capabilities remain stable for that boot.
 | 13 | 1 | `firmware_patch` | Firmware semantic-version patch |
 | 14 | 1 | `mcu` | `1` RP2040, `2` RP2350, `3` ESP32-S3, `4` retired, reserved; never reused, `5` STM32F411, `6` STM32H753 |
 | 15 | 1 | `board_model` | `0` unspecified; `1`-`8` per [board models](#board-models) |
-| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13` |
+| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13`, bit 1 Report `14` |
 | 17 | 1 | `capabilities` | Static capabilities and selected storage transport |
 | 18 | 4 | `ram_total_bytes` | Internal SRAM covered by reservation accounting, not free memory or PSRAM |
 | 22 | 4 | `ram_reserved_bytes` | Statically linked/reserved internal SRAM |
@@ -162,7 +164,7 @@ Exactly one storage capability is set in SD-enabled images; both bits are clear 
 Capability bit 6 independently advertises USB mass-storage ownership control; it is clear when MSC is omitted or
 its USB disk could not register at boot, in which case USB HID management continues without mass storage.
 Custom builds clear wireless bit 7 when both radios are omitted; Report `2` masks next-boot radio flags to services
-built into the image. Identity `capabilities_extension` bit 0 advertises Report `13`; other extension bits are
+built into the image. Identity `capabilities_extension` bits 0 and 1 advertise Reports `13` and `14`; other bits are
 reserved.
 Hosts also accept older firmware without RGB or memory inventory. Unassigned extension bits MUST be transmitted
 as zero and ignored by hosts. Firmware version is diagnostic information, not a substitute for capabilities.
@@ -498,6 +500,19 @@ free heap. Flash capacity is physical chip size, not application image size, fre
 settings capacity. The ESP32-S3 has no on-chip flash: N16R8 module flash is external to the SoC, and PSRAM is RAM.
 The Pico boards have no PSRAM; their flash capacity comes from the JEDEC ID of the board's external QSPI flash.
 STM32 boards have no PSRAM; internal flash capacity comes from the factory size register.
+
+## Report ID 14: Boot settings health
+
+When identity extension bit 1 is set, Feature `14` reports the outcome of loading settings at this boot:
+
+| Offset | Size | Meaning |
+| ---: | ---: | --- |
+| 0 | 1 | Layout version `1` |
+| 1 | 1 | `1` erased/defaults, `2` valid saved record, `3` flash read failed/defaults, `4` invalid record/defaults |
+
+Hosts MUST reject unknown values and MUST show unavailable for firmware that does not advertise this report.
+The source is a boot-time observation, not the current flash contents after a later save. It contains no credentials.
+See [boot settings](boot-settings.md) for recovery and persistence limits.
 
 ## Report ID 20: Control command & result
 

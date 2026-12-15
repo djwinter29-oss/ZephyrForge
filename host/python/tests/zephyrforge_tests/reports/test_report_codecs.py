@@ -24,7 +24,7 @@ from zephyrforge.reports import (
 )
 from zephyrforge.reports.common import InvalidRequest, validate_settings
 from zephyrforge.reports.wireless import WIRELESS_STATUS_SIZE
-from zephyrforge.reports.identity import parse_memory_inventory_report
+from zephyrforge.reports.identity import parse_memory_inventory_report, parse_settings_health_report
 from zephyrforge_tests.support.paths import REPO_ROOT
 from zephyrforge_tests.support.report_fixtures import (
     configuration_report,
@@ -39,6 +39,13 @@ FIRMWARE_HEADER = REPO_ROOT / "firmware/src/protocol/report_codec.h"
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_settings_health_rejects_unknown_source_and_version(self):
+        for source, expected in enumerate(("erased", "saved", "read_error", "invalid"), start=1):
+            self.assertEqual(expected, parse_settings_health_report(bytes((14, 1, source))))
+        for report in (bytes((14, 1, 0)), bytes((14, 1, 5)), bytes((14, 2, 1)), bytes((14, 1))):
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                parse_settings_health_report(report)
+
     def test_spi_transport_reports_pins_and_rejects_mismatched_bus_modes(self):
         spi = parse_identity_report(identity_report(capabilities=0x8E))
         native = parse_identity_report(identity_report())

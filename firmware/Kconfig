@@ -321,8 +321,7 @@ config BT_DEVICE_NAME_MAX
 	default 28
 config BT_DEVICE_APPEARANCE
 	default 0
-# LE Secure Connections Just Works: the peripheral requests encryption on connect, needing no user interaction.
-# Pairing is not bondable and keys stay in RAM, so no peer keys reach flash.
+# The device-information service is public and does not pair or store peer keys.
 config BT_BONDABLE
 	default n
 config BT_RX_STACK_SIZE

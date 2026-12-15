@@ -15,6 +15,7 @@
 #define ZF_REPORT_BENCHMARK 11u /**< Report 11: benchmark progress. */
 #define ZF_REPORT_WIRELESS 12u /**< Report 12: Wi-Fi, BLE and staging state. */
 #define ZF_REPORT_MEMORY 13u /**< Read-only boot memory inventory. */
+#define ZF_REPORT_SETTINGS_HEALTH 14u /**< Read-only boot settings load status. */
 #define ZF_REPORT_CONTROL 20u /**< Feature 20: control request/result envelope. */
 
 /** Wi-Fi radio switch bit in stored and commanded radio masks. */
@@ -32,11 +33,20 @@
 #define ZF_BENCHMARK_SIZE 32u /**< Report 11 Input payload. */
 #define ZF_WIRELESS_SIZE 48u /**< Report 12 payload. */
 #define ZF_MEMORY_SIZE 16u /**< Report 13 payload. */
+#define ZF_SETTINGS_HEALTH_SIZE 2u /**< Report 14 payload. */
 #define ZF_CONTROL_SIZE 68u /**< Feature 20 control payload. */
 #define ZF_SCAN_ENTRY_RESULT_SIZE 38u /**< Wi-Fi scan entry in a control result. */
 
 /** Identity extension flag: Report 13 memory inventory is available. */
 #define ZF_EXT_MEMORY 0x01u
+/** Identity extension flag: Report 14 settings health is available. */
+#define ZF_EXT_SETTINGS_HEALTH 0x02u
+
+/** Report 14 boot settings source values. */
+#define ZF_SETTINGS_HEALTH_ERASED 1u /**< Erased record; defaults loaded. */
+#define ZF_SETTINGS_HEALTH_SAVED 2u /**< Valid saved record loaded. */
+#define ZF_SETTINGS_HEALTH_READ_ERROR 3u /**< Flash read failed; defaults loaded. */
+#define ZF_SETTINGS_HEALTH_INVALID 4u /**< Invalid record; defaults loaded. */
 
 /** Report 11 bus mode values. */
 #define ZF_STORAGE_BUS_SPI 2u /**< SPI. */

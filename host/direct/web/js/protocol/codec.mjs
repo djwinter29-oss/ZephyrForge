@@ -96,7 +96,17 @@ export function decodeIdentityReport(report) {
     capabilities, transport: capabilities & CAP.SPI ? "spi" : capabilities & CAP.SDMMC ? "sdmmc" : null,
     ram_total_bytes: total, ram_reserved_bytes: reserved,
     memory_report_supported: Boolean(view.getUint8(16) & 1),
+    settings_health_supported: Boolean(view.getUint8(16) & 2),
+    boot_settings_source: /** @type {string | null} */ (null),
   };
+}
+
+/** @param {HidReport} report */
+export function decodeSettingsHealth(report) {
+  const view = payload(report, 2);
+  const source = view.getUint8(1);
+  requireValid(source >= 1 && source <= 4, "settings-health");
+  return ["erased", "saved", "read_error", "invalid"][source - 1];
 }
 
 /** @brief Decode and validate Feature 13 memory inventory; absent memories are null. */

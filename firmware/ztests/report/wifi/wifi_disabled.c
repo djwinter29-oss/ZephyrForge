@@ -22,6 +22,7 @@ FAKE_VOID_FUNC(zf_board_identity_snapshot, zf_identity_t *);
 FAKE_VOID_FUNC(zf_board_config_snapshot, zf_config_t *);
 FAKE_VOID_FUNC(zf_board_memory_snapshot, zf_memory_inventory_t *);
 FAKE_VALUE_FUNC(zf_sysclk_profile_t, zf_settings_sysclk);
+FAKE_VALUE_FUNC(zf_settings_source_t, zf_settings_boot_source);
 FAKE_VALUE_FUNC(uint8_t, zf_settings_radios);
 FAKE_VALUE_FUNC(bool, zf_settings_ble_key_configured);
 FAKE_VOID_FUNC(zf_led_status, uint8_t *, bool *);
@@ -63,6 +64,7 @@ static void before(void *fixture)
 	RESET_FAKE(zf_board_config_snapshot);
 	RESET_FAKE(zf_board_memory_snapshot);
 	RESET_FAKE(zf_settings_sysclk);
+	RESET_FAKE(zf_settings_boot_source);
 	RESET_FAKE(zf_settings_radios);
 	RESET_FAKE(zf_settings_ble_key_configured);
 	RESET_FAKE(zf_led_status);

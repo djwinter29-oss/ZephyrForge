@@ -102,9 +102,13 @@ internal sealed class ZephyrForgeHid : IHidClient
     private HardwareInfoResponse ReadHardwareInfo()
     {
         var hardware = HidProtocol.ParseIdentityReport(readFeature(HidProtocol.IdentityReportId, HidProtocol.IdentityFeatureSize));
-        return hardware.MemoryReportSupported
-            ? HidProtocol.ParseMemoryInventory(readFeature(HidProtocol.MemoryReportId, HidProtocol.MemoryPayloadSize + 1), hardware)
-            : hardware;
+        if (hardware.MemoryReportSupported)
+            hardware = HidProtocol.ParseMemoryInventory(
+                readFeature(HidProtocol.MemoryReportId, HidProtocol.MemoryPayloadSize + 1), hardware);
+        if (hardware.SettingsHealthSupported)
+            hardware = HidProtocol.ParseSettingsHealth(
+                readFeature(HidProtocol.SettingsHealthReportId, HidProtocol.SettingsHealthPayloadSize + 1), hardware);
+        return hardware;
     }
 
     public BoardConfigurationResponse ReadConfiguration()

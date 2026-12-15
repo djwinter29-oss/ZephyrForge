@@ -148,5 +148,10 @@ Wi-Fi joins, scans and recovery have separate completion states. Their user-visi
 belong to the [wireless guide](../guides/wireless.md) and
 [USB control contract](../reference/usb-hid.md#wireless-command-rules).
 
+The saved network and a candidate test do not own the station simultaneously. A test releases the prior link
+before joining; cancellation or failure releases the candidate before a saved-network retry. A scan that times
+out remains exclusive until the driver actually finishes, even though its reported result has already failed.
+Late results must not authorize a new operation or be attributed to a newer request.
+
 Hosts reject reports outside the wire contracts and never retry a command whose outcome is uncertain. They block
 further writes until the user confirms a re-sync, so the board can be checked first.

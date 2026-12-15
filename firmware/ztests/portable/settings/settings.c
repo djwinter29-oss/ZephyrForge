@@ -151,6 +151,7 @@ ZTEST(settings, test_sysclk_profiles_convert_to_and_from_mhz)
 ZTEST(settings, test_erased_flash_loads_defaults_with_both_radios)
 {
 	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_boot_source());
 	assert_defaults();
 	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_boot_radios());
 }
@@ -161,7 +162,23 @@ ZTEST(settings, test_read_error_loads_defaults)
 	read_result = -EIO;
 	zf_settings_load();
 	zassert_equal(ZF_SETTINGS_READ_ERROR, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_READ_ERROR, zf_settings_boot_source());
 	assert_defaults();
+}
+
+ZTEST(settings, test_boot_source_distinguishes_invalid_record_and_survives_save)
+{
+	flash[0] = 0;
+	zf_settings_load();
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
+	assert_defaults();
+	zassert_true(set_ssid("lab"));
+	zassert_equal(0, save_settings());
+	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
+	zf_settings_load();
+	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_boot_source());
 }
 
 ZTEST(settings, test_record_layout_matches_documented_offsets)
@@ -275,7 +292,7 @@ ZTEST(settings, test_decode_rejects_unterminated_password_field)
 	memset(flash + 45, 'q', ZF_WIFI_PASSWORD_SIZE);
 	reseal();
 	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_source());
 	assert_defaults();
 }
 
@@ -386,7 +403,7 @@ ZTEST(settings, test_corrupted_crc_loads_defaults)
 	save_valid_record();
 	flash[144] ^= 1u;
 	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_source());
 	assert_defaults();
 }
 
@@ -419,7 +436,7 @@ ZTEST(settings, test_invalid_fields_with_valid_crc_load_defaults)
 		flash[cases[i].offset] = cases[i].value;
 		reseal();
 		zf_settings_load();
-		zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_source(), "invalid field accepted");
+		zassert_equal(ZF_SETTINGS_INVALID, zf_settings_source(), "invalid field accepted");
 		assert_defaults();
 	}
 }

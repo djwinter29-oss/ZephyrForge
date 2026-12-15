@@ -27,7 +27,7 @@ struct submission {
 };
 
 static int64_t now_ms;
-static uint8_t snapshots[12][ZF_BENCHMARK_SIZE];
+static uint8_t snapshots[ZF_REPORT_SETTINGS_HEALTH + 1][ZF_BENCHMARK_SIZE];
 static struct submission attempts[MAX_ATTEMPTS];
 static unsigned int attempt_count;
 static uint8_t fail_report_id;
@@ -65,6 +65,8 @@ uint16_t zf_management_report_size(uint8_t id)
 		return ZF_CONFIG_SIZE;
 	case ZF_REPORT_MEMORY:
 		return ZF_MEMORY_SIZE;
+	case ZF_REPORT_SETTINGS_HEALTH:
+		return ZF_SETTINGS_HEALTH_SIZE;
 	case ZF_REPORT_TELEMETRY:
 		return ZF_TELEMETRY_SIZE;
 	case ZF_REPORT_STORAGE:
@@ -84,6 +86,7 @@ zf_management_report_type_t zf_management_report_type(uint8_t id)
 	case ZF_REPORT_IDENTITY:
 	case ZF_REPORT_CONFIG:
 	case ZF_REPORT_MEMORY:
+	case ZF_REPORT_SETTINGS_HEALTH:
 	case ZF_REPORT_WIRELESS:
 	case ZF_REPORT_CONTROL:
 		return ZF_MANAGEMENT_REPORT_FEATURE;
@@ -355,6 +358,7 @@ ZTEST(usb_publication, test_descriptor_and_feature_callbacks_use_production_path
 	size_t descriptor_size;
 	const uint8_t *descriptor = zf_usb_test_report_descriptor(&descriptor_size);
 	bool found_control_feature = false;
+	bool found_health_feature = false;
 
 	for (size_t i = 0; i + 6 < descriptor_size; ++i) {
 		if (descriptor[i] == 0x85 && descriptor[i + 1] == ZF_REPORT_CONTROL &&
@@ -362,10 +366,16 @@ ZTEST(usb_publication, test_descriptor_and_feature_callbacks_use_production_path
 		    descriptor[i + 4] == 0x09 && descriptor[i + 5] == ZF_REPORT_CONTROL &&
 		    descriptor[i + 6] == 0xB1) {
 			found_control_feature = true;
-			break;
+		}
+		if (descriptor[i] == 0x85 && descriptor[i + 1] == ZF_REPORT_SETTINGS_HEALTH &&
+		    descriptor[i + 2] == 0x95 && descriptor[i + 3] == ZF_SETTINGS_HEALTH_SIZE &&
+		    descriptor[i + 4] == 0x09 && descriptor[i + 5] == ZF_REPORT_SETTINGS_HEALTH &&
+		    descriptor[i + 6] == 0xB1) {
+			found_health_feature = true;
 		}
 	}
 	zassert_true(found_control_feature);
+	zassert_true(found_health_feature);
 
 	uint8_t input_report[ZF_CONTROL_SIZE + 1] = {0};
 	zassert_equal(zf_usb_test_get_report(HID_REPORT_TYPE_FEATURE, ZF_REPORT_CONTROL,
@@ -379,6 +389,13 @@ ZTEST(usb_publication, test_descriptor_and_feature_callbacks_use_production_path
 		      sizeof(identity_report));
 	zassert_equal(identity_report[0], ZF_REPORT_IDENTITY);
 	zassert_equal(identity_report[1], 1);
+	uint8_t health_report[ZF_SETTINGS_HEALTH_SIZE + 1];
+	snapshots[ZF_REPORT_SETTINGS_HEALTH][1] = 3;
+	zassert_equal(zf_usb_test_get_report(HID_REPORT_TYPE_FEATURE, ZF_REPORT_SETTINGS_HEALTH,
+					     sizeof(health_report), health_report), sizeof(health_report));
+	zassert_equal(health_report[0], ZF_REPORT_SETTINGS_HEALTH);
+	zassert_equal(health_report[1], 1);
+	zassert_equal(health_report[2], 3);
 	zassert_equal(zf_usb_test_get_report(HID_REPORT_TYPE_INPUT, ZF_REPORT_CONTROL,
 					     sizeof(input_report), input_report),
 		      -ENOTSUP);

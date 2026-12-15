@@ -106,6 +106,7 @@ reference lists commonly consumed Python fields and their JSON types:
 | `hardware` | `ram_total_bytes`, `ram_reserved_bytes` | integer when supported; absent when unsupported |
 | `hardware` | `psram_total_bytes`, `psram_reserved_bytes` | integer or `null`; supported identities only |
 | `hardware` | `flash_total_bytes` | integer or `null`; supported identities only |
+| `hardware` | `boot_settings_source` | `erased`, `saved`, `read_error`, `invalid`, or `null` when unavailable |
 | `board_configuration` | `system_clock_mhz`, `sdcard_profile`, `radios`, `monitor_uart_index` | integer |
 | `board_configuration` | `monitor_uart_tx_gpio`, `monitor_uart_rx_gpio`, `led_gpio`, `card_detect_gpio` | integer |
 | `board_configuration` | `storage_gpios` | array of integers |

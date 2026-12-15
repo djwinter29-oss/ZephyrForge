@@ -22,6 +22,7 @@ FAKE_VOID_FUNC(zf_board_memory_snapshot, zf_memory_inventory_t *);
 FAKE_VOID_FUNC(zf_app_lock);
 FAKE_VOID_FUNC(zf_app_unlock);
 FAKE_VALUE_FUNC(zf_sysclk_profile_t, zf_settings_sysclk);
+FAKE_VALUE_FUNC(zf_settings_source_t, zf_settings_boot_source);
 FAKE_VALUE_FUNC(uint8_t, zf_settings_radios);
 FAKE_VALUE_FUNC(bool, zf_settings_ble_key_configured);
 FAKE_VOID_FUNC(zf_led_status, uint8_t *, bool *);
@@ -87,6 +88,7 @@ static void before(void *fixture)
 	RESET_FAKE(zf_app_lock);
 	RESET_FAKE(zf_app_unlock);
 	RESET_FAKE(zf_settings_sysclk);
+	RESET_FAKE(zf_settings_boot_source);
 	RESET_FAKE(zf_settings_radios);
 	RESET_FAKE(zf_settings_ble_key_configured);
 	RESET_FAKE(zf_led_status);
@@ -231,6 +233,8 @@ ZTEST(report_builder, test_report_size_matches_supported_payloads_and_rejects_un
 	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_CONFIG));
 	zassert_equal(ZF_MEMORY_SIZE, zf_management_report_size(ZF_REPORT_MEMORY));
 	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_MEMORY));
+	zassert_equal(ZF_SETTINGS_HEALTH_SIZE, zf_management_report_size(ZF_REPORT_SETTINGS_HEALTH));
+	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_SETTINGS_HEALTH));
 	zassert_equal(ZF_TELEMETRY_SIZE, zf_management_report_size(ZF_REPORT_TELEMETRY));
 	zassert_equal(ZF_MANAGEMENT_REPORT_INPUT, zf_management_report_type(ZF_REPORT_TELEMETRY));
 	zassert_equal(ZF_STORAGE_SIZE, zf_management_report_size(ZF_REPORT_STORAGE));
@@ -245,6 +249,17 @@ ZTEST(report_builder, test_report_size_matches_supported_payloads_and_rejects_un
 	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_CONTROL));
 	zassert_equal(0, zf_management_report_size(0xFF));
 	zassert_equal(ZF_MANAGEMENT_REPORT_UNSUPPORTED, zf_management_report_type(0xFF));
+}
+
+ZTEST(report_builder, test_settings_health_reports_boot_source)
+{
+	uint8_t out[ZF_SETTINGS_HEALTH_SIZE];
+
+	expected_calls = 3;
+	zf_settings_boot_source_fake.return_val = ZF_SETTINGS_READ_ERROR;
+	zassert_equal(sizeof(out), zf_management_report_build(ZF_REPORT_SETTINGS_HEALTH, 0, out));
+	zassert_equal(1, out[0]);
+	zassert_equal(ZF_SETTINGS_READ_ERROR, out[1]);
 }
 
 ZTEST(report_builder, test_identity_advertises_only_modules_built_into_the_image)

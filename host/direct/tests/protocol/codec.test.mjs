@@ -6,13 +6,20 @@ import test from "node:test";
 import {
   decodeIdentityReport, decodeConfigReport, decodeTelemetryReport, decodeStorageReport, decodeBenchmarkReport,
   decodeControlResult, buildControlRequest, decodeWireless, displaySsid, matchesZephyrForge, ssidBytes,
-  decodeMemoryInventory,
+  decodeMemoryInventory, decodeSettingsHealth,
 } from "../../web/js/protocol/codec.mjs";
 import { identity, config, telemetry, storage, result, memoryInventory } from "../support/fixtures.mjs";
 import { status } from "../support/wireless.mjs";
 
 /** @brief Report 12 vectors with the ZephyrForge SSID; byte 4 never carries the TCP CLI bit. */
 const ssid = Buffer.from("ZephyrForge").toString("hex");
+
+test("settings health accepts known boot sources and rejects malformed reports", () => {
+  for (const [source, expected] of [[1, "erased"], [2, "saved"], [3, "read_error"], [4, "invalid"]])
+    assert.equal(decodeSettingsHealth(Uint8Array.from([1, source])), expected);
+  for (const report of [[1, 0], [1, 5], [2, 1], [1]])
+    assert.throws(() => decodeSettingsHealth(Uint8Array.from(report)));
+});
 
 test("memory inventory validates physical capacities, reservations and unavailable values", () => {
   const report = memoryInventory();

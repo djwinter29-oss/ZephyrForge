@@ -62,6 +62,9 @@ export function deriveDeviceViewModel(state, dashboard = deriveDashboardViewMode
       "board-model": hardware ? hardware.board_name ?? unknown("board", hardware.board_model) : "--",
       "board-mcu": hardware ? hardware.mcu ?? unknown("MCU", hardware.mcu_id) : "--",
       "firmware-version": hardware?.firmware_version ?? "Unknown",
+      "boot-settings-source": ({ erased: "Defaults (blank)", saved: "Saved settings",
+        read_error: "Read failed; defaults active", invalid: "Invalid record; defaults active" })
+        [hardware?.boot_settings_source ?? ""] ?? "--",
       "memory-capacity": `${capacity(flashTotal)} MiB flash · ${capacity(psramTotal)} MiB PSRAM`,
       "identity-clock": runtime
         ? `${(runtime.system_clock_hz / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 3 })} MHz` : "--",

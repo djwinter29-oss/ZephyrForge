@@ -32,9 +32,10 @@
 /** Where the RAM copy came from at the last load. */
 typedef enum {
 	ZF_SETTINGS_NOT_LOADED = 0, /**< zf_settings_load() has not run; defaults are in use. */
-	ZF_SETTINGS_DEFAULTS = 1,   /**< The record is erased or invalid; defaults are in use. */
-	ZF_SETTINGS_SAVED = 2,      /**< A valid saved record was loaded. */
-	ZF_SETTINGS_READ_ERROR = 3, /**< Flash could not be read; defaults are in use. */
+	ZF_SETTINGS_DEFAULTS = ZF_SETTINGS_HEALTH_ERASED, /**< The record is erased; defaults are in use. */
+	ZF_SETTINGS_SAVED = ZF_SETTINGS_HEALTH_SAVED, /**< A valid saved record was loaded. */
+	ZF_SETTINGS_READ_ERROR = ZF_SETTINGS_HEALTH_READ_ERROR, /**< Flash read failed; defaults are in use. */
+	ZF_SETTINGS_INVALID = ZF_SETTINGS_HEALTH_INVALID, /**< A non-erased invalid record was read; defaults are in use. */
 } zf_settings_source_t;
 
 /**
@@ -46,6 +47,8 @@ typedef enum {
 void zf_settings_load(void);
 /** @brief Report where the current RAM copy came from. */
 zf_settings_source_t zf_settings_source(void);
+/** @brief Report the source established at boot, even if a later save succeeds. */
+zf_settings_source_t zf_settings_boot_source(void);
 
 /** @brief Return the staged CPU clock profile, or the last confirmed value while a save is in progress. */
 zf_sysclk_profile_t zf_settings_sysclk(void);
