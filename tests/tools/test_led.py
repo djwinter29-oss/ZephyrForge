@@ -90,18 +90,20 @@ class LedStartupTests(unittest.TestCase):
     def test_startup_clears_first_transfer_colour_and_reports_failures(self):
         with tempfile.TemporaryDirectory(prefix="zephyrforge-led-") as directory:
             temp = Path(directory)
-            for name in ("device.h", "devicetree.h", "drivers/led_strip.h", "kernel.h", "logging/log.h"):
+            for name in ("device.h", "devicetree.h", "drivers/led_strip.h", "kernel.h", "logging/log.h",
+                         "sys/util.h"):
                 header = temp / "zephyr" / name
                 header.parent.mkdir(parents=True, exist_ok=True)
                 if name == "devicetree.h":
                     header.write_text("#define DT_NODELABEL(node) 0\n#define DT_NODE_EXISTS(node) 1\n")
+                elif name == "sys/util.h":
+                    header.write_text("#define IS_ENABLED(config) config\n")
                 else:
                     header.touch()
             source = temp / "test_led.c"
             source.write_text(STUBS + '\n#include "platform/led.c"\n' + CHECKS)
             executable = temp / "test_led"
-            subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+            subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-DCONFIG_ZF_LED=1",
                             "-I", str(temp), "-I", str(ROOT / "firmware/src"),
-                            "-I", str(ROOT / "firmware/tests/unit/support"),
                             str(source), "-o", str(executable)], check=True)
             subprocess.run([str(executable)], check=True)

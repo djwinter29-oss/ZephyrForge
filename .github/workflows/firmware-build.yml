@@ -133,7 +133,7 @@ jobs:
              title: "ESP32-S3 without LED and telemetry sensors"}
           - {args: "--board esp32s3 --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
           - {args: "--board esp32s3 --with ssh-shell --with uart-shell
-                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+                    --ssh-authorized-key zephyrforge/firmware/ztests/native/ssh-shell/authorized.pem",
              title: "ESP32-S3 with SSH and UART diagnostics (test public key)"}
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led
                     --without cpu-load --without temperature --without settings-save",

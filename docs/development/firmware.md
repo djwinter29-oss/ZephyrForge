@@ -60,14 +60,16 @@ beside Bluetooth authentication, until a second owner needs it. `drivers/` holds
 | `src/storage/` | SD ownership policy, worker/admission and disk/FAT media lifecycle |
 | `src/benchmark/` | Portable benchmark engine, request/status service and FatFs media adapter |
 | `src/drivers/` | Zephyr API implementations: the Pico PIO SD host with its SDIO codec, and the Pico W random source |
-| `tests/unit/` | Portable Ceedling suites, mirroring `src/` |
-| `tests/ztest/` | Portable Zephyr ztest suites, mirroring `src/` |
-| `tests/ztest/native/` | Zephyr `native_sim` suites |
-| `tests/hardware/` | Opt-in firmware hardware tests |
+| `ztests/portable/` | Portable Zephyr ztest suites, mirroring `src/` |
+| `ztests/boards/` | Portable board capability configurations |
+| `ztests/control/` | Portable control configurations |
+| `ztests/report/` | Portable report-composition configurations |
+| `ztests/native/` | Zephyr `native_sim` suites |
 
-Repository-wide build, package, documentation and tooling tests live at `tests/tools/`.
+Repository-wide build, package, documentation and tooling tests live at `tests/tools/`; opt-in firmware hardware
+checks live at `tests/hardware/`.
 
-Add a unit test under the matching `tests/ztest/portable/` folder. Mock narrow service interfaces rather than recreating
+Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
 Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
 Keep board wiring in overlays, not runtime board code. Portable modules must not depend on transport implementations;
 USB and BLE both consume the shared protocol. Disabled-service stubs belong in their service header rather than
@@ -83,14 +85,14 @@ the failure result and confirms that no files were opened or deleted. Run it in 
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable
+  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable
 ```
 
 Also exercise the SPI driver's one-byte minimum alignment; the buffer must retain its element alignment:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
+  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
 ```
 
 Images include this module when `CONFIG_ZF_STORAGE_BENCHMARK` is set, its default when storage and USB HID are
@@ -101,33 +103,17 @@ Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as we
 
 ## Host-native unit tests
 
-Portable C tests are being migrated from Ceedling, Unity, and CMock to ztest and Twister. Run both sets during
-the migration. The remaining Ceedling tests need neither Zephyr nor hardware.
-Install Ruby 3.3 and GCC (`gcc` on `PATH`), then install the CI-selected Ceedling. From the repository root:
-
-```sh
-gem install ceedling --version 1.2.3
-ceedling test:all
-```
-
-Generated mocks, runners, and test binaries stay in ignored build directories.
-
-For a focused check or a clean rebuild:
-
-```sh
-ceedling test:test_control
-ceedling clobber test:all
-```
-
-The migrated suites run in an initialized Zephyr workspace with the host toolchain:
+Run the ztest suites in an initialized Zephyr workspace with the host toolchain, from the repository root:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable -p native_sim/native/64 --inline-logs -O build/twister-portable
+  -T firmware/ztests/portable -T firmware/ztests/boards \
+  -T firmware/ztests/report -T firmware/ztests/control \
+  -p native_sim/native/64 --inline-logs -O build/twister-portable
 ```
 
-These include protocol, settings, storage, benchmark, authentication, and Wi-Fi policy tests. They use ztest and,
-where needed, Zephyr's FFF. The default run also exercises the benchmark alignment and transfer-size variants.
+They use ztest and, where needed, Zephyr's FFF. The default run includes all portable cases and separately
+exercises the benchmark cases with alternative alignment and transfer sizes.
 
 The suites cover control admission and results, report layouts, storage ownership, benchmark cancellation,
 credential staging, authentication, settings records, board facts, Wi-Fi policy, and SDIO encoding. They compile
@@ -136,12 +122,12 @@ the tests do not mount, format, or write a real card.
 
 ### Storage feature gates
 
-Run the report-composition and control suites with SPI, no storage, and storage without USB mass storage.
+The control and report-composition suites cover SPI, no storage, and storage without USB mass storage.
+Run all their configurations with:
 
 ```sh
-ceedling --mixin '={project: {build_root: build/ceedling-sd-spi}, defines: {test: [CONFIG_SPI_SDHC=1]}}' test:test_report_builder test:test_control
-ceedling --mixin '={project: {build_root: build/ceedling-no-storage}, defines: {test: [CONFIG_ZF_STORAGE=0, CONFIG_ZF_USB_MSC=0, CONFIG_ZF_STORAGE_BENCHMARK=0]}}' test:test_report_builder test:test_control
-ceedling --mixin '={project: {build_root: build/ceedling-no-msc}, defines: {test: [CONFIG_ZF_USB_MSC=0]}}' test:test_report_builder test:test_control
+ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
+  -T firmware/ztests/control -T firmware/ztests/report -p native_sim/native/64
 ```
 
 The no-MSC configuration retains storage while checking that card-export commands are unsupported.
@@ -153,9 +139,9 @@ Check non-divisor and non-power-of-two buffer lengths as well as the default sui
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
+  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_32764
+  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_32764
 ```
 
 These checks enforce exact byte counts and phase timing through final close/sync, including cancellation and failures.
@@ -166,15 +152,15 @@ In an initialized workspace, apply the maintained Zephyr patches before testing 
 
 ```sh
 bash tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
-west build -b native_sim/native/64 firmware/tests/ztest/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-runtime/zephyr/zephyr.exe --flash_in_ram
-west build -b native_sim/native/64 firmware/tests/ztest/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-usb-publication/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/ble-gatt -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/ble-gatt -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-ble-gatt/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/filesystem-benchmark -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/filesystem-benchmark -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-filesystem-benchmark/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/usb-msc -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/usb-msc -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-usb-msc/zephyr/zephyr.exe
 ```
 
@@ -191,11 +177,11 @@ RF performance or USB host compatibility.
 STM32 boundary tests compile the production board/clock/flash hooks and the patched native disk driver:
 
 ```sh
-west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-board -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/stm32-board -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-stm32-board-spi/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-board -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
+west build -b native_sim/native/64 firmware/ztests/native/stm32-board -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
 build/native-stm32-board-sdmmc/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/ztests/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-stm32-disk/zephyr/zephyr.exe
 ```
 
@@ -209,11 +195,11 @@ These suites use the real application and Zephyr scheduling with a dummy interfa
 From the repository root in an initialized workspace with the native toolchain available:
 
 ```sh
-west build -b native_sim/native/64 firmware/tests/ztest/native/wifi -d build/native-wifi
+west build -b native_sim/native/64 firmware/ztests/native/wifi -d build/native-wifi
 build/native-wifi/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-esp32 -d build/native-wifi-esp32
+west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-esp32
 build/native-wifi-esp32/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-recovery -d build/native-wifi-recovery
+west build -b native_sim/native/64 firmware/ztests/native/wifi-recovery -d build/native-wifi-recovery
 build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 

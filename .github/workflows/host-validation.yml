@@ -39,7 +39,7 @@ jobs:
         run: python -m unittest discover -s host/python/tests -v
 
       - name: Check firmware hardware-runner safety without hardware
-        run: python -m unittest discover -s firmware/tests/hardware -v
+        run: python -m unittest discover -s tests/hardware -v
 
       - name: Check firmware tooling without hardware
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
@@ -52,7 +52,7 @@ jobs:
         working-directory: host/python
         run: |
           pyright
-          pyright ../../firmware/tests/hardware/run.py
+          pyright ../../tests/hardware/run.py
 
       - name: Verify installed Python wheel
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
@@ -130,32 +130,8 @@ jobs:
       - name: Run shared dashboard browser checks
         run: python host/web/tests/browser/run.py
 
-  firmware-unit:
-    name: Firmware unit tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Ruby
-        uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
-        with:
-          ruby-version: "3.3"
-
-      - name: Install Ceedling
-        run: gem install ceedling --version 1.2.3
-
-      - name: Run Ceedling
-        run: |
-          ceedling test:all
-          ceedling --mixin '={project: {build_root: build/ceedling-sd-spi}, defines: {test: [CONFIG_SPI_SDHC=1, CONFIG_ZF_STORAGE_BENCHMARK=1]}}' test:test_report_builder test:test_control
-          ceedling --mixin '={project: {build_root: build/ceedling-no-msc}, defines: {test: [CONFIG_ZF_USB_MSC=0]}}' test:test_report_builder test:test_control
-
   wifi-native:
-    name: Firmware runtime and lifecycle tests
+    name: Firmware unit and native tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -184,48 +160,50 @@ jobs:
           west init -l zephyrforge
           west update --narrow -o=--depth=1
 
-      - name: Run native firmware runtime and lifecycle tests
+      - name: Run firmware unit and native tests
         run: |
           export ZEPHYR_BASE="$PWD/zephyr"
           bash zephyrforge/tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
           ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-            -T zephyrforge/firmware/tests/ztest/portable -p native_sim/native/64 --inline-logs \
+            -T zephyrforge/firmware/ztests/portable -T zephyrforge/firmware/ztests/boards \
+            -T zephyrforge/firmware/ztests/report -T zephyrforge/firmware/ztests/control \
+            -p native_sim/native/64 --inline-logs \
             -O build/twister-portable
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/runtime \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/runtime \
             -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-runtime/zephyr/zephyr.exe --flash_in_ram
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/usb-publication \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-publication \
             -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-publication/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/ble-gatt \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/ble-gatt \
             -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ble-gatt/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/ssh-shell \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/ssh-shell \
             -d build/native-ssh-shell -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ssh-shell/zephyr/zephyr.exe --flash_in_ram
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/filesystem-benchmark \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/filesystem-benchmark \
             -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-filesystem-benchmark/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/usb-msc \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-msc \
             -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-msc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi \
             -d build/native-wifi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-esp32 \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
             -d build/native-wifi-esp32 -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-esp32/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-recovery \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-recovery \
             -d build/native-wifi-recovery -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-recovery/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-board \
             -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-board-spi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-board \
             -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
             -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
           build/native-stm32-board-sdmmc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/stm32-disk \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-disk \
             -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-disk/zephyr/zephyr.exe
 

@@ -1,0 +1,30 @@
+tests:
+  zephyrforge.portable:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - unit
+  zephyrforge.portable.benchmark_spi:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - unit
+    extra_args:
+      - ZF_TEST_BENCHMARK_ONLY=1
+      - ZF_TEST_BENCHMARK_BUFFER_ALIGNMENT=1
+  zephyrforge.portable.benchmark_12000:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - unit
+    extra_args:
+      - ZF_TEST_BENCHMARK_ONLY=1
+      - ZF_TEST_BENCHMARK_CHUNK_SIZE=12000
+  zephyrforge.portable.benchmark_32764:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - unit
+    extra_args:
+      - ZF_TEST_BENCHMARK_ONLY=1
+      - ZF_TEST_BENCHMARK_CHUNK_SIZE=32764

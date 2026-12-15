@@ -1,0 +1,15 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  tags:
+    - unit
+tests:
+  zephyrforge.boards.pico:
+    extra_args:
+      - ZF_TEST_BOARD=pico_board
+  zephyrforge.boards.pico_w:
+    extra_args:
+      - ZF_TEST_BOARD=pico_w_board
+  zephyrforge.boards.ble_only:
+    extra_args:
+      - ZF_TEST_BOARD=ble_only_board

@@ -100,7 +100,7 @@ four-bit native bus, and both FAT mkfs options disabled. Builds and portable moc
 Before an on-board qualification run, check the runner itself from the repository root:
 
 ```sh
-python3 -m unittest discover -s firmware/tests/hardware -v
+python3 -m unittest discover -s tests/hardware -v
 ```
 
 ## Runnable USB target checks
@@ -125,7 +125,7 @@ use manual dashboard identity, configuration and fresh-telemetry checks instead.
 
 ```sh
 mkdir -p build
-python3 firmware/tests/hardware/run.py --serial BOARD_SERIAL \
+python3 tests/hardware/run.py --serial BOARD_SERIAL \
   --cycles 100 --reopens 10 > build/firmware-hid-check.json
 ```
 
@@ -140,7 +140,7 @@ while checking management responsiveness.
 
 ```sh
 mkdir -p build
-python3 firmware/tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
+python3 tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
   --wifi-scans 20 --allow-state-changes > build/firmware-wifi-check.json
 ```
 
@@ -154,7 +154,7 @@ On a shared bench, [agree on card writes](#agree-on-the-test-actions). Start wit
 
 ```sh
 mkdir -p build
-python3 firmware/tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
+python3 tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
   --benchmark-mib 32 --allow-state-changes --allow-card-writes > build/firmware-benchmark-32-check.json
 ```
 
