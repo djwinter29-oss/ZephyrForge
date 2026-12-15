@@ -105,6 +105,11 @@ static enum scan_driver_state scan_driver;
 static int64_t scan_deadline;
 static zf_wifi_scan_table_t scan;
 
+/*
+ * Link and owner track the observed station; link_work records its deferred follow-up. Scan state is host-visible,
+ * while scan_driver tracks radio ownership so a timed-out scan cannot overlap a later driver operation.
+ */
+
 static bool scan_driver_busy(void)
 {
 	return scan_driver != SCAN_DRIVER_IDLE;

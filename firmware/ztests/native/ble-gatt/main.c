@@ -75,16 +75,24 @@ static void reset(void *fixture)
 ZTEST(ble_gatt, test_public_device_information)
 {
 	const struct bt_gatt_attr *manufacturer = &attr_device_information[2];
-	const struct bt_gatt_attr *revision = &attr_device_information[4];
+	const struct bt_gatt_attr *model = &attr_device_information[4];
+	const struct bt_gatt_attr *revision = &attr_device_information[6];
 	char text[32] = {0};
 
 	zassert_equal(bt_uuid_cmp(manufacturer->uuid, BT_UUID_DIS_MANUFACTURER_NAME), 0);
+	zassert_equal(bt_uuid_cmp(model->uuid, BT_UUID_DIS_MODEL_NUMBER), 0);
 	zassert_equal(bt_uuid_cmp(revision->uuid, BT_UUID_DIS_FIRMWARE_REVISION), 0);
 	zassert_equal(manufacturer->perm, BT_GATT_PERM_READ);
+	zassert_equal(model->perm, BT_GATT_PERM_READ);
 	zassert_equal(revision->perm, BT_GATT_PERM_READ);
-	zassert_equal(manufacturer->read(NULL, manufacturer, text, sizeof(text), 0), strlen("ZephyrForge"));
-	zassert_str_equal(text, "ZephyrForge");
+	zassert_equal(manufacturer->read(NULL, manufacturer, text, sizeof(text), 0), strlen("Example Devices"));
+	zassert_str_equal(text, "Example Devices");
+	memset(text, 0, sizeof(text));
+	zassert_equal(model->read(NULL, model, text, sizeof(text), 0), strlen("Field Sensor"));
+	zassert_str_equal(text, "Field Sensor");
+	memset(text, 0, sizeof(text));
 	zassert_true(revision->read(NULL, revision, text, sizeof(text), 0) > 0);
+	zassert_str_equal(text, "0.0.0");
 }
 
 ZTEST(ble_gatt, test_only_standard_services_and_no_pairing)
@@ -113,7 +121,7 @@ ZTEST(ble_gatt, test_advertising_retry_and_connection)
 	zassert_equal(enable_calls, 0);
 	zf_ble_gatt_init(true);
 	zassert_equal(enable_calls, 1);
-	zassert_str_equal(name, "ZephyrForge-0011223344556677");
+	zassert_str_equal(name, "ForgeNode-0011223344556677");
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_ADVERTISING);
 	zassert_equal(interval, 96);
 	adv_result = -EIO;
