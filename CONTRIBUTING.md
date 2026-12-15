@@ -4,7 +4,7 @@ Start with the [architecture](docs/development/architecture.md) and the guide fo
 the [documentation index](docs/README.md). Keep changes focused. Preserve board pin/memory constraints and
 no-format storage behavior; update all affected hosts when a protocol changes.
 
-Run [Ceedling unit tests and firmware build checks](docs/development/firmware.md) and
+Run [firmware unit tests and build checks](docs/development/firmware.md) and
 [host checks](docs/development/host-tools.md) for affected code.
 Pull requests use the same reusable [GitHub validation workflows](docs/development/releases.md#github-workflows).
 Keep CI and release builds on the same pinned dependencies; do not bypass release validation.

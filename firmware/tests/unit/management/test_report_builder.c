@@ -28,7 +28,9 @@ bool zf_ble_gatt_failed(void)
 
 void setUp(void)
 {
+#if IS_ENABLED(CONFIG_ZF_STORAGE)
 	zf_storage_msc_available_IgnoreAndReturn(IS_ENABLED(CONFIG_ZF_USB_MSC));
+#endif
 	ble_failed = false;
 }
 
