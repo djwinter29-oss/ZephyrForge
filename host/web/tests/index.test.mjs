@@ -18,8 +18,9 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
     for (const radio of ["wifi", "ble"]) {
       assert.match(settings, new RegExp(`id="settings-${radio}"[^>]*>[\\s\\S]*?value="0">Disabled`));
-      assert.match(settings, new RegExp(`id="${radio}-configure"[^>]*>Configure ${radio === "wifi" ? "Wi-Fi" : "Bluetooth"}`));
     }
+    assert.match(settings, /id="wifi-configure"[^>]*>Configure Wi-Fi/);
+    assert.doesNotMatch(settings, /id="ble-configure"/);
     const board = settings.split('<div class="settings-controls">')[1].split('<p id="wireless-summary"')[0];
     assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
       ["settings-clock", "settings-wifi", "settings-ble"]);
@@ -30,7 +31,7 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.match(settings, /id="wireless-discard"[^>]*hidden disabled/);
     assert.match(dashboard, /<dialog[^>]*id="wifi-dialog"/);
     assert.match(dashboard, /id="wifi-resync"[^>]*hidden>Re-sync<\/button>/);
-    assert.match(dashboard, /<dialog[^>]*id="ble-dialog"/);
+    assert.doesNotMatch(dashboard, /<dialog[^>]*id="ble-dialog"/);
     assert.match(dashboard, /id="wifi-networks"[^>]*role="group"/);
     assert.doesNotMatch(dashboard, /role="listbox"|role="option"/);
     assert.doesNotMatch(dashboard, /id="wireless-save"/);

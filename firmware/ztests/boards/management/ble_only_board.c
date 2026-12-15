@@ -126,15 +126,14 @@ ZTEST(ble_only_board, test_usb_save_changes_only_the_built_radio_policy)
 	zassert_equal(ZF_WIRELESS_WIFI, zf_settings_radios());
 }
 
-ZTEST(ble_only_board, test_ble_save_accepts_reported_radios_and_preserves_omitted_radio_settings)
+ZTEST(ble_only_board, test_usb_save_accepts_reported_radios_and_preserves_omitted_radio_settings)
 {
-	const uint8_t request[ZF_BLE_CONTROL_SIZE] = {1, 1, ZF_OP_SAVE, 0, 0, 0, 0, ZF_WIRELESS_BLE, 0};
-	uint8_t result[ZF_BLE_CONTROL_SIZE];
+	const uint8_t args[4] = {0, 0, 0, ZF_WIRELESS_BLE};
+	const uint8_t *result;
 
 	expected_reboots = 1;
-	zassert_true(zf_control_ble_execute(request, 0));
+	result = usb(ZF_OP_SAVE, args, sizeof(args));
 	zassert_equal(1, zf_board_schedule_reboot_fake.call_count);
-	zf_control_ble_get(result);
 	zassert_equal(ZF_STATUS_COMPLETED, result[3]);
 	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_radios());
 	zassert_equal(ZF_WIRELESS_BLE, result[8]);

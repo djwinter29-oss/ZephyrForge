@@ -37,7 +37,7 @@ def check_accessibility(browser: Browser, origin: str, errors: list[str]) -> Non
     """Run pinned axe-core rules on both pages in light and dark modes."""
     dialogs = (None, "usb-connection-dialog", "msc-dialog",
                "benchmark-start-dialog", "configuration-dialog", "reboot-dialog", "direct-wifi-dialog",
-               "direct-ble-dialog", "recovery-abandon-dialog", "disconnect-dialog")
+               "recovery-abandon-dialog", "disconnect-dialog")
     for scheme in ("light", "dark"):
         with monitored_context(browser, errors, color_scheme=scheme) as context:
             page = context.new_page()
@@ -180,11 +180,11 @@ def check_history(browser: Browser, origin: str, errors: list[str]) -> None:
                 version: 3, kind: 'control', uid: '0102030405060708',
                 request: {transaction_id: 1, opcode: 2}
             }));
-            document.querySelector('#direct-ble-secret').value = 'old draft';
+            document.querySelector('#direct-wifi-password').value = 'old draft';
         }""")
         page.goto(f"{origin}/")
         page.go_back()
-        expect(page.locator("#direct-ble-secret")).to_have_value("")
+        expect(page.locator("#direct-wifi-password")).to_have_value("")
         if page.locator("#connection").get_attribute("data-state") == "connected":
             raise AssertionError("History restoration resumed the board connection")
         restored = page.evaluate("""() => sessionStorage.getItem('test-history-restored') === 'yes'
@@ -408,8 +408,8 @@ def main() -> None:
                               f"{page.locator('#results').get_attribute('data-dashboard-median-ms')}ms median, "
                               f"{page.locator('#results').get_attribute('data-dashboard-p95-ms')}ms p95")
                         failures = page.locator('#results li[data-result="fail"]').count()
-                        if len(results) != 8 or failures:
-                            raise AssertionError(f"Expected 8 checks, got {len(results)}; "
+                        if len(results) != 7 or failures:
+                            raise AssertionError(f"Expected 7 checks, got {len(results)}; "
                                                  f"failed assertions: {failures}")
                     check_module_loading(browser, origin, errors)
                     check_history(browser, origin, errors)

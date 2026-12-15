@@ -58,7 +58,7 @@ to omit a module or `--with MODULE` to explicitly enable one (both are repeatabl
 | Module/feature | Kconfig symbol | Default | Effect when omitted |
 | --- | --- | --- | --- |
 | `wifi` | `CONFIG_ZF_WIFI` | ESP32 and W boards | No Wi-Fi stack; `ssh-shell` cannot be enabled |
-| `bluetooth` | `CONFIG_ZF_BLUETOOTH` | ESP32-S3 | No BLE peripheral or Control-key authentication |
+| `bluetooth` | `CONFIG_ZF_BLUETOOTH` | ESP32-S3 | No BLE peripheral |
 | `ssh-shell` | `CONFIG_ZF_SSH_SHELL` | Off | No SSH diagnostic shell |
 | UART shell | `CONFIG_ZF_UART_SHELL` | Off | No UART diagnostic shell |
 | CPU load | `CONFIG_ZF_CPU_LOAD` | On | Runtime accounting is disabled and telemetry reports load unavailable |

@@ -241,52 +241,18 @@ await run("save completion preserves newer drafts", async () => {
       await fixture.client.disconnect();
       await Promise.resolve();
       await fixture.ready();
-      page.querySelector("#direct-ble-generate").click();
-      await Promise.resolve();
-      const key = page.querySelector("#direct-ble-secret").value;
+      page.querySelector("#settings-clock").value = "80";
+      page.querySelector("#settings-clock").dispatchEvent(new Event("change"));
       if (outcome === "reject") rejectSave(new Error("Old save failed"));
       else resolveSave(null);
       await new Promise(resolve => setTimeout(resolve, 0));
-      check(page.querySelector("#direct-ble-secret").value === key, `${outcome}: a newer key was cleared`);
+      check(page.querySelector("#settings-clock").value === "80", `${outcome}: a newer draft was cleared`);
       const note = page.querySelector("#settings-note").textContent;
       check(!/Settings saved|Old save failed/.test(note), `${outcome}: obsolete save changed the UI`);
     });
   }
 });
 
-await run("failed replacement-key saves expose a blocker and allow regeneration or disabling", async () => {
-  for (const recovery of ["generate", "disable"]) {
-    await withDashboardFixture(async (fixture, page) => {
-      fixture.client.saveConfiguration = async () => { throw new Error("Replacement save failed"); };
-      page.querySelector("#direct-ble-generate").click();
-      await Promise.resolve();
-      const save = page.querySelector("#settings-save");
-      check(!save.disabled, "replacement key did not enable Save");
-      save.click();
-      page.querySelector("#confirm-configuration").click();
-      await waitFor(() => page.querySelector("#settings-note").textContent.includes("Replacement save failed"),
-        "save failure was not shown");
-      check(save.disabled && save.title.includes("replacement Control key"), "Save has no key-regeneration reason");
-      check(page.querySelector("#direct-wireless-summary").textContent === save.title,
-        "visible feedback and Save reason disagree");
-      check(page.querySelector("#direct-ble-secret").value === "", "failed save retained the submitted key");
-      if (recovery === "generate") page.querySelector("#direct-ble-generate").click();
-      else {
-        const radio = page.querySelector("#direct-settings-ble");
-        radio.focus();
-        radio.value = "0";
-        radio.dispatchEvent(new Event("input"));
-        radio.dispatchEvent(new Event("change"));
-        const clock = page.querySelector("#settings-clock");
-        clock.value = "160";
-        clock.dispatchEvent(new Event("change"));
-      }
-      await Promise.resolve();
-      check(!save.disabled, `${recovery} did not release the Save blocker`);
-      check(!page.querySelector("#direct-wireless-summary").textContent, "obsolete Save blocker remains visible");
-    });
-  }
-});
 
 await run("telemetry bursts coalesce and avoid unchanged connection-label writes", async () => {
   await withDashboardFixture(async (fixture, page) => {
@@ -301,7 +267,7 @@ await run("telemetry bursts coalesce and avoid unchanged connection-label writes
     telemetryObserver.observe(uptime, { childList: true, characterData: true, subtree: true });
     let provisioningWrites = 0;
     const provisioningObserver = new MutationObserver(records => { provisioningWrites += records.length; });
-    for (const id of ["direct-wireless-summary", "direct-wifi-status", "direct-ble-status"]) {
+    for (const id of ["direct-wireless-summary", "direct-wifi-status"]) {
       provisioningObserver.observe(page.querySelector(`#${id}`),
         { childList: true, characterData: true, subtree: true });
     }

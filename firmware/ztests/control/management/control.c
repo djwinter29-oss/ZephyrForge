@@ -138,21 +138,6 @@ static const uint8_t *usb(uint8_t opcode, uint8_t flags, const uint8_t *args, si
 	return result;
 }
 
-static const uint8_t *ble(uint8_t opcode, uint8_t flags, const uint8_t *args, int64_t now)
-{
-	static uint8_t result[ZF_BLE_CONTROL_SIZE];
-	uint8_t request[ZF_BLE_CONTROL_SIZE] = {1, ++txn ? txn : ++txn, opcode, flags};
-
-	if (args) {
-		memcpy(request + 4, args, 5);
-	}
-	zassert_true(zf_control_ble_envelope(request, sizeof(request)));
-	zassert_true(zf_control_ble_execute(request, now));
-	zf_control_ble_get(result);
-	zassert_equal(request[1], result[1]);
-	return result;
-}
-
 static void assert_result(const uint8_t *result, uint8_t status, uint8_t error, uint8_t detail)
 {
 	zassert_equal(status, result[3], "status");
@@ -178,8 +163,6 @@ ZTEST(control, test_envelope_rejections)
 	zassert_false(zf_control_usb_set(payload, sizeof(payload), 0));
 	payload[0] = 1;
 	zassert_false(zf_control_usb_set(payload, sizeof(payload) - 1, 0));
-	zassert_false(zf_control_ble_envelope(payload, 8));
-	zassert_false(zf_control_ble_envelope((const uint8_t[9]){1, 0}, 9));
 }
 
 ZTEST(control, test_initial_result_is_idle)
@@ -252,7 +235,6 @@ ZTEST(control, test_benchmark_admission_size_and_transport_rules)
 	expect_benchmark_request(true, 32, 4);
 	assert_result(usb(ZF_OP_BENCHMARK, 0, start, sizeof(start), 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 4);
 #endif
-	assert_result(ble(ZF_OP_BENCHMARK, 0, NULL, 0), ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
 }
 
 ZTEST(control, test_msc_requires_confirmed_return_and_rejects_malformed_or_unsafe_actions)
@@ -272,7 +254,6 @@ ZTEST(control, test_msc_requires_confirmed_return_and_rejects_malformed_or_unsaf
 	assert_result(usb(ZF_OP_MSC, 0, enable, 1, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 	expect_storage_request(-EIO);
 	assert_result(usb(ZF_OP_MSC, 0, enable, 1, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
-	assert_result(ble(ZF_OP_MSC, 0, enable, 0), ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
 #else
 	ztest_test_skip();
 #endif
@@ -307,7 +288,7 @@ ZTEST(control, test_reboot_requires_confirmation_and_clean_args)
 	assert_result(usb(ZF_OP_REBOOT, 1, NULL, 0, 10), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 }
 
-ZTEST(control, test_scheduled_usb_reboot_reserves_storage_across_transports_and_keeps_reads_available)
+ZTEST(control, test_scheduled_usb_reboot_reserves_storage_and_keeps_reads_available)
 {
 	const uint8_t save_args[5] = {80, 0, 0, 3, 0};
 	uint8_t result[ZF_CONTROL_SIZE];
@@ -330,41 +311,14 @@ ZTEST(control, test_scheduled_usb_reboot_reserves_storage_across_transports_and_
 	assert_result(usb(ZF_OP_BENCHMARK, 0, start, sizeof(start), 10),
 		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 #endif
-	assert_result(ble(ZF_OP_REBOOT, 1, NULL, 10), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
-	assert_result(ble(ZF_OP_SAVE, 0, save_args, 10), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
+	assert_result(usb(ZF_OP_SAVE, 0, save_args, sizeof(save_args), 10),
+		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 	assert_result(usb(ZF_OP_REBOOT, 0, NULL, 0, 10), ZF_STATUS_INVALID, ZF_ERROR_CONFIRMATION, 0);
 	assert_result(usb(ZF_OP_SAVE, 1, NULL, 0, 10), ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
 	zassert_equal(0, write_calls);
 	expect_wifi_scan_entry(-ESTALE);
 	assert_result(usb(ZF_OP_SCAN_ENTRY, 0, NULL, 0, 10),
 		      ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_SCAN_STALE);
-}
-
-ZTEST(control, test_scheduled_ble_save_reserves_usb_storage_and_preserves_its_result)
-{
-	const uint8_t args[5] = {80, 0, 0, 3, 0};
-	uint8_t result[ZF_BLE_CONTROL_SIZE];
-
-	expect_board_schedule_reboot(0);
-	assert_result(ble(ZF_OP_SAVE, 0, args, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 80);
-#if IS_ENABLED(CONFIG_ZF_STORAGE) && IS_ENABLED(CONFIG_ZF_USB_MSC)
-	const uint8_t export[1] = {1};
-
-	assert_result(usb(ZF_OP_MSC, 0, export, sizeof(export), 10),
-		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
-#endif
-#if IS_ENABLED(CONFIG_ZF_STORAGE_BENCHMARK)
-	const uint8_t start[5] = {1, 32, 0, 0, 0};
-
-	assert_result(usb(ZF_OP_BENCHMARK, 0, start, sizeof(start), 10),
-		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
-#endif
-	assert_result(usb(ZF_OP_REBOOT, 1, NULL, 0, 10), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
-	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 10), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
-	zassert_equal(1, write_calls);
-	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_sysclk());
-	zf_control_ble_get(result);
-	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 80);
 }
 
 ZTEST(control, test_save_settings_without_commit)
@@ -431,8 +385,6 @@ ZTEST(control, test_usb_save_is_pending_without_the_lock_and_blocks_reset_class_
 	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	zassert_equal(0, write_calls);
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_sysclk());
-	assert_result(ble(ZF_OP_SAVE, 0, args, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_SAVE_PENDING);
-	assert_result(ble(ZF_OP_REBOOT, 1, NULL, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_SAVE_PENDING);
 	expect_board_schedule_reboot(0);
 	complete_write();
 	zassert_equal(1, write_calls);
@@ -440,42 +392,6 @@ ZTEST(control, test_usb_save_is_pending_without_the_lock_and_blocks_reset_class_
 	zf_control_usb_get(result);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 80);
 	zassert_equal(3, result[8]);
-}
-
-ZTEST(control, test_ble_save_stays_pending_until_the_write_fails_and_discards)
-{
-	const uint8_t args[5] = {80, 0, 0, 3, 0};
-	uint8_t result[ZF_BLE_CONTROL_SIZE];
-
-	defer_writes = true;
-	write_result = -EIO;
-	assert_result(ble(ZF_OP_SAVE, 0, args, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
-	zassert_true(zf_control_ble_busy());
-	complete_write();
-	zassert_false(zf_control_ble_busy());
-	zf_control_ble_get(result);
-	assert_result(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
-	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_sysclk());
-	expect_board_schedule_reboot(0);
-	assert_result(usb(ZF_OP_REBOOT, 1, NULL, 0, 10), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-}
-
-ZTEST(control, test_usb_receives_busy_while_ble_save_is_pending)
-{
-	const uint8_t args[5] = {80, 0, 0, 3, 0};
-	const uint8_t request[ZF_CONTROL_SIZE] = {1, 0x61, ZF_OP_REBOOT, 1};
-	uint8_t usb_result[ZF_CONTROL_SIZE];
-	uint8_t ble_result[ZF_BLE_CONTROL_SIZE];
-
-	defer_writes = true;
-	assert_result(ble(ZF_OP_SAVE, 0, args, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
-	zassert_true(zf_control_usb_set(request, sizeof(request), 0));
-	zf_control_usb_get(usb_result);
-	assert_result(usb_result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_SAVE_PENDING);
-	zf_control_ble_get(ble_result);
-	assert_result(ble_result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
-	expect_board_schedule_reboot(0);
-	complete_write();
 }
 
 ZTEST(control, test_completed_save_result_survives_later_usb_commands)
@@ -499,37 +415,13 @@ ZTEST(control, test_completed_save_result_survives_later_usb_commands)
 	assert_result(usb(ZF_OP_REBOOT, 1, NULL, 0, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 }
 
-ZTEST(control, test_usb_save_result_is_not_replaced_by_a_ble_save)
+ZTEST(control, test_unchanged_usb_save_completes_without_a_flash_write)
 {
-	const uint8_t ble_request[ZF_BLE_CONTROL_SIZE] = {1, 0x52, ZF_OP_SAVE, 0, 160, 0, 0, 3, 0};
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, 0x51, ZF_OP_SAVE, 0, 80, 0, 0, 3};
-	uint8_t result[ZF_CONTROL_SIZE];
-
-	defer_writes = true;
-	write_result = -EIO;
-	zassert_true(zf_control_usb_set(payload, sizeof(payload), 0));
-	complete_write();
-
-	defer_writes = false;
-	write_result = 0;
-	expect_board_schedule_reboot(0);
-	zassert_true(zf_control_ble_execute(ble_request, 1));
-	zf_control_usb_get(result);
-	zassert_equal(0x51, result[1]);
-	assert_result(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
-}
-
-ZTEST(control, test_unchanged_ble_save_completes_without_a_flash_write)
-{
-	const uint8_t request[ZF_BLE_CONTROL_SIZE] = {1, 0x53, ZF_OP_SAVE, 0, 0, 0, 0,
-							ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, 0};
-	uint8_t result[ZF_BLE_CONTROL_SIZE];
+	const uint8_t args[4] = {0, 0, 0, ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE};
 
 	zassert_equal(0, write_calls);
 	expect_board_schedule_reboot(0);
-	zassert_true(zf_control_ble_execute(request, 1));
-	zf_control_ble_get(result);
-	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 1), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	zassert_equal(0, write_calls);
 }
 
@@ -735,50 +627,6 @@ ZTEST(control, test_scan_start_and_entry)
 	expect_wifi_scan_active(false);
 	expect_wifi_scan_start(-EBUSY);
 	assert_result(usb(ZF_OP_SCAN, 0, NULL, 0, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_SCAN_ACTIVE);
-}
-
-ZTEST(control, test_ble_rejects_usb_only_opcodes)
-{
-	assert_result(ble(ZF_OP_STAGE_SSID, 0, NULL, 0), ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
-	assert_result(ble(ZF_OP_SCAN, 0, NULL, 0), ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
-	expect_led_request(0, 0);
-	assert_result(ble(ZF_OP_LED, 0, NULL, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	assert_result(ble(14, 0, NULL, 0), ZF_STATUS_UNSUPPORTED, ZF_ERROR_OPCODE, 0);
-}
-
-ZTEST(control, test_ble_proof_policy_is_owned_by_control_admission)
-{
-	zassert_false(zf_control_ble_proof_required(ZF_OP_LED));
-	zassert_true(zf_control_ble_proof_required(ZF_OP_REBOOT));
-	zassert_true(zf_control_ble_proof_required(ZF_OP_SCAN));
-	zassert_true(zf_control_ble_proof_required(0));
-}
-
-ZTEST(control, test_ble_save_requires_saved_radio_mask)
-{
-	const uint8_t changed[5] = {80, 0, 0, ZF_WIRELESS_WIFI, 0};
-	const uint8_t same[5] = {80, 0, 0, ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, 0};
-	const uint8_t *result;
-
-	assert_result(ble(ZF_OP_SAVE, 2, same, 0), ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
-	assert_result(ble(ZF_OP_SAVE, 0, changed, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
-	expect_board_schedule_reboot(0);
-	result = ble(ZF_OP_SAVE, 0, same, 0);
-	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 80);
-	zassert_equal(0, result[6]);
-	zassert_equal(0, result[7]);
-	zassert_equal(3, result[8]);
-}
-
-ZTEST(control, test_ble_busy_while_usb_staged_and_slots_are_separate)
-{
-	uint8_t usb_result[ZF_CONTROL_SIZE];
-
-	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
-	assert_result(ble(ZF_OP_REBOOT, 1, NULL, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_USB_STAGED);
-	zf_control_usb_get(usb_result);
-	zassert_equal(ZF_OP_STAGE_PASSWORD, usb_result[2]);
-	zassert_equal(ZF_STATUS_COMPLETED, usb_result[3]);
 }
 
 ZTEST(control, test_save_reports_failed_but_keeps_committed_settings_when_reboot_fails)

@@ -30,7 +30,7 @@ blocks further writes until [explicit reconciliation](#errors-and-recovery).
 | `POST /api/msc` | Explicitly enable USB storage or return it after confirmed OS eject |
 | `POST /api/benchmark` | Explicitly start or cancel the temporary-file storage benchmark |
 | `POST /api/control/resync` | Explicitly reconcile an uncertain command outcome |
-| `POST /api/wireless` | Save Wi-Fi credentials, Control key and radio switches |
+| `POST /api/wireless` | Save Wi-Fi credentials and radio switches; legacy key fields remain compatible |
 | `POST /api/wireless/scan` | Scan for Wi-Fi networks |
 | `POST /api/wireless/test` | Test candidate credentials |
 | `POST /api/wireless/cancel` | Cancel a test and clear temporary credentials |
@@ -171,7 +171,8 @@ Success returns `{"settings":{"system_clock_mhz":240,"sdcard_profile":0,"radios"
 boolean `wifi_enabled` and `ble_enabled`, and a `board` object with the three required [settings fields](#settings). The
 booleans must match the corresponding bits in `board.radios`. Credentials are optional: send `ssid` or `ssid_hex`,
 `password`, and/or `ble_key` only for values to replace or clear. Omitted credentials are preserved by the endpoint;
-send both `ssid:""` and `password:""` to clear saved Wi-Fi credentials, or `ble_key:""` to clear the Control key.
+send both `ssid:""` and `password:""` to clear saved Wi-Fi credentials, or `ble_key:""` to clear a legacy Control key.
+The key field is retained for compatibility and is not used by current Bluetooth firmware.
 The dashboard applies a separate [credential-deletion policy](../guides/wireless.md#save-settings).
 `tcp_cli_enabled:false` is optional.
 
@@ -234,7 +235,7 @@ Follow the [SD handoff procedure](../guides/sd-card.md#export-or-return-a-card) 
 | Cancel | `{"start":false,"size_mib":0}`; cancellation requires zero size. |
 | Validation | Fields are strictly typed; extra fields or invalid values are HTTP 400. |
 | Response | HTTP 200 with `{"accepted":true}` means admitted, not completed. Poll `self_test` and `self_test_stale` for [Report 11](usb-hid.md#report-id-11-storage-benchmark-status). |
-| Errors and limits | Unavailable, stale, or busy admission is HTTP 409; transport errors are HTTP 503 and may need explicit resync. `self_test` is null when absent or stale; zero-duration throughput is null. Controls require capability bit 5 and detected storage; BLE is read-only. |
+| Errors and limits | Unavailable, stale, or busy admission is HTTP 409; transport errors are HTTP 503 and may need explicit resync. `self_test` is null when absent or stale; zero-duration throughput is null. Controls require capability bit 5 and detected storage. |
 
 Do not replay an uncertain start or cancel request. Read the
 [benchmark precautions](../guides/sd-card.md#run-a-benchmark) before starting.

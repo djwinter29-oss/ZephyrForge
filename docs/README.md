@@ -37,7 +37,7 @@ These pages own exact fields, APIs, and error semantics; operating instructions 
 | Contract | Contents |
 | --- | --- |
 | [USB HID](reference/usb-hid.md) | Device discovery, report layouts, commands, and host validation |
-| [Bluetooth LE](reference/bluetooth-le.md) | Advertising, GATT, authentication, and BLE control; reuses USB report layouts |
+| [Bluetooth LE](reference/bluetooth-le.md) | Public advertising and standard device information |
 | [Dashboard HTTP API](reference/http-api.md) | Python/.NET routes, JSON fields, responses, and errors |
 | [Boot settings](reference/boot-settings.md) | Defaults, record format, load/save API, and flash safety |
 | [SD storage](reference/sd-storage.md) | Driver configuration, mount lifecycle, ownership, and benchmark execution |

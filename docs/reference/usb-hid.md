@@ -14,8 +14,7 @@ For board setup rather than protocol implementation, start with [getting started
 
 This document is the project's USB HID specification for firmware and clients. It defines device discovery,
 report types and byte layouts, control requests and results, wireless staging, and client validation.
-The [Bluetooth LE specification](bluetooth-le.md) defines the separate BLE transport, which reuses the report
-payloads but has its own control envelope and authentication.
+The [Bluetooth LE specification](bluetooth-le.md) defines public device information; BLE does not carry management.
 
 The **device** is the board providing the HID interface; the **host** is the client reading reports and submitting
 commands. All sizes and offsets are in bytes. Payload sizes exclude the report ID. Multibyte integers are
@@ -133,7 +132,7 @@ boards use the eight-byte unique ID of their flash chip.
 STM32 boards use the first eight SHA-256 digest bytes of the complete twelve-byte hardware UID returned by Zephyr
 (UID words 2, 1, 0 in big-endian byte order). This fingerprint is opaque, not the raw silicon UID or an
 authentication secret. Unassigned MCU values remain reserved.
-Clients MUST preserve the eight reported bytes for identity matching and BLE proofs.
+Clients MUST preserve the eight reported bytes for identity matching.
 Unknown MCU or board-model values MAY be retained for diagnostics, but MUST NOT be guessed or corrected.
 Each nonzero board model requires the MCU listed under [board models](#board-models); model `0` makes no board claim.
 
@@ -391,8 +390,7 @@ See [SD storage](sd-storage.md) for mount lifecycle and data-safety rules.
 
 When capability bit 5 is set, Input `11` checks the retained benchmark snapshot nominally every 500 ms and publishes
 on change, with a nominal 1000 ms keepalive while unchanged. Its payload is 32 bytes (33 including USB
-report ID). When disabled it is absent from the USB descriptor;
-the BLE `000b` mirror reads empty. When enabled, authenticated BLE reads the same payload without the ID.
+report ID). When disabled it is absent from the USB descriptor.
 
 | Offset | Size | Field |
 | ---: | ---: | --- |
@@ -427,7 +425,6 @@ See [benchmark execution and timing](sd-storage.md#optional-storage-benchmark) f
 ## Report ID 12: Wireless status
 
 Read-only Feature `12` reports link, test, scan and staging state. Saved switches come from Feature `2`.
-BLE exposes the same payload through its [GATT layout](bluetooth-le.md#gatt-layout).
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
@@ -479,8 +476,7 @@ enable operations based on its old staging flags or scan state.
 ## Report ID 13: Module memory inventory
 
 This read-only Feature is available when Report `1` extension bit 0 (capability bit 8) is set.
-It has a 16-byte payload, or 17 bytes including the USB report ID. Authenticated BLE reads the same payload
-without the ID from characteristic `000d`. Hosts MUST NOT probe it on firmware without the advertisement;
+It has a 16-byte payload, or 17 bytes including the USB report ID. Hosts MUST NOT probe it on firmware without the advertisement;
 an advertised report that is absent or malformed is an explicit protocol error.
 
 | Offset | Size | Field |
@@ -507,14 +503,14 @@ STM32 boards have no PSRAM; internal flash capacity comes from the factory size 
 
 Feature `20` carries reboot, MSC ownership, settings-save, credential-staging, Wi-Fi test and scan commands.
 SET submits one typed operation; GET returns the latest USB result. Both payloads are exactly 68 bytes
-(69 including the report ID). BLE uses a separate [control form](bluetooth-le.md#control-characteristic).
+(69 including the report ID).
 
 - [Encode a request](#set-request)
 - [Transfer USB drive ownership](#msc-command-rules)
 - [Start or cancel a storage benchmark](#benchmark-command-rules)
 - [Stage credentials, test Wi-Fi, or scan networks](#wireless-command-rules)
 - [Decode a result](#get-result)
-- [Check contention between USB and BLE commands](#cross-interface-resource-arbitration)
+- [Check resource arbitration](#resource-arbitration)
 
 ### SET request
 
@@ -538,7 +534,7 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 | `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-1 clock MHz; byte 2 SD profile `0`; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; bytes 4-63 zero |
 | `6` | Stage Wi-Fi SSID | `0` | Byte 0 length; bytes 1-32 raw SSID, length 1-32; remaining bytes zero. Length `0` clears network/password |
 | `7` | Stage Wi-Fi password | `0` | Byte 0 length; bytes 1-63 printable ASCII; remaining bytes zero. Length `0` selects open network, otherwise 8-63 |
-| `8` | Stage Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key |
+| `8` | Stage legacy Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key. Retained for compatibility; Bluetooth does not use it |
 | `9` | Test Wi-Fi | `0` | All zero |
 | `10` | Cancel test and discard staging | `0` | All zero |
 | `11` | Start Wi-Fi scan | `0` | All zero |
@@ -551,7 +547,7 @@ Hosts SHOULD warn when Feature `12` indicates staging or expiry.
 Opcode `5` accepts clocks `0`, `80`, `160`, `240` MHz, SD profile `0`, and only the Wi-Fi/BLE switch bits.
 Bits for radios omitted from the image must be zero; setting them returns Invalid/error `3`.
 Their saved policy is preserved for a later image that includes them. Save results include only built radios,
-matching Report `2`; BLE saves must preserve that reported mask.
+matching Report `2`.
 Switch bit 2 is invalid. Bit 0 returns Unsupported/error `4` before other save-argument validation.
 A 64-character hexadecimal raw Wi-Fi PSK is not supported.
 
@@ -560,7 +556,7 @@ A 64-character hexadecimal raw Wi-Fi PSK is not supported.
 Report `1` capability bit 6 advertises MSC in current firmware. Report `2` board flag bit 6 also reports whether the
 selected board image includes MSC. Hosts may use Report `2` flag bit 6 as a fallback for older firmware that did
 not advertise the capability bit; hide MSC controls when neither report advertises it.
-Opcode `3` is USB-only; BLE returns Unsupported/error `4`.
+Opcode `3` is USB-only.
 Images built without USB mass storage also return Unsupported/error `4`, even when SD storage is present.
 
 Enable requires an initialized card with valid geometry. Return requires the user's assertion that the operating
@@ -592,7 +588,7 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 ### Wireless command rules
 
-Credential staging, test and scan are USB-only; BLE has its restricted control form.
+Credential staging, test and scan are USB-only.
 Wireless capability does not imply that either radio is currently enabled or connected.
 The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
@@ -707,7 +703,7 @@ Error enum: `0` none; `1` malformed flags/unused arguments; `2` missing confirma
 | `25` | Wi-Fi test active | Busy/error `5`, wireless commit `5` or opcodes `6`-`9`, `11` |
 | `26` | Wi-Fi scan active | Busy/error `5`, wireless commit `5` or opcodes `9`, `11`, `12` |
 | `27` | Staging exists but commit flag is clear | Invalid/error `3`, opcode `5` |
-| `28` | USB staging blocks BLE save/reboot | Busy/error `5`, BLE opcodes `2`, `5` |
+| `28` | Reserved legacy BLE staging conflict | Not returned by current firmware |
 | `29` | Reset already scheduled | Busy/error `5`, opcodes `2`-`5` |
 | `30` | Settings write still in progress | Busy/error `5`, opcodes `2`-`11` |
 | `31`-`255` | Reserved | - |
@@ -749,7 +745,6 @@ Every valid-envelope request updates the USB result slot, including invalid and 
 while a settings save is pending or its completed result has not yet been read. In those two states, SET is
 rejected at the USB transfer and leaves the result slot unchanged. GET continues to return Pending while writing;
 after completion it returns the final save result. That result remains in the slot until a later SET is accepted.
-BLE adds its own lock/proof checks and restrictions; see [BLE validation order](bluetooth-le.md#validation-order).
 Hosts MUST reject unknown status/error values and impossible status/error/opcode combinations, not interpret
 them as success.
 
@@ -764,8 +759,7 @@ Failed reset scheduling leaves normal admission available; a failed flash write 
 described in [boot settings](boot-settings.md#transactional-staging).
 For opcodes `9` and `11`, Completed means a test/scan was admitted; Feature `12` owns its outcome.
 
-USB and BLE have separate result slots and transaction IDs; neither replaces the other's result.
-Hosts MUST serialize commands per transport, use nonzero IDs `1`-`255`, and match both ID and opcode.
+Hosts MUST serialize commands, use nonzero IDs `1`-`255`, and match both ID and opcode.
 The device does not enforce ID uniqueness or deduplicate requests.
 A later valid-envelope command replaces that transport's result, and disconnect does not clear the stored slot;
 reset does. A matching ID after reconnect does not establish which client submitted it.
@@ -774,11 +768,9 @@ Timeout or disconnect can leave admission/outcome uncertain. Hosts MUST NOT auto
 or submit further writes on that transport until the uncertainty is resolved by result/device-state inspection.
 GET is non-destructive and never extends or restarts an operation.
 
-### Cross-interface resource arbitration
+### Resource arbitration
 
-USB and BLE callbacks use the same control dispatcher under one application mutex.
-Credential staging and wireless state are device-wide; result slots are transport-specific.
-BLE reboot/save returns Busy/detail `28` while unexpired USB staging exists.
+USB callbacks use the control dispatcher under one application mutex.
 USB wireless commit rejects active tests/scans; staging during a test is Busy.
 These conflicts are rejected, not silently queued for later.
 

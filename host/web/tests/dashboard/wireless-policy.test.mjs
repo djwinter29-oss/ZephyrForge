@@ -66,10 +66,12 @@ test("tested-pair freshness and conflicts block serialization before credentials
   assert.match(wirelessSaveBlockReason({ ...valid, configurationConflict: true }), /changed on the board/);
 });
 
-test("confirmation identity tracks credential revisions without containing credential bytes", () => {
+test("Bluetooth switching does not stage or erase legacy keys", () => {
   const baseline = state();
-  const changed = state({ keyDirty: true, keyRevision: 1, bleKey: "secret-control-key" });
-  assert.notEqual(wirelessSaveIdentity(changed), wirelessSaveIdentity(baseline));
-  assert.equal(wirelessSaveIdentity(changed).includes("secret-control-key"), false);
+  const changed = state({ draft: { ble: false } });
+  assert.equal(wirelessCredentialActions(changed).ble, "preserve");
+  assert.equal(Object.hasOwn(wirelessSaveRequest(changed), "ble_key"), false);
+  assert.equal(wirelessSaveBlockReason(state({ status: { ssid: "saved", ble_enabled: false }, draft: { ble: true } })), null);
+  assert.equal(typeof wirelessSaveIdentity(baseline), "string");
   assert.equal(wirelessSelectedRadios(state({ draft: { wifi: false, ble: true } }), 3), 2);
 });

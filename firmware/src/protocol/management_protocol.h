@@ -33,7 +33,6 @@
 #define ZF_WIRELESS_SIZE 48u /**< Report 12 payload. */
 #define ZF_MEMORY_SIZE 16u /**< Report 13 payload. */
 #define ZF_CONTROL_SIZE 68u /**< Feature 20 control payload. */
-#define ZF_BLE_CONTROL_SIZE 9u /**< BLE control characteristic request/result payload. */
 #define ZF_SCAN_ENTRY_RESULT_SIZE 38u /**< Wi-Fi scan entry in a control result. */
 
 /** Identity extension flag: Report 13 memory inventory is available. */
@@ -164,15 +163,6 @@
 #define ZF_WIFI_SECURITY_PRIVACY 0x01u
 #define ZF_WIFI_SECURITY_WPA 0x02u
 #define ZF_WIFI_SECURITY_RSN 0x04u
-
-/** BLE ATT errors returned by the management characteristics. */
-#define ZF_ATT_ERR_INVALID_OFFSET 0x07u
-#define ZF_ATT_ERR_INVALID_LENGTH 0x0Du
-#define ZF_ATT_ERR_UNLIKELY 0x0Eu
-#define ZF_ATT_ERR_REJECTED 0x80u
-#define ZF_ATT_ERR_ENVELOPE 0x81u
-#define ZF_ATT_ERR_RATE_LIMITED 0x82u
-#define ZF_ATT_ERR_UNAVAILABLE 0x83u
 
 /** Benchmark lifecycle values encoded in Report 11. */
 typedef enum {

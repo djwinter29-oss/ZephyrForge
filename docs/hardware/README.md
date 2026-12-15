@@ -7,7 +7,7 @@ every combination has passed physical tests; see [recorded coverage](../validati
 
 | Board | Dashboard connection | SD options |
 | --- | --- | --- |
-| [ESP32-S3-DevKitC-1 N16R8](#esp32-s3-devkitc-1-n16r8) | USB HID; authenticated BLE | Four-bit SDMMC, SPI, or none |
+| [ESP32-S3-DevKitC-1 N16R8](#esp32-s3-devkitc-1-n16r8) | USB HID; public BLE device information | Four-bit SDMMC, SPI, or none |
 | [Pico, Pico 2](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
 | [Pico W, Pico 2 W](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
 | [Blackpill F411CE, NUCLEO-H753ZI](#stm32-targets) | USB HID | Four-bit SDMMC, SPI, or none |
@@ -29,7 +29,7 @@ from the ESP32-S3 name alone.
 | **UART** | USB-UART bridge, UART0 GPIO43 TX / GPIO44 RX | ROM flashing and console at 115200 baud, 8N1 |
 
 Connect both when flashing and managing from one computer. There is no native USB CDC console.
-Once a Control key is saved over USB, BLE management needs only board power;
+BLE exposes public device information, not management;
 see [wireless setup](../guides/wireless.md).
 
 ### Memory and reserved pins

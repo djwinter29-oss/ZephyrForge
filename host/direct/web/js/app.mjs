@@ -19,7 +19,6 @@ const deviceNavigator = () => /** @type {Navigator & {hid?: import("./transport/
 const environment = {
   get secure() { return Boolean(globalThis.isSecureContext); },
   get hid() { return Boolean(deviceNavigator().hid); },
-  get clipboard() { return navigator.clipboard ?? null; },
   now: () => Date.now(),
 };
 

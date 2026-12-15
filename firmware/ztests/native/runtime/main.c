@@ -220,14 +220,9 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_equal(result_status(), ZF_STATUS_PENDING);
 	uint8_t usb_request[ZF_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
-	uint8_t ble_request[ZF_BLE_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
-	uint8_t ble_result[ZF_BLE_CONTROL_SIZE];
 
 	zf_app_lock();
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
-	zassert_true(zf_control_ble_execute(ble_request, k_uptime_get()));
-	zf_control_ble_get(ble_result);
-	zassert_equal(ble_result[3], ZF_STATUS_BUSY);
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
 	zf_app_unlock();

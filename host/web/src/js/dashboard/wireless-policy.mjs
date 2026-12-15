@@ -20,7 +20,6 @@
  * draft: Partial<Record<Radio, boolean>>,
  * ssid: string,
  * password: string,
- * bleKey: string,
  * configurationConflict: boolean,
  * foreignStage: boolean,
  * awaitingPair: boolean,
@@ -28,9 +27,6 @@
  * wifiAttempt: WifiPair | null,
  * selectedSsidHex: string | null,
  * wifiEdited: boolean,
- * keyDirty: boolean,
- * keyNeedsRegeneration: boolean,
- * keyRevision: number,
  * busy: boolean,
  * wifiCanceling: boolean,
  * wifiCancelError: string | null,
@@ -76,15 +72,13 @@ export function wirelessCredentialActions(state) {
     wifi: wirelessRadioEdited(state, "wifi") && !wirelessRadioOn(state, "wifi") && state.status?.ssid
       ? "erase"
       : wirelessRadioOn(state, "wifi") && state.wifiStage ? "replace" : "preserve",
-    ble: wirelessRadioEdited(state, "ble") && !wirelessRadioOn(state, "ble") && state.status?.ble_key_configured
-      ? "erase"
-      : wirelessRadioOn(state, "ble") && state.keyDirty ? "replace" : "preserve",
+    ble: "preserve",
   };
 }
 
 /** @param {WirelessPolicyState} state */
 export function wirelessDirty(state) {
-  return Boolean(state.wifiAttempt || state.keyDirty
+  return Boolean(state.wifiAttempt
     || Object.values(wirelessCredentialActions(state)).includes("erase")
     || (wirelessRadioEdited(state, "wifi") || wirelessRadioEdited(state, "ble")) && !state.status);
 }
@@ -100,7 +94,6 @@ export function wirelessSaveBlockReason(state) {
   const wifiEdited = wirelessRadioEdited(state, "wifi");
   const bleEdited = wirelessRadioEdited(state, "ble");
   const wifiOn = wirelessRadioOn(state, "wifi");
-  const bleOn = wirelessRadioOn(state, "ble");
   if (state.configurationConflict)
     return "Wireless configuration changed on the board. Discard wireless edits and reload its configuration "
       + "before saving.";
@@ -117,10 +110,7 @@ export function wirelessSaveBlockReason(state) {
     return "Test the connection again or clear the temporary Wi-Fi test before saving.";
   if (wifiOn && state.wifiEdited) return "Network details changed; test the connection again before saving.";
   if (wirelessTestExpired(state)) return "Test credentials expired; test the connection again before saving.";
-  if (state.keyNeedsRegeneration) return "Generate a replacement Control key or disable Bluetooth before saving.";
   if (wifiEdited && wifiOn && !state.status?.ssid && !state.wifiStage) return "Test a network before enabling Wi-Fi.";
-  if (bleEdited && bleOn && !state.status?.ble_key_configured && !state.keyDirty)
-    return "Generate a Control key before enabling Bluetooth.";
   return null;
 }
 
@@ -133,7 +123,7 @@ export function wirelessSelectedRadios(state, saved) {
 /** @param {WirelessPolicyState} state */
 export function wirelessSaveIdentity(state) {
   return JSON.stringify([
-    wirelessCredentialActions(state), state.keyRevision,
+    wirelessCredentialActions(state),
     state.wifiStage?.test_id ?? null, state.wifiStage?.test_generation ?? null,
     state.wifiStage ? wirelessPairBytes(state.wifiStage) : null, wirelessDirty(state),
   ]);
@@ -154,7 +144,5 @@ export function wirelessSaveRequest(state) {
   }
   const credentials = wirelessCredentialActions(state);
   if (credentials.wifi === "erase") { config.ssid = ""; config.password = ""; }
-  if (ble && state.keyDirty) config.ble_key = state.bleKey;
-  else if (credentials.ble === "erase") config.ble_key = "";
   return config;
 }

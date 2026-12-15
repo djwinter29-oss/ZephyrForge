@@ -55,7 +55,7 @@ bindWirelessForm({ ...formOptions, test: async () => ({ remaining_seconds: "600"
 bindWirelessForm({ ...formOptions, cancelTest: async () => true });
 
 /** @type {import("../../web/js/ui/dashboard.mjs").DashboardEnvironment} */
-const environment = { secure: true, hid: true, now: () => 0, clipboard: null };
+const environment = { secure: true, hid: true, now: () => 0 };
 // @ts-expect-error Browser API availability is boolean, not an API object.
 environment.hid = {};
 /** @param {Parameters<typeof mountDashboard>[0]} options */

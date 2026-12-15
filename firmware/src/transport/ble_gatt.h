@@ -1,6 +1,6 @@
 /**
  * @file ble_gatt.h
- * @brief Bluetooth LE management transport; a Bluetooth-less image compiles inline stubs that stay off.
+ * @brief Public Bluetooth LE device information; Bluetooth-less images compile inline stubs that stay off.
  */
 #ifndef ZEPHYRFORGE_BLE_GATT_H
 #define ZEPHYRFORGE_BLE_GATT_H
@@ -12,7 +12,7 @@
 #include "protocol/management_protocol.h"
 
 #if IS_ENABLED(CONFIG_ZF_BLUETOOTH)
-/** Start Bluetooth when the saved switch is on and a Control key is saved. */
+/** Start Bluetooth when the saved switch is on. */
 void zf_ble_gatt_init(bool enabled);
 /** Current Report 12 ble_state value. */
 uint8_t zf_ble_gatt_state(void);

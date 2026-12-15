@@ -9,7 +9,7 @@
 ZephyrForge is a starting point for MCU applications built on Zephyr. It handles board diagnostics, boot settings,
 wireless setup, and optional SD storage. You add your application's peripherals and processing.
 
-The dashboards connect over USB HID; the ESP32-S3 also offers authenticated Bluetooth LE. UART carries console
+The dashboards connect over USB HID; the ESP32-S3 also offers public Bluetooth LE device information. UART carries console
 logs and a diagnostic shell, not dashboard management; Espressif boards also use it for flashing, while Pico boards
 flash UF2 over USB. STM32 boards use SWD for source-build flashing.
 

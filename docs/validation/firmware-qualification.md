@@ -45,8 +45,8 @@ the board, ports, card, network, and test interval; agreement on one action does
 - Use a backed-up, dedicated card containing only expendable test data. Prepare FAT16, FAT32 or exFAT on a computer;
   no check may format or repair a card from firmware. Before changing buses, follow the
   [card power-cycle instruction](../guides/sd-card.md#before-you-start).
-- Provision any required Wi-Fi network and BLE Control key through the existing dashboards. Keep credentials out
-  of logs, screenshots, command lines, and result records. Control-key authentication is not BLE link encryption.
+- Provision any required Wi-Fi network through the existing dashboards. Keep credentials out of logs, screenshots,
+  command lines, and result records.
 
 ## Prepare the run record
 
@@ -212,8 +212,8 @@ The single-copy settings save is not power-loss atomic.
 | --- | --- | --- |
 | Settings-save responsiveness | Save known recoverable settings while measuring save response and concurrent diagnostic-read delay; repeat over each supported management transport | Meet the applicable approved [resource and responsiveness budgets](#resource-and-responsiveness-budgets); record both admission and terminal-result timing |
 | Physical USB reconnect | 50 USB data-cable disconnect and reconnect cycles at idle, retaining UART logs | Same identity; no unexpected board reset; HID reports return within 15 s and remain responsive |
-| BLE reconnect and authentication | With a compatible BLE central, 50 connect, unlock, read, and disconnect cycles; test MTU 23 and a larger negotiated MTU where the central allows it | Advertising resumes; each new connection is locked; old session proofs are unusable; long reads have consistent report layouts |
-| BLE and USB coexistence | Read diagnostics through both transports for 30 minutes; designate only one state-changing client | No mixed or stale long-read snapshots, unexpected resets or ownership changes; recorded management latencies remain within the selected limits |
+| BLE reconnect | With a compatible BLE central, perform 50 connect, public-information read, and disconnect cycles | Advertising resumes; public standard services are readable without pairing; no custom management service appears |
+| BLE and USB coexistence | Read public BLE information and USB diagnostics for 30 minutes | No unexpected resets or ownership changes; recorded USB management latencies remain within the selected limits |
 | Wi-Fi recovery | 20 saved-network reconnects after disabling and re-enabling the AP; exercise unavailable-network and wrong-password tests, then cancel explicitly | Failure visible; scan/test generation preserved; saved-network retry resumes; no credential disclosure |
 | DHCP renewal | Use an AP configured with a short lease; observe at least 3 lease renewals | Connectivity and management recover without reboot; address/state changes match observations |
 | RF coexistence and soak | Run Wi-Fi traffic, BLE reads and USB monitoring for 2 hours, including 20 scans and a long storage run | No reset, stuck test or scan, exhausted connection resources, or persistent transport outage |
@@ -253,8 +253,8 @@ Record the instrumented image hash and configuration. Instrumentation changes me
 latency and recovery checks on the uninstrumented candidate image and record its separate hash.
 Build commands do not authorize installation, debugging, or physical fault tests.
 
-Settings saves erase, program, and verify flash on a dedicated work queue outside the application mutex. USB and
-BLE report Pending while the write runs; BLE clients poll for a terminal result. The main loop wakes on module
+Settings saves erase, program, and verify flash on a dedicated work queue outside the application mutex. USB reports
+Pending while the write runs. The main loop wakes on module
 events and the earliest armed deadline, waiting indefinitely when none is armed; this is not a response-time guarantee.
 Capture the [flash-operation timing entry](../reference/boot-settings.md#saving) with host measurements; it excludes
 lock wait and full transport-response time.

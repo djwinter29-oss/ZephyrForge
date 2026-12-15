@@ -31,7 +31,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     assert.doesNotMatch(settings, /id="settings-note"/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
     assert.match(settings, /id="direct-settings-wifi"[\s\S]*?<option value="configure">Configure…<\/option>/);
-    assert.match(settings, /id="direct-settings-ble"[\s\S]*?<option value="configure">Configure…<\/option>/);
+    assert.doesNotMatch(settings.split('id="direct-settings-ble"')[1].split("</select>")[0], /configure/);
     const board = settings.split('<div class="settings-controls">')[1].split("</div>")[0];
     assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
       ["settings-clock", "direct-settings-wifi", "direct-settings-ble"]);
@@ -39,7 +39,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     assert.doesNotMatch(board, /type="checkbox"/);
     assert.doesNotMatch(settings, /id="direct-wifi-ssid"|id="direct-wifi-password"|id="direct-ble-secret"/);
     assert.match(dashboard, /<dialog[^>]*id="direct-wifi-dialog"/);
-    assert.match(dashboard, /<dialog[^>]*id="direct-ble-dialog"/);
+    assert.doesNotMatch(dashboard, /<dialog[^>]*id="direct-ble-dialog"/);
     assert.doesNotMatch(dashboard, /id="wireless-save"/);
     assert.match(dashboard, /id="direct-configuration-wireless-warning" hidden/);
     assert.match(footer, /id="status-message" role="status" aria-live="polite"/);

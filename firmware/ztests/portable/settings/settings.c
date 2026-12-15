@@ -232,6 +232,34 @@ ZTEST(settings, test_legacy_auth_state_is_accepted_but_new_records_reserve_the_b
 	zassert_equal(0, flash[11]);
 }
 
+ZTEST(settings, test_legacy_key_and_wifi_credentials_survive_load_and_save)
+{
+	uint8_t key[ZF_BLE_KEY_SIZE];
+	uint8_t actual_key[ZF_BLE_KEY_SIZE];
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	char password[ZF_WIFI_PASSWORD_SIZE];
+
+	save_valid_record();
+	memset(key, 0xA5, sizeof(key));
+	memcpy(flash + 109, key, sizeof(key));
+	flash[141] = 1;
+	reseal();
+	write_calls = 0;
+	zf_settings_load();
+	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_source());
+	zassert_equal(0, write_calls);
+	zassert_true(zf_settings_ble_key_configured());
+	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
+	zassert_equal(0, save_settings());
+	zf_settings_load();
+	zf_settings_ble_key(actual_key);
+	zassert_mem_equal(key, actual_key, sizeof(key));
+	zassert_equal(3, zf_settings_wifi_ssid_bytes(ssid));
+	zassert_mem_equal("lab", ssid, 3);
+	zf_settings_wifi_password(password);
+	zassert_str_equal("password", password);
+}
+
 ZTEST(settings, test_save_maps_positive_flash_error_to_eio)
 {
 	write_result = 5;

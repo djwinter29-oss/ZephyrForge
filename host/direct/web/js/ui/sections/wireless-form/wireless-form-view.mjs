@@ -15,14 +15,13 @@ import { queryElement, setText } from "../../dom.mjs";
  * @property {import("./wireless-form.mjs").TestedPair | null} wifiStage
  * @property {number} remainingSeconds
  * @property {string | undefined} selectedSsidHex
- * @property {boolean} keyDirty
  * @property {string | null} saveBlockReason
  */
 
 /** @brief Render provisioning controls and the temporary-test summary from one snapshot.
  * @param {WirelessFormView} view */
 export function renderWirelessForm({
-  available, wirelessReady, radioReady, status, form, wifiStage, remainingSeconds, selectedSsidHex, keyDirty,
+  available, wirelessReady, radioReady, status, form, wifiStage, remainingSeconds, selectedSsidHex,
   saveBlockReason, persistent = true,
 }) {
   /** @param {string} id */
@@ -46,10 +45,7 @@ export function renderWirelessForm({
   }
   const wifiOn = option("direct-settings-wifi", "1");
   if (wifiOn) wifiOn.disabled ||= Boolean(status && !wifiStage && !status.ssid);
-  const bleOn = option("direct-settings-ble", "1");
-  if (bleOn) bleOn.disabled ||= Boolean(status && !keyDirty && !status.ble_key_configured);
-  for (const id of ["direct-wifi-scan", "direct-wifi-other", "direct-wifi-connect", "direct-ble-generate",
-    "direct-ble-copy"]) {
+  for (const id of ["direct-wifi-scan", "direct-wifi-other", "direct-wifi-connect"]) {
     queryElement(`button#${id}`).disabled = !wirelessReady || blocked;
   }
   queryElement("button#direct-wifi-connect").disabled ||= !queryElement("input#direct-wifi-ssid").value;
@@ -64,8 +60,6 @@ export function renderWirelessForm({
     button.setAttribute("aria-pressed", String(selectedSsidHex !== undefined
       && button.dataset.ssidHex === selectedSsidHex));
   }
-  queryElement("button#direct-ble-copy").disabled ||= !queryElement("input#direct-ble-secret").value;
-  for (const id of ["direct-ble-generate", "direct-ble-copy"]) queryElement(`button#${id}`).disabled ||= !persistent;
   const summary = el("direct-wireless-summary");
   const summaryText = form.phase === "cancelFailed"
     ? `Could not clear the temporary Wi-Fi test: ${form.cancelError}. ${form.cancelNeedsReconnect

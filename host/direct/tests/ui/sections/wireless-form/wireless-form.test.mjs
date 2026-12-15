@@ -7,7 +7,7 @@ import { bindWirelessForm } from "../../../../web/js/ui/sections/wireless-form/w
 import { createDocument } from "../../../support/dom.mjs";
 import { OP } from "../../../../web/js/protocol/constants.mjs";
 
-test("failed replacement-key Save can be abandoned by disabling Bluetooth", async () => {
+test("disabling Bluetooth preserves a legacy key", async () => {
   const previous = globalThis.document;
   const { document, element: el, fire } = createDocument();
   globalThis.document = document;
@@ -20,20 +20,11 @@ test("failed replacement-key Save can be abandoned by disabling Bluetooth", asyn
       ssid: "", wifi_enabled: false, ble_enabled: true, ble_key_configured: true,
     } });
     el("#direct-settings-ble").value = "1";
-    await fire("#direct-ble-generate", "click");
-    form.finish(null, "Save failed");
-    assert.equal(form.canSave(), false);
-    assert.throws(() => form.request(), { message: form.saveBlockReason() });
-    assert.equal(el("#direct-wireless-summary").textContent, form.saveBlockReason());
-    await fire("#direct-settings-ble", "focus");
     el("#direct-settings-ble").value = "0";
-    await fire("#direct-settings-ble", "input");
-    await fire("#direct-settings-ble", "change");
     assert.equal(form.canSave(), true);
     assert.equal(form.saveBlockReason(), null);
-    assert.equal(form.dirty(), true);
-    assert.equal(form.request().ble_key, "");
-    assert.equal(el("#direct-ble-secret").value, "");
+    assert.equal(form.dirty(), false);
+    assert.equal(form.request(), null);
   } finally { form.dispose(); globalThis.document = previous; }
 });
 
@@ -185,13 +176,7 @@ test("radio switches follow readiness and expired test credentials block saving"
     assert.equal(el("direct-settings-wifi").disabled, false);
     assert.equal(el("direct-settings-wifi").label.hidden, false);
     const bleOn = () => el("direct-settings-ble").options.find(option => option.value === "1");
-    assert.equal(bleOn().disabled, true, "Bluetooth cannot be enabled without a saved or staged key");
-    Object.defineProperty(globalThis, "crypto",
-      { configurable: true, value: { getRandomValues: bytes => bytes.fill(1) } });
-    await fire("#direct-ble-generate", "click");
-    assert.equal(bleOn().disabled, false);
-    assert.equal(el("direct-settings-ble").value, "1", "generating a key enables Bluetooth");
-    assert.equal(Object.hasOwn(form.request(), "tcp_cli_enabled"), false, "ZephyrForge has no TCP CLI switch");
+    assert.equal(bleOn().disabled, false, "Bluetooth does not need a key");
     el("direct-settings-ble").value = "0";
     form.update();
     ready = false;
@@ -393,19 +378,17 @@ test("obsolete cancellation and clipboard completions cannot mutate a reset wire
         const { document, element, fire } = createDocument();
         globalThis.document = document;
         const el = id => element(`#${id}`);
-        let resolve, reject, resolveCopy, rejectCopy, notifications = 0;
+        let resolve, reject, notifications = 0;
         const form = bindWirelessForm({
           ready: () => true, supported: () => true, changed: () => notifications++,
           test: async () => ({ ipv4: "192.0.2.2", remaining_seconds: 600 }),
           cancelTest: () => new Promise((ok, fail) => { resolve = ok; reject = fail; }),
-          clipboard: { writeText: () => new Promise((ok, fail) => { resolveCopy = ok; rejectCopy = fail; }) },
         });
         el("direct-settings-wifi").value = "1";
         el("direct-settings-ble").value = "0";
         form.update({ wireless: { ssid: "saved", wifi_enabled: true } });
         el("direct-wifi-ssid").value = "tested";
         await fire("#direct-wifi-connect", "click");
-        const copying = fire("#direct-ble-copy", "click");
         if (trigger === "disable") {
           el("direct-settings-wifi").focus();
           el("direct-settings-wifi").value = "0";
@@ -416,16 +399,13 @@ test("obsolete cancellation and clipboard completions cannot mutate a reset wire
         const afterReset = notifications;
         // A newer lifecycle may already have opened its own dialog.
         el("direct-wifi-dialog").open = trigger !== "disable";
-        el("direct-ble-status").textContent = "new lifecycle";
         const radio = el("direct-settings-wifi").value;
-        if (outcome === "resolve") { resolve(); resolveCopy(); }
-        else { reject(new Error("old connection failed")); rejectCopy(new Error("old clipboard failure")); }
-        await copying;
+        if (outcome === "resolve") resolve();
+        else reject(new Error("old connection failed"));
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(el("direct-wifi-dialog").open, trigger !== "disable", `${trigger}/${outcome}: dialog`);
         assert.equal(el("direct-settings-wifi").value, radio, `${trigger}/${outcome}: radio`);
         assert.equal(notifications, afterReset, `${trigger}/${outcome}: notification`);
-        assert.equal(el("direct-ble-status").textContent, "new lifecycle", `${trigger}/${outcome}: clipboard`);
         assert.equal(form.operationBusy(), false);
         form.dispose();
       }

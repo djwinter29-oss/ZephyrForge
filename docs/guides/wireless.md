@@ -6,12 +6,12 @@ Wireless features depend on the board:
 
 | Board | Wi-Fi setup | Bluetooth LE |
 | --- | --- | --- |
-| ESP32-S3 | Scan, test, and save over USB | Provision a Control key over USB |
+| ESP32-S3 | Scan, test, and save over USB | Public device information |
 | Pico W / Pico 2 W | USB-controlled scans and temporary joins | Not supported |
 | Pico / Pico 2 | No radio | Not supported |
 
 Radio switches default to enabled where supported. Wi-Fi needs saved credentials for an automatic boot-time join;
-BLE needs a saved Control key before it advertises. An enabled switch is not evidence of a working connection.
+BLE advertises public information without a key. An enabled switch is not evidence of a working connection.
 
 A default Pico W image reads settings at boot but cannot save them. Wi-Fi credentials entered in the dashboard stay in RAM and are
 discarded on cancellation, expiry, or reset. The release image uses the driver's Australia country default.
@@ -21,7 +21,7 @@ Use a locally built image configured for your regulatory region before enabling 
 ## Open radio settings
 
 On ESP32-S3 or Pico W, connect over USB and use **Configure Board** under **Boot configuration** in Python/.NET or open **Board configuration**
-in Direct. Choose **Configure…** beside the radio. This opens provisioning without changing the next-boot switch.
+in Direct. Choose **Configure…** beside Wi-Fi to provision without changing the next-boot switch.
 
 ## Wi-Fi
 
@@ -44,19 +44,17 @@ before starting another. If a scan times out without a completion result, reboot
 
 ## Bluetooth LE
 
-On ESP32-S3, choose **Generate key** over USB, copy the Control key to a password manager, then choose
-**Save&Reboot**. The board never returns the key.
-
-The dashboards can provision a key over USB, but do not provide a BLE client.
-See the [BLE specification](../reference/bluetooth-le.md) for authentication and the
+On ESP32-S3, enable or disable Bluetooth in board configuration and choose **Save&Reboot**.
+The dashboards do not provide a BLE client; management remains USB-only.
+See the [BLE specification](../reference/bluetooth-le.md) for the public services and the
 [security boundaries](../reference/security.md#management-links) before connecting.
 
 ## Save settings
 
 **Save&Reboot** commits boot settings and staged credentials, then reboots after a verified save.
 Safely eject and [return an exported SD card](sd-card.md#export-or-return-a-card) before saving.
-Radio switches and saved credentials take effect at the next boot. If a radio has saved credentials, disabling it
-in a successful dashboard save clears those credentials; enabling it again requires provisioning them again.
+Radio switches and saved credentials take effect at the next boot. Disabling Wi-Fi in a successful dashboard save
+clears its saved credentials; enabling it again requires provisioning them again. Bluetooth has no credentials.
 Dashboard saves can change radio switches.
 
 The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
@@ -76,7 +74,6 @@ a temporary test join.
 
 A failed replacement test invalidates the previous tested pair. Save stays blocked until another test succeeds
 or cancellation clears the temporary credentials. If cancellation fails, the dialog stays open until clearing is
-confirmed. A failed replacement-key save wipes submitted key text; regenerate it or disable Bluetooth to abandon
-the replacement, subject to the [credential-deletion policy](#save-settings).
+confirmed.
 
 The form shows why Save is blocked. The same eligibility checks run again when confirming an action.

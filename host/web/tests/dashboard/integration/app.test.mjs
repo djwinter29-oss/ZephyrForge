@@ -560,9 +560,8 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   assert.deepEqual(testedWireless.at(-1), { ssid: "edited-network", password: "edited-passphrase" });
   assert.equal(elements.get("#settings-save").disabled, false);
   assert.equal(elements.get("#settings-save").disabled, false, "staged wireless settings enable combined save");
-  configureRadio("ble");
-  handlers.get("#ble-generate:click")();
-  assert.match(elements.get("#ble-secret").value, /^[0-9a-f]{64}$/);
+  elements.get("#settings-ble").value = "1";
+  handlers.get("#settings-ble:change")();
   handlers.get("#settings-save:click")();
   assert.equal(elements.get("#configuration-wireless-warning").hidden, false);
   assert.ok(elements.get("#configuration-dialog").getAttribute("aria-describedby")
@@ -577,13 +576,9 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   assert.equal(wirelessSettings.length, 1);
   assert.match(elements.get("#wifi-status").textContent, /Storage busy/);
   assert.match(elements.get("#settings-note").textContent, /Save failed: Storage busy/);
-  assert.equal(elements.get("#settings-save").disabled, true, "a rejected key save requires regeneration before retry");
-  assert.match(elements.get("#settings-save").title, /Generate a replacement/);
+  assert.equal(elements.get("#settings-save").disabled, false, "a known rejection permits an explicit retry");
   assert.equal(elements.get("#wifi-password").value, "");
-  assert.equal(elements.get("#ble-secret").value, "");
   state.wirelessFailure = 0;
-  handlers.get("#ble-generate:click")();
-  assert.equal(elements.get("#settings-save").disabled, false, "regeneration makes the rejected save retryable");
   handlers.get("#settings-save:click")();
   const saving = handlers.get("#confirm-configuration:click")();
   assert.equal(elements.get("#board-select").disabled, true);
@@ -619,7 +614,6 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   assert.equal(wirelessSettings.length, 3);
   await switchBoard("board-a");
   assert.equal(elements.get("#wifi-password").value, "");
-  assert.equal(elements.get("#ble-secret").value, "");
   const firstBoard = boardStatuses.get("board-a");
   state.wirelessStatus = null;
   firstBoard.hardware.capabilities |= 128;

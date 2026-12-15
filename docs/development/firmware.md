@@ -43,8 +43,7 @@ encoding management reports. Radio-switch bits and the SSID limit are wire value
 credential storage sizes, and `app/capabilities.h` derives the radios built into the image.
 
 `app/` owns startup, runtime synchronization, version and build capabilities. Kconfig selects target features;
-portable test definitions exercise the same feature gates. A helper lives beside its only consumer, as SHA-256 does
-beside Bluetooth authentication, until a second owner needs it. `drivers/` holds implementations of Zephyr APIs.
+portable test definitions exercise the same feature gates. `drivers/` holds implementations of Zephyr APIs.
 
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
@@ -55,7 +54,7 @@ beside Bluetooth authentication, until a second owner needs it. `drivers/` holds
 | `src/protocol/` | Wire layouts, shared payload types and stateless report encoding |
 | `src/settings/` | Portable boot-settings record; separate flash read and async write adapters |
 | `src/platform/` | Board facts (UID, reset cause, snapshots, reboot), per-SoC clock and memory inventory, and LED |
-| `src/transport/` | USB device/HID and MSC integration (`usb_*`); BLE GATT, authentication and SHA-256 (`ble_*`, `sha256`) |
+| `src/transport/` | USB device/HID and MSC integration; public BLE GATT and SHA-256 |
 | `src/wifi/` | Station lifecycle, driver adapter that hides vendor event differences, portable policy/scan handling |
 | `src/storage/` | SD ownership policy, worker/admission and disk/FAT media lifecycle |
 | `src/benchmark/` | Portable benchmark engine, request/status service and FatFs media adapter |
@@ -72,7 +71,7 @@ checks live at `tests/hardware/`.
 Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
 Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
 Keep board wiring in overlays, not runtime board code. Portable modules must not depend on transport implementations;
-USB and BLE both consume the shared protocol. Disabled-service stubs belong in their service header rather than
+USB consumes the management protocol. Disabled-service stubs belong in their service header rather than
 inside a particular board's hooks. Add a module as one `CONFIG_ZF_*` symbol that selects its Zephyr subsystems,
 as described in [optional modules](firmware-build.md#optional-modules); do not add a second switch for it.
 The Pico W random source is suitable for noncryptographic network identifiers only; authentication challenges
@@ -116,7 +115,7 @@ They use ztest and, where needed, Zephyr's FFF. The default run includes all por
 exercises the benchmark cases with alternative alignment and transfer sizes.
 
 The suites cover control admission and results, report layouts, storage ownership, benchmark cancellation,
-credential staging, authentication, settings records, board facts, Wi-Fi policy, and SDIO encoding. They compile
+credential staging, settings records, board facts, Wi-Fi policy, and SDIO encoding. They compile
 production portable modules as C11 with warnings treated as errors. Flash and media operations use test doubles;
 the tests do not mount, format, or write a real card.
 

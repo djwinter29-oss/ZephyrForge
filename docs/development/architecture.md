@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) / Development / Architecture
 
-USB HID and BLE feed the same control dispatcher. Slow radio and storage operations run outside the management
+USB HID feeds the control dispatcher; BLE exposes public device information only. Slow radio and storage operations run outside the management
 loop's application lock, including settings flash writes. This page explains the service boundaries
 and concurrency rules. For source layout and tests, use [firmware development](firmware.md).
 
@@ -40,8 +40,8 @@ flowchart LR
     SSH["SSH diagnostic client"] -->|SSH over Wi-Fi| Console
 ```
 
-USB HID and BLE share ZephyrForge report payloads and Control semantics, defined by the
-[USB HID](../reference/usb-hid.md) and [Bluetooth LE](../reference/bluetooth-le.md) specifications.
+The [USB HID](../reference/usb-hid.md) and [Bluetooth LE](../reference/bluetooth-le.md) specifications define
+their separate interfaces.
 
 The diagram shows the full ESP32-S3 configuration. Board and feature selections can remove links and services;
 the [board guide](../hardware/README.md) lists available connections, and the platform table below identifies
@@ -53,12 +53,11 @@ their driver integration.
 | --- | --- |
 | Application lifecycle | Boot order, application synchronization, event wakeups and bounded service polling |
 | Board integration | UID/serial, reset cause, hardware snapshots and delayed reboot |
-| Control dispatcher | Command validation and execution shared by USB and BLE, with separate result slots |
+| Control dispatcher | USB command validation and execution |
 | Management report composition | Gather hardware/service snapshots and merge saved configuration policy |
 | Protocol encoding | Shared payload types and stateless wire encoding; no live service reads |
 | Credential staging | Expiring candidate settings and their test/commit state |
-| USB HID and BLE | Transport framing, read snapshots, publication/polling, and connection lifecycle |
-| BLE authentication | Session unlock and per-command HMAC proofs |
+| USB HID and BLE | USB management reports and public BLE device information and connection lifecycle |
 | Wi-Fi | Saved-network joins, candidate tests and scans |
 | Diagnostic shells | Native UART and authenticated SSH inspection without application mutations ([console](../guides/console.md)) |
 | Telemetry | CPU load, temperature and clock sampling |
@@ -87,7 +86,7 @@ the [settings reference](../reference/boot-settings.md) defines its lifecycle an
 ### Build-time composition
 
 Board selection defines hardware identity and wiring; feature selection defines which services are linked.
-Shared report encoding and control policy are independent of USB and BLE transport implementations.
+Report encoding and control policy are independent of USB framing.
 Kconfig owns target module selection; portable build definitions exercise the same feature gates in unit tests.
 Wi-Fi and BLE expose type-safe inline stubs when their Kconfig modules are omitted. Advertised radio support follows
 the built services rather than the physical board's possible radios. Runtime radio switches cannot restore omitted
@@ -110,8 +109,8 @@ time, and initial SD setup/mount duration. No card self-test or file write runs 
 
 ### Threads and locking
 
-USB callbacks run in the USB stack thread and BLE callbacks in the Bluetooth thread. Both call the same control
-dispatcher. After boot initialization, shared control, settings, staging and BLE session state use the recursive
+USB callbacks run in the USB stack thread and BLE callbacks in the Bluetooth thread. After boot initialization,
+shared control, settings, staging and BLE connection state use the recursive
 application mutex. Wi-Fi owns a separate mutex; callers do not access its state directly.
 
 When locks must be nested, acquire the application mutex before a service-state mutex. The storage worker may
@@ -121,8 +120,7 @@ Keep this order when adding cross-service calls.
 
 - **Settings saves** are owned by the settings service. It prepares the record under the application mutex, then
   erases, writes, and verifies flash on a dedicated low-priority work queue without it. USB reports Pending until
-  completion and holds the final result until read. The BLE write response acknowledges admission; clients poll its
-  result until terminal. Module events wake the main loop, which services the earliest armed deadline and waits
+  completion and holds the final result until read. Module events wake the main loop, which services the earliest armed deadline and waits
   indefinitely when none is armed. This is not a response-time guarantee. The
   [flash-operation timing log](../reference/boot-settings.md#saving) excludes lock wait and full callback latency;
   save responsiveness and contention have not been hardware-qualified.

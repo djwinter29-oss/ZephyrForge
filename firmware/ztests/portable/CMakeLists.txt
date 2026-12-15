@@ -6,7 +6,7 @@ set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
 target_sources(app PRIVATE benchmark/benchmark_engine.c ${ZF_ROOT}/src/benchmark/benchmark_engine.c)
 if(NOT ZF_TEST_BENCHMARK_ONLY)
   target_sources(app PRIVATE wifi/wifi_policy.c wifi/wifi_scan_table.c management/credential_stage.c
-    transport/sha256.c transport/ble_auth.c drivers/sdio_codec.c protocol/report_codec.c
+    transport/sha256.c drivers/sdio_codec.c protocol/report_codec.c
     storage/storage_policy.c settings/settings.c
     ${ZF_ROOT}/src/wifi/wifi_policy.c
     ${ZF_ROOT}/src/wifi/wifi_scan_table.c
@@ -15,8 +15,7 @@ if(NOT ZF_TEST_BENCHMARK_ONLY)
     ${ZF_ROOT}/src/protocol/report_codec.c
     ${ZF_ROOT}/src/storage/storage_policy.c
     ${ZF_ROOT}/src/settings/settings.c
-    ${ZF_ROOT}/src/transport/sha256.c
-    ${ZF_ROOT}/src/transport/ble_auth.c)
+    ${ZF_ROOT}/src/transport/sha256.c)
 endif()
 target_include_directories(app PRIVATE ${ZF_ROOT}/src)
 target_compile_definitions(app PRIVATE CONFIG_ZF_SETTINGS_SAVE=1)

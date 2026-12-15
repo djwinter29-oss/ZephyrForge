@@ -75,8 +75,7 @@ export const UI_TEXT = Object.freeze({
       + "verify the host cache is flushed.",
   /** @param {boolean} enabled */
   storageConfirm: enabled => enabled ? "Enable USB drive" : "I have safely ejected",
-  wirelessSaveWarning: "Wi-Fi and Bluetooth credentials are saved with these settings. Keep a copy of "
-    + "the Control key; it cannot be read back. Flash credentials are not encrypted.",
+  wirelessSaveWarning: "Wi-Fi credentials are not encrypted in flash.",
   /** @param {number | null} clock @param {boolean | null} wifiEnabled @param {boolean} bleEnabled */
   configurationProfile(clock, wifiEnabled, bleEnabled) {
     return `System clock: ${clock ? `${clock} MHz` : "Default"}.`
