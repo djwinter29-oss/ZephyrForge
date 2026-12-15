@@ -2,48 +2,38 @@
 
 ## Start here
 
-- **New board:** [Get a board running](getting-started.md) takes you from image selection to live telemetry.
-- **Firmware already installed:** [Choose a dashboard](guides/dashboards/README.md), then
-  [connect and use it](guides/dashboard-use.md).
-- **Building an application:** [Build firmware](development/firmware-build.md), then use
-  [firmware development](development/firmware.md) for extension points and tests.
+- **New board:** [Get a board running](getting-started.md).
+- **Firmware installed:** [Choose a dashboard](guides/dashboards/README.md) and
+  [connect to your board](guides/dashboard-use.md).
+- **Developing firmware:** [Build an image](development/firmware-build.md), then
+  [develop and test](development/firmware.md).
 
-## Use a board
+## Documentation ownership
 
-| Task | Read |
-| --- | --- |
-| Identify a board, connector, or reserved pin | [Boards and connections](hardware/README.md) |
-| Install or replace firmware | [Flash firmware](guides/flashing.md) |
-| Read status, save settings, or recover a command | [Use a dashboard](guides/dashboard-use.md) |
-| Prepare a card, export it over USB, or run a benchmark | [Use an SD card](guides/sd-card.md) |
-| Set up Wi-Fi or Bluetooth | [Wireless setup](guides/wireless.md) |
-| Read logs or open a diagnostic terminal | [Diagnostic shells](guides/console.md) |
+The [ownership map](ownership.md) identifies the authoritative home for each topic.
 
-## Build and develop
+## Browse documentation
 
-| Task | Read |
-| --- | --- |
-| Understand services, startup, and locking | [Firmware architecture](development/architecture.md) |
-| Build an image or enable/disable modules | [Firmware builds](development/firmware-build.md) |
-| Add firmware behavior and run its tests | [Firmware development](development/firmware.md) |
-| Change a host or dashboard and run its checks | [Host development](development/host-tools.md) |
-| Package and publish a release | [Release procedure](development/releases.md) |
-| Submit a change | [Contributing](../CONTRIBUTING.md) |
+### Use a board
 
-## Look up a contract
+[Boards and connections](hardware/README.md), [Flashing](guides/flashing.md),
+[Dashboards](guides/dashboards/README.md), [SD cards](guides/sd-card.md), [Wireless](guides/wireless.md),
+[Diagnostic shells](guides/console.md)
 
-These pages own exact fields, APIs, and error semantics; operating instructions stay in the guides above.
+### Develop and release
 
-| Contract | Contents |
-| --- | --- |
-| [USB HID](reference/usb-hid.md) | Device discovery, report layouts, commands, and host validation |
-| [Bluetooth LE](reference/bluetooth-le.md) | Public advertising and standard device information |
-| [Dashboard HTTP API](reference/http-api.md) | Python/.NET routes, JSON fields, responses, and errors |
-| [Boot settings](reference/boot-settings.md) | Defaults, record format, load/save API, and flash safety |
-| [SD storage](reference/sd-storage.md) | Driver configuration, mount lifecycle, ownership, and benchmark execution |
-| [Security boundaries](reference/security.md) | Management links, local hosts, and stored credentials |
+[Architecture](development/architecture.md), [Firmware builds](development/firmware-build.md),
+[Firmware development](development/firmware.md), [Host development](development/host-tools.md),
+[Releases](development/releases.md)
 
-## Check what has been tested
+### Contracts
 
-- [Validation and qualification](validation/README.md) - board coverage, open gaps, and dated records.
-- [Firmware qualification procedure](validation/firmware-qualification.md) - how to run and record target checks.
+[USB HID](reference/usb-hid.md), [Bluetooth LE](reference/bluetooth-le.md),
+[Dashboard HTTP API](reference/http-api.md), [Boot settings](reference/boot-settings.md),
+[SD storage](reference/sd-storage.md), [Security](reference/security.md)
+
+### Validation
+
+[Evidence and gaps](validation/README.md), [Firmware qualification](validation/firmware-qualification.md)
+
+For contributing and documentation conventions, see [Contributing](../CONTRIBUTING.md).

@@ -178,8 +178,7 @@ internal sealed class ZephyrForgeHid : IHidClient
 
     public void SetMsc(bool enabled, bool confirmEjected)
     {
-        if ((Configuration().BoardFlags & HidProtocol.BoardFlagMsc) == 0)
-            throw new BoardStateException("USB mass storage is unavailable on this firmware");
+        EnsureCapability(HidProtocol.CapabilityMsc, "USB mass storage");
         if (!enabled && !confirmEjected)
             throw new ArgumentException("Safely eject the USB drive before confirming return to firmware");
         var arguments = new byte[64];

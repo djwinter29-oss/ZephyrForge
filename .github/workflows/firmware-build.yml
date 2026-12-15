@@ -94,6 +94,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash zephyrforge/tools/firmware/build.sh --board "$BOARD" --storage "$STORAGE"
 
+      - name: Configure manual Pico W examples
+        if: matrix.board == 'pico_w' && matrix.storage == 'sd-spi'
+        run: |
+          sdk="$(sed -n 's/^ZEPHYR_SDK_INSTALL_DIR:[^=]*=//p' "$FIRMWARE_BUILD/CMakeCache.txt")"
+          test -n "$sdk"
+          printf 'CONFIG_WHD_WIFI_COUNTRY="WHD_COUNTRY_UNITED_STATES"\n' > "$RUNNER_TEMP/pico-country.conf"
+          for profile in sdmmc sd_spi; do
+            zephyrforge/.venv/bin/python -m west build --cmake-only -b rpi_pico/rp2040/w zephyrforge/firmware \
+              -d "$RUNNER_TEMP/pico-w-$profile" -- \
+              -DZEPHYR_SDK_INSTALL_DIR="$sdk" \
+              -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
+              -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay"
+          done
+
       - name: Check settings writer selection
         run: |
           config="$FIRMWARE_BUILD/zephyr/.config"

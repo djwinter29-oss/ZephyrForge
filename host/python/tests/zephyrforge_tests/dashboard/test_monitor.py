@@ -86,11 +86,17 @@ class MonitorCommandTests(unittest.TestCase):
 
     def test_msc_handoff_invalidates_receipts_and_requires_idle_ownership_before_reboot(self):
         self.monitor._snapshot.update({
+            "hardware": {"capabilities": 0xd6},
             "board_configuration": {"board_flags": 0x45},
             "memory": {"sample_valid": True, "initialized": True,
                        "msc": {"enabled": False, "transition_pending": False}},
         })
         self.client.set_msc.return_value = {"status": "completed", "opcode": 3}
+        self.monitor._snapshot["hardware"]["capabilities"] = 0x96
+        with self.assertRaises(BoardConflict):
+            self.monitor.set_msc(True)
+        self.client.set_msc.assert_not_called()
+        self.monitor._snapshot["hardware"]["capabilities"] = 0xd6
         self.monitor.set_msc(True)
         self.assertTrue(self.monitor.snapshot()["storage_stale"])
         with self.assertRaises(BoardConflict):

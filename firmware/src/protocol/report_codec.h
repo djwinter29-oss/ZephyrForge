@@ -42,7 +42,7 @@ typedef struct {
 	uint8_t reset_cause; /**< Boot-sampled reset reason in the management wire enum. */
 	bool card_detect_available; /**< A physical card-present GPIO is allocated. */
 	uint8_t card_detect_gpio; /**< Board card-present input, valid when allocated. */
-	bool msc_supported; /**< Native USB mass-storage class is enabled. */
+	bool msc_supported; /**< USB mass-storage ownership control is available. */
 	bool led_available; /**< Addressable RGB LED is allocated in hardware configuration. */
 	uint8_t led_gpio; /**< LED data pin, valid when allocated. */
 	uint8_t storage_gpios[6]; /**< Native CLK/CMD/DAT0-DAT3 or SPI SCK/MOSI/MISO/CS/255/255. */

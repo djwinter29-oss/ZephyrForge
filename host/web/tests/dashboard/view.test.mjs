@@ -222,7 +222,7 @@ test("server dashboard retains storage visibility through stale reports without 
 test("card details survive stale benchmark admission without enabling storage operations", () => withDocument(el => {
   renderServerStatus({ connected: false });
   const state = snapshot();
-  state.hardware.capabilities |= 32;
+  state.hardware.capabilities |= 32 | 64;
   state.board_configuration = { board_flags: 64 };
   state.self_test_stale = false;
   state.self_test = { active: false, state: "idle" };

@@ -7,7 +7,7 @@
  * descriptor-declared request facts (protocol/opcodes.mjs), never credentials; anything else fails closed.
  */
 import { buildControlRequest, decodeControlResult } from "../protocol/codec.mjs";
-import { CAP, CONFIG_FLAGS, OP, REPORT, RESULT } from "../protocol/constants.mjs";
+import { CAP, OP, REPORT, RESULT } from "../protocol/constants.mjs";
 import { hasExactKeys, inRange, OPCODES } from "../protocol/opcodes.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
 import { commandBlocked, commandPending } from "../state/selectors.mjs";
@@ -228,8 +228,7 @@ export class Commands {
     if (!hardware) throw new BoardError(REASON.COMMAND_BLOCKED);
     const descriptor = OPCODES[opcode];
     const bit = descriptor?.capability ?? 0;
-    const legacyMsc = opcode === OP.MSC && ((s.state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC);
-    if (bit && !(hardware.capabilities & bit) && !legacyMsc) {
+    if (bit && !(hardware.capabilities & bit)) {
       throw new BoardError(REASON.CAPABILITY_UNAVAILABLE);
     }
     const transaction = this.transaction % 255 + 1;

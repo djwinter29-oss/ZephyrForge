@@ -8,6 +8,7 @@
 
 static uint8_t flash[ZF_SETTINGS_RECORD_SIZE];
 static int read_result;
+static int read_calls;
 static int write_result;
 static int write_calls;
 static bool defer_write;
@@ -31,6 +32,7 @@ void zf_app_unlock(void)
 
 int zf_settings_flash_read(uint8_t *record, size_t size)
 {
+	++read_calls;
 	zassert_equal(sizeof(flash), size);
 	memcpy(record, flash, size);
 	return read_result;
@@ -131,6 +133,7 @@ static void before(void *fixture)
 	queued_done = NULL;
 	erase_flash();
 	zf_settings_load();
+	read_calls = 0;
 	write_calls = 0;
 }
 
@@ -298,10 +301,28 @@ ZTEST(settings, test_decode_rejects_unterminated_password_field)
 
 ZTEST(settings, test_unchanged_save_does_not_write_flash)
 {
+	uint8_t original[sizeof(flash)];
+
+	memcpy(original, flash, sizeof(original));
 	save_result = -EINPROGRESS;
 	zassert_equal(ZF_SETTINGS_SAVE_UNCHANGED, zf_settings_save_async(save_done));
 	zassert_equal(-EINPROGRESS, save_result);
+	zassert_equal(0, read_calls);
 	zassert_equal(0, write_calls);
+	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_source());
+	zassert_mem_equal(original, flash, sizeof(flash));
+
+	flash[0] = 0;
+	zf_settings_load();
+	read_calls = 0;
+	memcpy(original, flash, sizeof(original));
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_source());
+	zassert_equal(ZF_SETTINGS_SAVE_UNCHANGED, zf_settings_save_async(save_done));
+	zassert_equal(-EINPROGRESS, save_result);
+	zassert_equal(0, read_calls);
+	zassert_equal(0, write_calls);
+	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_source());
+	zassert_mem_equal(original, flash, sizeof(flash));
 }
 
 ZTEST(settings, test_async_save_keeps_confirmed_values_visible_while_writing)

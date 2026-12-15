@@ -27,9 +27,11 @@ test("RGB controls require fresh known colour and remain independent of storage"
 });
 
 test("MSC controls require advertised support, initialized hardware, and settled ownership", () => {
-  const supported = { ...ready, board_configuration: { board_flags: 0x45 } };
+  const supported = { ...ready, hardware: { capabilities: 0xd6 }, board_configuration: { board_flags: 0x45 } };
   assert.equal(operationState(ready).canEnableMsc, false);
+  assert.equal(operationState({ ...ready, board_configuration: { board_flags: 0x45 } }).canEnableMsc, false);
   assert.equal(operationState(supported).canEnableMsc, true);
+  assert.equal(operationState({ ...supported, board_configuration: { board_flags: 0 } }).canEnableMsc, true);
   assert.equal(operationState(supported).canReturnMsc, false);
   const owned = { ...supported, memory: { initialized: false, sample_valid: false },
     msc: { enabled: true, transition_pending: false } };
@@ -41,7 +43,7 @@ test("MSC controls require advertised support, initialized hardware, and settled
 });
 
 test("benchmark gates require capability and freshness, but cancel allows busy storage", () => {
-  const state = { ...ready, hardware: { capabilities: 0xb6 },
+  const state = { ...ready, hardware: { capabilities: 0xf6 },
     filesystem_format: "fat32",
     board_configuration: { board_flags: 0x45 },
     self_test: { active: false }, self_test_stale: false, settings_supported: true,

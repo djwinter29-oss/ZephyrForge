@@ -8,8 +8,9 @@ For tooling or image compatibility, use [record format](#record-format) and [fla
 ## Scope and conventions
 
 The device keeps a small set of **next-boot settings** in one flash record: the CPU clock profile, the Wi-Fi and BLE
-switches, and the private wireless credentials. They are changed at runtime, saved as one verified record, and take
-effect only at the next boot. The wire encoding is HID Feature report `2` and Feature report `20` opcode `5` in the
+switches, and the private wireless credentials. Changed settings are saved as one verified record and take effect
+only at the next boot; an unchanged save does not access flash. The wire encoding is HID Feature report `2` and
+Feature report `20` opcode `5` in the
 [USB HID specification](usb-hid.md).
 For provisioning steps, use the [wireless guide](../guides/wireless.md).
 
@@ -42,8 +43,8 @@ clocks respectively, and mask out both radio switches.
 ## RAM copy lifecycle
 
 The settings service keeps three RAM copies: **staged** (what setters change), **saved** (the last record loaded or
-confirmed), and **boot** (what was loaded for this boot). One save commits the full CRC-checked record through the
-flash API, not Zephyr settings or NVS. The boot snapshot is policy, not proof that clock or radio initialization
+confirmed), and **boot** (what was loaded for this boot). A changed save commits the full CRC-checked record through
+the flash API, not Zephyr settings or NVS. The boot snapshot is policy, not proof that clock or radio initialization
 succeeded.
 
 ```mermaid
@@ -71,9 +72,10 @@ a failed save restores the last confirmed RAM values:
 
 A failed save does not prove that flash is unchanged: an erase can complete before programming fails. The staged
 copy then returns to the last confirmed values, while the next boot loads whatever flash actually contains
-(complete defaults if the record is damaged). If flash verification succeeds but scheduling reboot fails, opcode `5` reports Failed/detail `31`: settings were
-persisted, but the reboot was not scheduled. Hosts MUST reconcile saved state and MUST NOT replay the save merely
-because the command status is Failed. Failed commands do not schedule an automatic retry or reboot.
+(complete defaults if the record is damaged). If save processing completes but scheduling reboot fails, opcode `5`
+reports Failed/detail `31`: a changed record was verified, or the settings were unchanged and no flash I/O occurred.
+Hosts MUST reconcile saved state and MUST NOT replay the save merely because the command status is Failed.
+Failed commands do not schedule an automatic retry or reboot.
 
 ## Boot sequence
 
@@ -102,8 +104,8 @@ RAM copy or rolls back staged values.
 The Zephyr ESP32 flash driver suspends the cache and serializes SPI-flash access while erasing and programming, so
 other threads and radio interrupts may be delayed briefly. A management save encodes the record under the
 application mutex, then erases, writes and verifies it on a dedicated work queue without the mutex, so USB and
-Wi-Fi operations continue meanwhile. Reboot, save and storage commands report Busy/detail `30` until the write
-finishes. USB holds the completed save result until it is read; new USB SET requests are rejected while the write
+Wi-Fi operations continue meanwhile. USB holds the completed save result until it is read; new USB SET requests
+are rejected at the transfer level while the write
 is pending or that result is unread. The retained encoded record and verification scratch buffer are cleared after
 use.
 
@@ -112,10 +114,10 @@ closure; it excludes lock acquisition, flash-area opening and transport response
 not a response-time guarantee; measure complete host response and concurrent read delay using the
 [qualification procedure](../validation/firmware-qualification.md).
 
-If staged settings equal the last confirmed RAM copy, the callback reports success without reading or writing
-flash. This does not repair an erased/invalid record or detect external changes to flash. The source indicator
-remains unchanged for such a no-op; a verified write sets it to SAVED. After a changed save, success requires a
-successful erase, write, readback and byte-for-byte match of the 148-byte record.
+If staged settings equal the last confirmed RAM copy, the API returns `ZF_SETTINGS_SAVE_UNCHANGED` without calling
+the completion callback or reading or writing flash. This does not repair an erased/invalid record or detect external
+changes to flash. The source indicator remains unchanged for such a no-op; a verified write sets it to SAVED.
+After a changed save, success requires a successful erase, write, readback and byte-for-byte match of the 148-byte record.
 
 ## Record format
 
@@ -216,7 +218,7 @@ Other accepted profiles are applied through the platform clock driver.
   that.
 - An apply error is logged to the UART console and boot continues without reverting the saved profile.
   The boot snapshot does not certify that the requested clock was applied. Report `3` is the clock status path;
-  clock observation failure is reported as unavailable, never replaced by the requested/devicetree value.
+  hosts reject a zero clock instead of treating it as a measurement or substituting the requested value.
 
 `cpu0 clock-frequency` in devicetree describes the **build** clock, not the runtime speed. Select another clock
 through the saved profile on ESP32. Pico and STM32 expose only the build-default profile.

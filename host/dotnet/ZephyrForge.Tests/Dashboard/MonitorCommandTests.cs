@@ -78,6 +78,16 @@ public sealed class MonitorCommandTests
         Assert.False(hid.CommandOutcomeUncertain);
     }
 
+    [Fact]
+    public void MscRequiresRuntimeCapabilityBeforeSending()
+    {
+        var writes = 0;
+        using var hid = new ZephyrForgeHid(Hardware(), (_, _) => throw new InvalidOperationException(),
+            _ => writes++);
+        Assert.Throws<BoardStateException>(() => hid.SetMsc(true, false));
+        Assert.Equal(0, writes);
+    }
+
     [Theory]
     [InlineData("replaced")]
     [InlineData("opcode")]
@@ -346,11 +356,15 @@ public sealed class MonitorCommandTests
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await client.PostAsJsonAsync("/api/msc?board=board-a", payload)).StatusCode);
         Assert.Empty(commands.MscRequests);
-        var mscReady = Ready() with
+        var mscReady = Ready(0xd6) with
         {
             BoardConfiguration = Configuration with { BoardFlags = 0x45, CardDetectGpio = 8 },
             Memory = Ready().Memory! with { Initialized = true, Present = true }
         };
+        monitor.Attach(commands, mscReady with { Hardware = Hardware() });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/msc?board=board-a", new { enabled = true })).StatusCode);
+        Assert.Empty(commands.MscRequests);
         monitor.Attach(commands, mscReady);
         var mscAdmission = await client.PostAsJsonAsync("/api/msc?board=board-a", new { enabled = true });
         Assert.Equal(HttpStatusCode.OK, mscAdmission.StatusCode);

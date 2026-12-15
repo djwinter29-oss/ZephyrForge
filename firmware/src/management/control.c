@@ -299,6 +299,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	} else if (err != 0) {
 		pending = PENDING_NONE;
 		save_complete(result, err, commit_mask);
+		usb_save_result_unread = true;
 	}
 }
 

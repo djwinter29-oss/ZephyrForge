@@ -7,9 +7,8 @@ Verify the board and breakout labels before wiring.
 
 Disconnect all power while wiring. Use a 3.3 V-compatible socket, short wires and adequate regulated 3.3 V power.
 Never apply 5 V to MCU GPIOs or a bare SD card. CMD and DAT0-DAT3 require external pull-ups to 3.3 V for SDMMC,
-typically 10 kOhm; SPI modules require suitable SD pull-ups, including CS. A module's internal pull-ups do not replace
-the required external resistors. Check the socket/module resistors meet the bus requirements; MCU internal
-pull-ups are not a substitute. Do not pull up CLK.
+typically 10 kOhm; SPI modules require suitable SD pull-ups, including CS. Resistors already fitted to the socket
+module may be used if they meet the bus requirements; MCU internal pull-ups are not a substitute. Do not pull up CLK.
 
 Jump to [ESP32-S3](#esp32-s3-devkitc-1-n16r8), [Pico](#raspberry-pi-pico-family), or
 [STM32](#stm32-targets), then

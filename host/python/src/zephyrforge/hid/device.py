@@ -27,6 +27,7 @@ from ..reports.models import (
 )
 from ..reports import (
     CAP_LED,
+    CAP_MSC,
     CAP_WIRELESS,
     ControlOpcode,
     ProtocolError,
@@ -317,9 +318,7 @@ class ZephyrForgeHid:
         self._require_open()
         if type(enabled) is not bool or type(confirm_ejected) is not bool:
             raise ValueError("MSC ownership and confirmation must be boolean")
-        configuration = self.configuration or self.read_configuration()
-        if not configuration["board_flags"] & 0x40:
-            raise BoardConflict("USB mass storage is unavailable on this firmware")
+        self._require(CAP_MSC, "USB mass storage is unavailable on this firmware")
         if not enabled and not confirm_ejected:
             raise ValueError("Safely eject the USB drive before confirming return to firmware")
         command = build_control_command_report(

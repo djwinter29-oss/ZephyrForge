@@ -182,6 +182,7 @@ static const struct submission *last_submission(uint8_t id, bool successful)
 	return NULL;
 }
 
+#if IS_ENABLED(CONFIG_ZF_STORAGE)
 ZTEST(usb_publication, test_snapshot_suppression_keepalive_and_change)
 {
 	zf_usb_test_set_ready(true);
@@ -241,6 +242,36 @@ ZTEST(usb_publication, test_failed_submit_retries_without_consuming_sequence)
 	zassert_not_null(retried);
 	zassert_equal(retried->report[2], expected_sequence);
 }
+#else
+ZTEST(usb_publication, test_no_storage_report_is_readable_but_not_published)
+{
+	uint8_t report[ZF_STORAGE_SIZE + 1];
+	size_t descriptor_size;
+	const uint8_t *descriptor = zf_usb_test_report_descriptor(&descriptor_size);
+	bool found_storage = false;
+
+	for (size_t i = 0; i + 6 < descriptor_size; ++i) {
+		if (descriptor[i] == 0x85 && descriptor[i + 1] == ZF_REPORT_STORAGE &&
+		    descriptor[i + 2] == 0x95 && descriptor[i + 3] == ZF_STORAGE_SIZE &&
+		    descriptor[i + 4] == 0x09 && descriptor[i + 5] == ZF_REPORT_STORAGE &&
+		    descriptor[i + 6] == 0x81) {
+			found_storage = true;
+		}
+	}
+	zassert_true(found_storage);
+
+	zf_usb_test_set_ready(true);
+	for (now_ms = 250; now_ms <= 2500; now_ms += 250) {
+		drain_due_reports();
+	}
+	zassert_true(successful_submissions(ZF_REPORT_TELEMETRY) > 0);
+	zassert_equal(successful_submissions(ZF_REPORT_STORAGE), 0);
+	zassert_equal(successful_submissions(ZF_REPORT_BENCHMARK), 0);
+	zassert_equal(zf_usb_test_get_report(HID_REPORT_TYPE_INPUT, ZF_REPORT_STORAGE, sizeof(report), report),
+		      sizeof(report));
+	zassert_equal(report[0], ZF_REPORT_STORAGE);
+}
+#endif
 
 ZTEST(usb_publication, test_telemetry_failure_does_not_leave_overdue_deadline)
 {
@@ -279,6 +310,7 @@ ZTEST(usb_publication, test_telemetry_failure_does_not_leave_overdue_deadline)
 	zassert_equal(zf_usb_device_submission_failures(), 2);
 }
 
+#if IS_ENABLED(CONFIG_ZF_STORAGE)
 ZTEST(usb_publication, test_sequence_wrap_and_reconnect_cache_reset)
 {
 	zf_usb_test_seed_sequences(0, UINT8_MAX, UINT8_MAX);
@@ -303,6 +335,7 @@ ZTEST(usb_publication, test_sequence_wrap_and_reconnect_cache_reset)
 	zassert_equal(storage->report[2], 1);
 	zassert_equal(benchmark->report[2], 1);
 }
+#endif
 
 ZTEST(usb_publication, test_accepted_submission_timeout_does_not_reuse_buffer)
 {

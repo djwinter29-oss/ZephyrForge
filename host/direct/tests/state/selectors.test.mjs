@@ -64,6 +64,12 @@ test("benchmark starts need fresh firmware storage; cancellation works with a bu
   assert.equal(canRun({ ...active, outcome_uncertain: true }, "benchmark-cancel").allowed, false);
 });
 
+test("MSC eligibility follows the runtime capability, not the board flag", () => {
+  const state = readyState({ settings: { board_flags: 0x40 } });
+  assert.equal(deriveOperationEligibility(state).mscReady, false);
+  assert.equal(deriveOperationEligibility({ ...state, hardware: { capabilities: 0xd6 } }).mscReady, true);
+});
+
 test("canRun is the one gate and names the first failing precondition per operation", () => {
   const ready = readyState();
   for (const operation of ["reboot", "settings", "wireless"]) {

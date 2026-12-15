@@ -32,9 +32,10 @@ FAKE_VOID_FUNC(zf_control_staging_status, uint8_t *, uint8_t *);
 FAKE_VALUE_FUNC(bool, zf_wifi_status, zf_wireless_t *);
 #if IS_ENABLED(CONFIG_ZF_STORAGE)
 FAKE_VOID_FUNC(zf_storage_report, uint8_t, uint8_t *);
+static bool msc_available;
 bool zf_storage_msc_available(void)
 {
-	return IS_ENABLED(CONFIG_ZF_USB_MSC);
+	return msc_available;
 }
 #endif
 #if IS_ENABLED(CONFIG_ZF_STORAGE_BENCHMARK)
@@ -105,6 +106,9 @@ static void before(void *fixture)
 	FFF_RESET_HISTORY();
 	expected_calls = 0;
 	ble_failed = false;
+#if IS_ENABLED(CONFIG_ZF_STORAGE)
+	msc_available = IS_ENABLED(CONFIG_ZF_USB_MSC);
+#endif
 }
 
 static void after(void *fixture)
@@ -221,9 +225,34 @@ ZTEST(report_builder, test_configuration_assembly_merges_saved_policy_with_board
 	zassert_equal((fff_function_t)zf_app_unlock, fff.call_history[4]);
 	hardware.stored_clock_mhz = 160;
 	hardware.stored_radios = 3 & ZF_RADIO_MASK;
+	hardware.msc_supported = IS_ENABLED(CONFIG_ZF_STORAGE) && IS_ENABLED(CONFIG_ZF_USB_MSC);
 	zf_report_encode_config(&hardware, expected);
 	zassert_mem_equal(expected, out, sizeof(out));
 }
+
+#if IS_ENABLED(CONFIG_ZF_STORAGE) && IS_ENABLED(CONFIG_ZF_USB_MSC)
+ZTEST(report_builder, test_msc_registration_failure_clears_both_advertisements)
+{
+	uint8_t identity[ZF_IDENTITY_SIZE];
+	uint8_t config[ZF_CONFIG_SIZE];
+
+	expected_calls = 6;
+	hardware_config.msc_supported = true;
+	zf_board_config_snapshot_fake.custom_fake = copy_config;
+	msc_available = false;
+	zf_management_report_build(ZF_REPORT_IDENTITY, 0, identity);
+	zf_management_report_build(ZF_REPORT_CONFIG, 0, config);
+	zassert_equal(0, identity[17] & ZF_CAP_MSC);
+	zassert_equal(0, config[13] & 0x40);
+
+	msc_available = true;
+	expected_calls += 6;
+	zf_management_report_build(ZF_REPORT_IDENTITY, 0, identity);
+	zf_management_report_build(ZF_REPORT_CONFIG, 0, config);
+	zassert_not_equal(0, identity[17] & ZF_CAP_MSC);
+	zassert_not_equal(0, config[13] & 0x40);
+}
+#endif
 
 ZTEST(report_builder, test_report_size_matches_supported_payloads_and_rejects_unknown_ids)
 {

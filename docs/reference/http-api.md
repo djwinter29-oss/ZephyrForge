@@ -14,7 +14,8 @@ devices without this management API. For dashboard operation, use the
 
 ## Routes
 
-Both hosts serve the same routes and use snake_case JSON, bind to loopback, and require local request origins.
+Both hosts serve the same routes and use snake_case JSON and bind to loopback. For non-GET API requests, an `Origin`
+header, if present, must match the request's origin; requests without that header are accepted by this check.
 Status response fields and some representations differ by host; those differences are specified below.
 Board-scoped routes take `?board=ID` from `/api/boards`. Commands are serialized per board; an uncertain result
 blocks further writes until [explicit reconciliation](#errors-and-recovery).
@@ -164,7 +165,8 @@ HTTP 409 because forced saves are unavailable.
 ```
 
 Success returns `{"settings":{"system_clock_mhz":240,"sdcard_profile":0,"radios":3}}`; the compatibility field
-`tcp_cli_enabled` may also be present. The firmware schedules a reboot after verifying the save.
+`tcp_cli_enabled` may also be present. The firmware schedules a reboot after the save completes.
+See [boot settings](boot-settings.md#saving) for changed and unchanged save behavior.
 
 ## Wireless
 

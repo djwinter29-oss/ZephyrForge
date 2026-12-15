@@ -16,7 +16,7 @@ application integration, see the [SD storage reference](../reference/sd-storage.
 
 Insert the card and wait for fresh Storage status in the dashboard. Firmware mounts an inserted card at boot or
 after insertion. If mounting fails, check the [UART log](console.md#uart); card identity and capacity can still be
-available. Capacity is the whole volume, not free space.
+available. Capacity is the card's reported capacity, not filesystem volume size or free space.
 
 Known card details remain visible during benchmarks and temporary status gaps. The dashboard labels an active run
 as **Busy (benchmarking)** and identifies retained details when storage status is stale; neither implies readiness
@@ -28,6 +28,10 @@ successful initialization refreshes them for the current card.
 This needs a [USB dashboard connection](dashboard-use.md#connect-over-usb) and firmware with USB mass storage
 enabled. An initialized card can be exported even if firmware could not mount its filesystem. BLE cannot change
 card ownership.
+
+Current dashboards require the MSC capability in Report `1`. For older firmware that advertises only the board flag,
+safely eject any exported drive and return it to firmware using a compatible older host before updating the firmware.
+See the [MSC compatibility contract](../reference/usb-hid.md#msc-command-rules).
 
 1. Choose **Enable USB drive**. The native USB device briefly disconnects and reconnects; reconnect the dashboard
    to the same board if needed.
@@ -47,8 +51,8 @@ Reinserting a card never automatically exports it to USB.
 
 ## Run a benchmark
 
-The benchmark needs USB control, a visible benchmark action, and a volume mounted for firmware. BLE can read its
-progress but cannot start or cancel it. It never runs automatically at boot or insertion.
+The benchmark needs USB control, a visible benchmark action, and a volume mounted for firmware.
+It never runs automatically at boot or insertion.
 
 1. Choose **1-1024 MiB**; the dashboard defaults to **32 MiB**. Leave room for that size plus a 32 KiB chunk.
 2. Confirm the card-write warning and start the run.

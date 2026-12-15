@@ -54,6 +54,7 @@ export const CAPABILITY_SETTINGS = 4;
 export const CAPABILITY_SPI = 8;
 export const CAPABILITY_SDMMC = 16;
 export const CAPABILITY_BENCHMARK = 32;
+export const CAPABILITY_MSC = 64;
 export const CAPABILITY_WIRELESS = 128;
 
 /** Fresh report evidence may settle readback-based uncertainty, but never a resync-only obligation.
@@ -155,7 +156,7 @@ export function operationState(snapshot, activity = {}) {
           : benchmarkPending ? benchmarkFresh ? "Waiting for the storage benchmark to finish."
             : "Waiting for fresh benchmark status."
         : null;
-  const mscSupported = Boolean((snapshot?.board_configuration?.board_flags ?? 0) & 64);
+  const mscSupported = Boolean(capabilities & CAPABILITY_MSC);
   const busy = Boolean(activity.resyncing || activity.saving || activity.wirelessBusy || rebootPending
     || outcomeUncertain || cleanupRequired || activity.statusFailed || snapshot?.busy);
   /** @type {"resync" | "cleanup" | null} */

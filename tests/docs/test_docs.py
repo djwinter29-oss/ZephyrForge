@@ -14,6 +14,13 @@ CHECKER_SPEC.loader.exec_module(CHECKER)
 
 
 class DocumentationLinkTests(unittest.TestCase):
+    def test_legacy_firmware_build_fragments_remain_valid(self):
+        source = Path(__file__).resolve().parents[2] / "docs" / "development" / "firmware-build.md"
+        for fragment in ("cross-host-image-comparison", "manual-workspace-setup", "manual-builds",
+                         "esp32-s3-family", "raspberry-pi-pico-family", "stm32-family"):
+            with self.subTest(fragment=fragment):
+                self.assertIsNone(CHECKER.link_failure(source, f"#{fragment}"))
+
     def test_checker_finds_repository_from_another_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             subprocess.run([sys.executable, str(Path(__file__).resolve().with_name("check_docs.py"))],

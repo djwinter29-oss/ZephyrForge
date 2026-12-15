@@ -6,7 +6,7 @@ import test from "node:test";
 import { deriveDashboardViewModel } from "../../../web/js/ui/sections/status-model.mjs";
 
 test("the presentation form lock also blocks otherwise-ready MSC handoff", () => {
-  const state = { connected: true, link: "usb", hardware: { capabilities: 0x96 },
+  const state = { connected: true, link: "usb", hardware: { capabilities: 0xd6 },
     settings: { board_flags: 0x45 }, freshness: { 10: "fresh" },
     memory: { sample_valid: true, initialized: true } };
   assert.equal(deriveDashboardViewModel(state).eligibility.mscReady, true);

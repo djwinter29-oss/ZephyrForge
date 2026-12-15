@@ -97,6 +97,7 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		zf_config_t config = {0};
 
 		zf_board_config_snapshot(&config);
+		config.msc_supported = zf_storage_msc_available();
 		zf_app_lock();
 		config.stored_clock_mhz = zf_sysclk_profile_mhz(zf_settings_sysclk());
 		/* Boards without radios still load the default switches; they are never advertised. */

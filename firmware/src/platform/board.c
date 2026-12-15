@@ -151,7 +151,6 @@ void zf_board_config_snapshot(zf_config_t *out)
 #if IS_ENABLED(CONFIG_ZF_STORAGE)
 		.card_detect_available = true,
 		.card_detect_gpio = GPIO_FROM_SPEC(DT_PATH(zephyr_user), sd_detect_gpios),
-		.msc_supported = IS_ENABLED(CONFIG_ZF_USB_MSC),
 #if defined(CONFIG_SOC_FAMILY_STM32)
 #if IS_ENABLED(CONFIG_SPI_SDHC)
 		.storage_gpios = {

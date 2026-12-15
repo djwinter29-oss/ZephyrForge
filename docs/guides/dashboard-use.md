@@ -67,14 +67,14 @@ become available merely because the physical board has that peripheral.
   [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
-- **Provision wireless:** follow [Wi-Fi and Control-key provisioning](wireless.md).
+- **Provision wireless:** follow [wireless setup](wireless.md).
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
 - **Set RGB color:** the Device information dropdown sends a volatile, low-intensity color request on supported
   boards. It needs a working reported driver and does not save a setting.
 - **Network diagnostics:** use an external client for optional [SSH diagnostics](console.md#ssh).
 
 Save confirmation identifies the board and summarizes boot/radio changes and whether credentials are unchanged,
-replaced, or erased. It may name the tested network but never displays passwords or Control keys. Return an
+replaced, or erased. It may name the tested network but never displays passwords. Return an
 exported card to firmware before saving or rebooting.
 
 Unsaved settings and wireless edits trigger a warning before being discarded. A board change invalidates pending

@@ -24,6 +24,8 @@ Close other management clients and choose the connection for your board:
 
 - **ESP32-S3 or Pico family:** connect the ESP32-S3 port labeled **USB** or the Pico's micro-USB port.
   Choose **USB**, then **Select board**, and grant browser access.
+- **STM32:** connect the Blackpill USB port or the NUCLEO native MCU USB port, not the ST-LINK connector.
+  Choose **USB**, then **Select board**, and grant browser access.
 
 For local, offline, or USB-bridge options, [choose a dashboard](guides/dashboards/README.md).
 

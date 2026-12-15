@@ -17,87 +17,26 @@ Keep portable policy separate from Zephyr drivers and callbacks. Product-specifi
 not in the management loop or under the application lock. Read the
 [architecture](architecture.md) before changing startup, concurrency, or resource ownership.
 
-Group code by its owner, not by the transport that happens to use it. `src/` is one level deep: a folder is either a
-layer (`app/`, `management/`, `protocol/`, `platform/`, `transport/`, `drivers/`) or a feature large enough to need
-split files (`settings/`, `storage/`, `benchmark/`, `wifi/`). Add a small component to the layer it belongs to as a
-file pair rather than a new folder, and do not create subfolders; file-name prefixes such as `usb_` and `ble_` group
-related files. Feature folders expose a narrow service header, such as `storage/storage.h`, and keep their policy,
-worker and hardware adapters together. `management/`
-composes service snapshots, including the image's build facts, and handles commands; `protocol/` only defines
-shared payload types and encodes bytes, and never depends on build configuration.
-Wi-Fi is a station service, while Bluetooth is a management transport.
-
-Name files and APIs after their responsibility. Keep small, single-responsibility features in one file.
-For split implementations, use `_engine` or `_policy` for portable logic, `_service` for admission and scheduling, and
-`_media` for physical I/O. A disabled feature replaces its prototypes with `static inline` stubs in its service header,
-behind the same `CONFIG_ZF_*` Kconfig symbol, so calls compile away and no stub source is linked. Public functions are prefixed
-with their owner: the folder for a feature (`zf_storage_*`, `zf_wifi_*`), or the file's component name inside a layer
-folder (`zf_control_*`, `zf_board_*`, `zf_usb_device_*`, `zf_sha256_*`, `zf_sdio_*`). Management report composition uses
-`zf_management_*` and wire encoding `zf_report_*`. Hooks between split files also name the implementing role, such as
-`zf_storage_media_open()`, `zf_storage_service_publish()` and `zf_storage_export_attach()`. Includes are qualified from
-`src/`, for example `"storage/storage.h"`.
-
-The benchmark owns its engine and FatFs media adapter; storage grants exclusive media ownership rather than
-implementing benchmark file operations. Board integration supplies hardware snapshots without reading saved settings or
-encoding management reports. Radio-switch bits and the SSID limit are wire values owned by the protocol; settings owns
-credential storage sizes, and `app/capabilities.h` derives the radios built into the image.
-
-`app/` owns startup, runtime synchronization, version and build capabilities. Kconfig selects target features;
-portable test definitions exercise the same feature gates. `drivers/` holds implementations of Zephyr APIs.
+Group code by the service that owns it, not by the transport that uses it. Keep board wiring in hardware
+configuration, and portable policy independent of USB framing and Zephyr drivers.
 
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
-| `Kconfig` | Module switches and the Zephyr subsystem defaults each module needs |
-| `boards/` | Pin assignments, memory layout, and hardware overlays |
-| `src/app/` | Startup, management loop, application lock/wakeup, version and build capabilities |
-| `src/management/` | Control admission/results, credential staging, telemetry sampling and report composition |
-| `src/protocol/` | Wire layouts, shared payload types and stateless report encoding |
-| `src/settings/` | Portable boot-settings record; separate flash read and async write adapters |
-| `src/platform/` | Board facts (UID, reset cause, snapshots, reboot), per-SoC clock and memory inventory, and LED |
-| `src/transport/` | USB device/HID and MSC integration; public BLE GATT and SHA-256 |
-| `src/wifi/` | Station lifecycle, driver adapter that hides vendor event differences, portable policy/scan handling |
-| `src/storage/` | SD ownership policy, worker/admission and disk/FAT media lifecycle |
-| `src/benchmark/` | Portable benchmark engine, request/status service and FatFs media adapter |
-| `src/drivers/` | Zephyr API implementations: the Pico PIO SD host with its SDIO codec, and the Pico W random source |
-| `ztests/portable/` | Portable Zephyr ztest suites, mirroring `src/` |
-| `ztests/boards/` | Portable board capability configurations |
-| `ztests/control/` | Portable control configurations |
-| `ztests/report/` | Portable report-composition configurations |
-| `ztests/native/` | Zephyr `native_sim` suites |
+| `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
+| `src/app/`, `src/platform/` | Lifecycle and board integration |
+| `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
+| `src/settings/`, `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
+| `src/drivers/` | Zephyr API implementations |
+| `ztests/` | Portable, feature-gate and Zephyr `native_sim` suites |
 
 Firmware LED tests live at `tests/firmware/`; opt-in firmware hardware checks live at `tests/hardware/`.
 
 Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
 Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
-Keep board wiring in overlays, not runtime board code. Portable modules must not depend on transport implementations;
-USB consumes the management protocol. Disabled-service stubs belong in their service header rather than
-inside a particular board's hooks. Add a module as one `CONFIG_ZF_*` symbol that selects its Zephyr subsystems,
-as described in [optional modules](firmware-build.md#optional-modules); do not add a second switch for it.
+Disabled-service stubs belong in their service header. Select each module through its `CONFIG_ZF_*` symbol;
+see [optional modules](firmware-build.md#optional-modules).
 The Pico W random source is suitable for noncryptographic network identifiers only; authentication challenges
 must use a cryptographically secure source.
-
-### Worked example: benchmark size guard
-
-The portable benchmark rejects a zero or oversized request before touching storage. The `benchmark_engine` suite checks
-the failure result and confirms that no files were opened or deleted. Run it in the default configuration:
-
-```sh
-ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable
-```
-
-Also exercise the SPI driver's one-byte minimum alignment; the buffer must retain its element alignment:
-
-```sh
-ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
-```
-
-Images include this module when `CONFIG_ZF_STORAGE_BENCHMARK` is set, its default when storage and USB HID are
-built; the build wrapper can omit it with `--without benchmark`. In a disabled build, the `test_control` suite
-checks that the command returns unsupported, and `test_report_builder` checks that the capability is not advertised.
-Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as well. See
-[optional modules](firmware-build.md#optional-modules) for build selection.
 
 ## Host-native unit tests
 
@@ -143,9 +82,11 @@ The portable disabled-Wi-Fi suite also checks BLE and credential-staging reports
 
 ### Benchmark transfer boundaries
 
-Check non-divisor and non-power-of-two buffer lengths as well as the default suite:
+Check SPI alignment and non-divisor, non-power-of-two buffer lengths as well as the default suite:
 
 ```sh
+ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
+  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
   -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
@@ -176,11 +117,18 @@ The runtime suite exercises current CPU-clock reporting when the clock driver is
 synchronization, asynchronous settings with simulated flash, storage ownership with controlled media,
 recursive-lock timing, and the production SD stack's no-write-replay policy.
 USB tests exercise publication, descriptors, Feature callbacks and delayed completion with controlled stack boundaries.
-BLE tests exercise advertising, connection/session reset and long-read snapshots; they require no radio adapter.
+BLE tests exercise public services, advertising and connection handling; they require no radio adapter.
 The filesystem suite runs the actual benchmark engine and FatFs adapter on a RAM disk, including short I/O and cleanup
 failures. Only its simulated disk is formatted during setup. MSC tests exercise actual disk callbacks, ownership and
 deferred detach/reattach failures. These suites do not establish physical flash durability, SD electrical behavior,
 RF performance or USB host compatibility.
+
+Run both USB publication configurations, including the no-storage image, with:
+
+```sh
+ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
+  -T firmware/ztests/native/usb-publication -p native_sim/native/64
+```
 
 STM32 boundary tests compile the production board/clock/flash hooks and the patched native disk driver:
 

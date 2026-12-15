@@ -5,7 +5,7 @@
  * @file Single source of operation readiness. BoardSession guards and every view gate derive from these functions
  * so buttons and device writes cannot disagree.
  */
-import { CAP, CONFIG_FLAGS, REPORT } from "../protocol/constants.mjs";
+import { CAP, REPORT } from "../protocol/constants.mjs";
 import { REASON } from "./errors.mjs";
 
 const { COMMAND_BLOCKED: BLOCKED, CAPABILITY_UNAVAILABLE: NO_CAPABILITY } = REASON;
@@ -54,7 +54,7 @@ export function deriveOperationEligibility(state) {
     settingsReady: !blocked && storageReady,
     wirelessReady: !blocked && storageReady && Boolean(caps & CAP.WIRELESS),
     mscReady: !blocked && !benchmarkPending && storageFresh
-      && Boolean((state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC)
+      && Boolean(caps & CAP.MSC)
       && !state.memory?.msc?.transition_pending && (state.memory?.msc?.enabled || state.memory?.sample_valid !== false),
     connectionLocked: Boolean(state.connected || state.reconnecting || commandPending(state)
       || state.outcome_uncertain),

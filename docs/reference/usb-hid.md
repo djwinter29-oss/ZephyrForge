@@ -3,8 +3,12 @@
 [Documentation](../README.md) / Reference / USB HID
 
 - [Discover the interface](#usb-interface-and-discovery)
-- [Find a report layout](#report-ids-and-ownership)
-- [Send a command and read its result](#report-id-20-control-command--result)
+- Reports: [identity](#report-id-1-device-identity--capabilities), [configuration](#report-id-2-board-configuration),
+  [telemetry](#report-id-3-board-telemetry), [storage](#report-id-10-storage-status),
+  [benchmark](#report-id-11-storage-benchmark-status), [wireless](#report-id-12-wireless-status),
+  [memory](#report-id-13-module-memory-inventory), [settings health](#report-id-14-boot-settings-health)
+- Control: [request and opcodes](#set-request), [wireless](#wireless-command-rules), [result](#get-result),
+  [resource arbitration](#resource-arbitration)
 - [Implement polling and validation](#host-polling-and-validation)
 - [Check compatibility](#compatibility-and-versioning)
 
@@ -94,7 +98,8 @@ All current report layouts use version `1`, independently of firmware semantic v
 
 1. Read Feature `1` and validate product, layout, length, capabilities and SRAM accounting.
 2. Read Feature `2` for stored settings, reset cause and configured GPIOs.
-3. Monitor Input reports `3` and `10`, tracking freshness separately.
+3. Monitor Input report `3`. When storage capability bit 3 or 4 is set, also monitor report `10`, tracking
+   freshness separately. Without storage, report `10` remains readable but is not published periodically.
 4. Read and poll Feature `12` when wireless capability bit 7 is set.
 5. Submit operations through Feature `20` and read the matching result. Monitor Feature `12` for an admitted
    Wi-Fi test or scan; control completion does not mean association or scanning has finished.
@@ -168,14 +173,15 @@ built into the image. Identity `capabilities_extension` bits 0 and 1 advertise R
 reserved.
 Hosts also accept older firmware without RGB or memory inventory. Unassigned extension bits MUST be transmitted
 as zero and ignored by hosts. Firmware version is diagnostic information, not a substitute for capabilities.
-Hosts MUST NOT offer LED, settings-save, MSC or wireless operations whose capability bit is clear. Older images may
-advertise MSC only through Report `2` board flag bit 6.
+Hosts MUST NOT offer LED, settings-save, MSC or wireless operations whose capability bit is clear. Older images that
+advertise MSC only through Report `2` board flag bit 6 cannot be distinguished reliably from an MSC registration
+failure and are therefore not offered MSC control by current hosts.
 
 Bits 1 and 2 identify reboot and settings-save support. Bit 4 selects the six-signal native SDMMC layout of Report `2`;
 bit 3 selects its four-signal SPI layout. When both bits are clear, the image has no SD storage; Report `2` reports
 unassigned storage/card-detect pins and no MSC support, and opcode `3` is unsupported/error `4`.
 Neither storage bit alone implies USB mass-storage support.
-Report `2` board flag bit 6 advertises MSC ownership control.
+On current firmware, Report `2` board flag bit 6 mirrors MSC availability; Report `1` capability bit 6 is authoritative.
 Opcode `5` flag bit 0 returns Unsupported/error `4`.
 When bit 5 is clear, opcode `4` is also unsupported and Report `11` is unavailable.
 Likewise, opcode `1` without bit 0, opcode `5` without bit 2 and opcodes `6`-`12` without bit 7 return
@@ -245,14 +251,14 @@ Settings describe the next boot, while GPIOs describe configured board facts.
 | 3 | Wi-Fi enabled for next boot | Saved switch | Saved switch on W boards; clear on non-W |
 | 4 | BLE enabled for next boot | Saved switch | Clear |
 | 5 | Reserved | Clear | Clear |
-| 6 | Native USB MSC with explicit ownership handoff | Set when MSC and storage are built | Set when MSC and storage are built |
+| 6 | Native USB MSC with explicit ownership handoff | Set when MSC is available | Set when MSC is available |
 | 7 | Reserved | Zero | Zero |
 
 The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44. Pico boards
 report UART0 TX GPIO0 / RX GPIO1 and LED GPIO `255`. Card detect is active-low on Espressif boards and active-high
 on the Pico boards.
 STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO, with LED `255` and active-low card detect.
-STM32 board flags 0-5 and 7 are clear; bit 6 follows storage/MSC availability.
+For STM32, bit 0 follows storage, bit 2 is set, and bit 6 follows storage/MSC availability; bits 1, 3-5 and 7 are clear.
 GPIO values are signal numbers, not physical header positions. The
 [SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
 Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
@@ -273,7 +279,7 @@ see [boot settings](boot-settings.md#system-clock) for current defaults. Images 
 another profile. The SD profile does not promise a clock rate or performance.
 Pico and STM32 images accept only stored clock `0`, even when an opt-in writer is built.
 
-A successful opcode `5` returns verified saved settings and schedules reboot. During the 1000 ms grace period,
+A successful opcode `5` returns the accepted settings and schedules reboot. During the 1000 ms grace period,
 USB remains available for the result read. Hosts MUST NOT send a second reboot command or require a configuration
 read before disconnect; reread Feature `2` after reconnection.
 
@@ -568,9 +574,8 @@ A 64-character hexadecimal raw Wi-Fi PSK is not supported.
 
 ### MSC command rules
 
-Report `1` capability bit 6 advertises MSC in current firmware. Report `2` board flag bit 6 also reports whether the
-selected board image includes MSC. Hosts may use Report `2` flag bit 6 as a fallback for older firmware that did
-not advertise the capability bit; hide MSC controls when neither report advertises it.
+Report `1` capability bit 6 advertises MSC availability. Current firmware mirrors it in Report `2` board flag bit 6.
+Hosts must use the capability bit rather than the legacy board-flag fallback described above.
 Opcode `3` is USB-only.
 Images built without USB mass storage also return Unsupported/error `4`, even when SD storage is present.
 
@@ -608,7 +613,7 @@ Wireless capability does not imply that either radio is currently enabled or con
 The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` stage values in RAM; they do not write flash or reboot.
-Opcode `5` flag bit 1 commits staged wireless values with board settings in one verified flash save.
+Opcode `5` flag bit 1 commits staged wireless values with board settings in one save; changed records are verified.
 If unexpired staged values exist and bit 1 is clear, saving is Invalid/error `3`, detail `27`.
 If bit 1 is set after expiry, saving is Invalid with detail `20`; if no staging or expiry marker exists, detail `21`.
 With only an expiry marker and bit 1 clear, a successful settings-only save clears the marker and schedules reboot.
@@ -675,7 +680,7 @@ Unused bytes MUST be zero.
 For Invalid, Busy or Failed, `result_data[0]` is the detail, zero if none; bytes 1-62 are zero.
 For Unsupported, all result data is zero.
 
-Successful opcode `5`: bytes 0-1 verified clock MHz, byte 2 SD profile `0`, byte 3 saved Wi-Fi/BLE mask,
+Successful opcode `5`: bytes 0-1 accepted clock MHz, byte 2 SD profile `0`, byte 3 saved Wi-Fi/BLE mask,
 byte 4 commit mask (bit 0 SSID, bit 1 password, bit 2 Control key), bytes 5-62 zero.
 Commit mask is zero for settings-only saves.
 
@@ -719,9 +724,10 @@ Error enum: `0` none; `1` malformed flags/unused arguments; `2` missing confirma
 | `26` | Wi-Fi scan active | Busy/error `5`, wireless commit `5` or opcodes `9`, `11`, `12` |
 | `27` | Staging exists but commit flag is clear | Invalid/error `3`, opcode `5` |
 | `28` | Reserved legacy BLE staging conflict | Not returned by current firmware |
-| `29` | Reset already scheduled | Busy/error `5`, opcodes `2`-`5` |
-| `30` | Settings write still in progress | Busy/error `5`, opcodes `2`-`11` |
-| `31`-`255` | Reserved | - |
+| `29` | Reset already scheduled | Busy/error `5`, reset-blocked opcodes `1`-`11` |
+| `30` | Settings write still in progress | Reserved; current USB SETs are rejected before dispatch |
+| `31` | Save completed, but reboot scheduling failed | Failed/error `6`, opcode `5` |
+| `32`-`255` | Reserved | - |
 
 Details are zero for Idle, Pending, Completed and Unsupported. Report `12` has a separate Wi-Fi detail namespace.
 Report `11` separately uses execution error `10` for an unavailable firmware filesystem mount.
@@ -758,18 +764,24 @@ Validation follows these rules:
 
 Every valid-envelope request updates the USB result slot, including invalid and unsupported operations, except
 while a settings save is pending or its completed result has not yet been read. In those two states, SET is
-rejected at the USB transfer and leaves the result slot unchanged. GET continues to return Pending while writing;
+rejected at the USB transfer and leaves the result slot unchanged, including an immediate flash-work queue failure.
+GET continues to return Pending while writing;
 after completion it returns the final save result. That result remains in the slot until a later SET is accepted.
+Reading the final save result releases the SET admission gate; reading Pending does not release it.
 Hosts MUST reject unknown status/error values and impossible status/error/opcode combinations, not interpret
 them as success.
 
-For opcode `5`, Completed means settings passed flash readback verification and reset was scheduled. Failed/detail
-`31` means the settings were persisted but reset scheduling failed. Hosts MUST reconcile saved settings after an
-uncertain or failed save and MUST NOT replay opcode `5` when detail `31` is returned.
+For opcode `5`, Completed means the save completed and reset was scheduled. A changed record is written and verified
+by flash readback; settings identical to the last confirmed RAM copy cause no flash access. In particular, an
+unchanged save does not repair an erased or invalid record. Failed/detail `31` means save processing completed
+but reset scheduling failed; it also does not distinguish a verified write from an unchanged save.
+Hosts MUST reconcile saved settings after an uncertain or failed save and MUST NOT replay opcode `5` when detail
+`31` is returned. See [boot settings](boot-settings.md#saving) for durability and boot-source limitations.
 For opcode `2`, Completed means reset was scheduled, not that the host observed reboot.
-While an opcode `5` write is Pending, commands blocked by that write return Busy/detail `30`. After a successful
-opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and confirmation are still
-validated first. Diagnostic reads, including opcode `12`, remain available, and the reset deadline is not extended.
+After a successful opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and
+confirmation are still validated first. Read-only reports remain available during the write and after scheduling
+reset. Opcode `12` is a SET command, so it is rejected during a pending save or unread save result; after that
+gate is released it remains available until reset. Reads and opcode `12` do not extend the reset deadline.
 Failed reset scheduling leaves normal admission available; a failed flash write may still have changed flash as
 described in [boot settings](boot-settings.md#transactional-staging).
 For opcodes `9` and `11`, Completed means a test/scan was admitted; Feature `12` owns its outcome.
@@ -808,7 +820,7 @@ LED controls require capability bit 0 and fresh telemetry with an available driv
 transmission, not optical verification. Color is volatile, starts Off, needs no settings save and is never replayed
 automatically after an uncertain command. LED requests are independent of storage ownership and benchmark activity.
 Benchmark writes require capability bit 5, USB transport and fresh benchmark/storage state.
-MSC requires Report `2` flag bit 6, USB transport and fresh, settled ownership status.
+MSC requires Report `1` capability bit 6, USB transport and fresh, settled ownership status.
 For settings-only save, leave flag bit 1 clear; for credential commit, set it explicitly.
 Verify the saved settings and commit mask in the completion result, reconnect to the same UID, and reread
 Features `1`, `2` and `12`.

@@ -252,9 +252,6 @@ Record the instrumented image hash and configuration. Instrumentation changes me
 latency and recovery checks on the uninstrumented candidate image and record its separate hash.
 Build commands do not authorize installation, debugging, or physical fault tests.
 
-Settings saves erase, program, and verify flash on a dedicated work queue outside the application mutex. USB reports
-Pending while the write runs. The main loop wakes on module
-events and the earliest armed deadline, waiting indefinitely when none is armed; this is not a response-time guarantee.
 Capture the [flash-operation timing entry](../reference/boot-settings.md#saving) with host measurements; it excludes
 lock wait and full transport-response time.
 
@@ -271,7 +268,7 @@ Use the shared [action approvals](#agree-on-the-test-actions), [run record](#pre
 Run portable, native and tooling checks from the [firmware development guide](../development/firmware.md), then build
 the exact target/profile. A passed row qualifies only the recorded image, features, board, card and hosts.
 
-For resource measurements, use the selected target's [manual build command](../development/firmware-build.md#manual-workspace-setup)
+For resource measurements, use the selected target's [manual build command](../development/manual-builds.md#manual-builds)
 in a fresh build directory, preserving its board, configuration and overlays and adding
 `-DEXTRA_CONF_FILE=qualification.conf`. Capture analyzer/heap/lock evidence as described in the
 [resource procedure](#resource-and-responsiveness-budgets), then repeat acceptance on the uninstrumented image.
@@ -311,7 +308,7 @@ images, RP2040 and RP2350 boards, and W/non-W boards each need separate recorded
 damaged volume on a computer; firmware must not repair it or replay an uncertain higher-level command.
 
 For W radio checks, follow the [temporary-join workflow](../guides/wireless.md#wi-fi) and use an image configured
-for the approved [regulatory region](../development/firmware-build.md#raspberry-pi-pico-family). Saved-network and
+for the approved [regulatory region](../development/manual-builds.md#raspberry-pi-pico-family). Saved-network and
 reboot-persistence tests apply only if settings save was explicitly enabled and separately qualified.
 
 ### STM32 USB candidates

@@ -455,8 +455,8 @@ internal sealed class DeviceMonitor : BackgroundService, IDeviceMonitor
         using (Device(cancel))
         {
             var status = Snapshot;
-            if (status.BoardConfiguration is null
-                || (status.BoardConfiguration.BoardFlags & HidProtocol.BoardFlagMsc) == 0)
+            if (status.Hardware is null
+                || (status.Hardware.Capabilities & HidProtocol.CapabilityMsc) == 0)
                 throw new BoardStateException("USB mass storage is unavailable on this firmware");
             if (status.StorageStale || status.Memory?.Msc is not { TransitionPending: false })
                 throw new BoardStateException("Waiting for fresh, settled storage ownership status");

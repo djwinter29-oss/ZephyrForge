@@ -100,7 +100,20 @@ ZTEST(report_codec, test_config_without_storage_marks_card_pins_unassigned)
 
 	zf_report_encode_config(&config, out);
 	zassert_mem_equal(unassigned, out + 7, sizeof(unassigned));
+	zassert_equal(0x04, out[13]);
 	zassert_equal(255, out[16]);
+}
+
+ZTEST(report_codec, test_config_storage_flags_without_radios_or_led)
+{
+	zf_config_t config = {.card_detect_available = true};
+	uint8_t out[ZF_CONFIG_SIZE];
+
+	zf_report_encode_config(&config, out);
+	zassert_equal(0x05, out[13]);
+	config.msc_supported = true;
+	zf_report_encode_config(&config, out);
+	zassert_equal(0x45, out[13]);
 }
 
 ZTEST(report_codec, test_telemetry_layout)

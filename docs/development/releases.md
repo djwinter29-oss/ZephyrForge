@@ -37,6 +37,7 @@ stable-tag checklist below.
 Release and preflight builds use the validated version for firmware (`ZEPHYRFORGE_VERSION`), the .NET packages,
 Direct, and the Python wheel. Package smoke checks verify the resulting identity before publication.
 For source-checkout version derivation, see [host development](host-tools.md).
+For release-input limitations and image comparison, see [reproducible firmware builds](reproducible-builds.md).
 
 ## Direct Pages, PyPI and retries
 

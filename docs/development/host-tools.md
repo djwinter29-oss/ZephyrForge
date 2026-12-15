@@ -128,10 +128,8 @@ version, commit, and dirty state. Inconsistent page/build identity is rejected, 
 
 ### Direct protocol behavior
 
-Direct validates the [USB HID](../reference/usb-hid.md) contract before enabling controls. After reconnecting, it
-verifies the same board and reads outstanding results without resending commands. Wireless status expires after
-three polling intervals: 1.5 seconds during a test/scan and 6 seconds otherwise. Invalid reports do not refresh
-receipt times; disconnect clears snapshots.
+Direct validates the [USB HID](../reference/usb-hid.md) contract before enabling controls and follows the
+[dashboard recovery procedure](../guides/dashboard-use.md#recover-after-a-timeout) after an uncertain command.
 
 ### Direct tests and type checks
 

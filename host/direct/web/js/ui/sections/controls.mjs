@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 
 /** @file Board-control view model and rendering: clock options, settings form gates and control buttons. */
-import { CAP, CLOCKS_MHZ, CONFIG_FLAGS, REPORT } from "../../protocol/constants.mjs";
+import { CAP, CLOCKS_MHZ, REPORT } from "../../protocol/constants.mjs";
 import { canRun } from "../../state/selectors.mjs";
 import { queryElement, setText } from "../dom.mjs";
 import { describe } from "../messages.mjs";
@@ -112,7 +112,7 @@ export function renderControls(state, ui, environment) {
   queryElement("select#led-colour").value = state.freshness?.[REPORT.TELEMETRY] === "fresh"
     ? String(state.runtime?.led_colour ?? "") : "";
   queryElement("select#led-colour").disabled = ui.formBusy || !ui.eligibility.ledReady;
-  element("msc-controls").hidden = !((state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC);
+  element("msc-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.MSC);
   if (model.settingsValues) {
     queryElement("select#settings-clock").value = String(model.settingsValues.system_clock_mhz);
     ["direct-settings-wifi", "direct-settings-ble"].forEach((id, bit) => {
