@@ -90,34 +90,17 @@ fi
 
 venv="${VENV_DIR:-$root/.venv}"
 [[ "$venv" == /* ]] || venv="$PWD/$venv"
-bin="$venv/bin"
-[[ -d "$venv/Scripts" ]] && bin="$venv/Scripts"
-if [[ ! -f "$venv/pyvenv.cfg" || ! -f "$bin/activate" ]]; then
-	if [[ -e "$venv" ]]; then
-		printf 'Error: %s exists but is not a Python venv; select another VENV_DIR.\n' "$venv" >&2
-		exit 1
-	fi
-	if ! command -v "$base" >/dev/null 2>&1; then
-		printf 'Error: Python interpreter not found: %s\n' "$base" >&2
-		exit 1
-	fi
-	"$base" -m venv "$venv"
-	[[ -d "$venv/Scripts" ]] && bin="$venv/Scripts"
-fi
-
-source "$bin/activate"
-if ! python -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'; then
-	printf 'Error: firmware requires Python 3.12 or newer in %s; select a compatible VENV_DIR.\n' "$venv" >&2
-	exit 1
-fi
-cd "$workspace"
-unset ZEPHYR_BASE
 if [[ ! -f "$root/tools/devenv/requirements.txt" ]]; then
 	printf 'Error: missing Python requirements: %s\n' "$root/tools/devenv/requirements.txt" >&2
 	exit 1
 fi
 python_requirements_hash="$(sha256sum "$root/tools/devenv/requirements.txt" | awk '{print $1}')"
-python -m pip install --disable-pip-version-check --no-input --upgrade west
+"$base" "$root/tools/devenv/setup.py" --venv "$venv" --firmware-bootstrap
+bin="$venv/bin"
+[[ -d "$venv/Scripts" ]] && bin="$venv/Scripts"
+source "$bin/activate"
+cd "$workspace"
+unset ZEPHYR_BASE
 if [[ ! -f "$workspace/.west/config" ]]; then
 	printf 'Initializing Zephyr workspace at %s.\n' "$workspace"
 	python -m west init -l "$root"
@@ -150,21 +133,11 @@ fi
 # Keep dependencies aligned with the pinned manifest; west preserves local working-tree changes.
 python -m west update --narrow -o=--depth=1
 zephyr="$(python -m west list zephyr -f '{abspath}')"
-espressif="$(python -m west list hal_espressif -f '{abspath}')"
-for requirements in "$zephyr/scripts/requirements-base.txt" "$espressif/zephyr/requirements.txt"; do
-	if [[ ! -f "$requirements" ]]; then
-		printf 'Error: missing requirements after west update: %s\n' "$requirements" >&2
-		exit 1
-	fi
-done
-python -m pip install --disable-pip-version-check --no-input --upgrade \
-	-r "$root/tools/devenv/requirements.txt" -r "$zephyr/scripts/requirements-base.txt" \
-	-r "$espressif/zephyr/requirements.txt"
+python "$root/tools/devenv/setup.py" --venv "$venv" --workspace "$workspace"
 if [[ "$(sha256sum "$root/tools/devenv/requirements.txt" | awk '{print $1}')" != "$python_requirements_hash" ]]; then
 	printf 'Error: Python requirements changed during environment setup.\n' >&2
 	exit 1
 fi
-python -m pip check
 export ZEPHYR_BASE="$zephyr"
 bash "$root/tools/firmware/internal/apply-zephyr-patches.sh" "$zephyr"
 if [[ "$toolchain" == xtensa-* ]]; then

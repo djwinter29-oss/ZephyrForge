@@ -14,8 +14,9 @@ For application changes and portable tests, see [firmware development](firmware.
 ## Build with the wrapper
 
 Run the wrapper from the repository root. The first build needs network access and several GB of free space.
-The wrapper prepares the Zephyr workspace and Python virtual environment, installs west and the manifest
-dependencies, and applies the project's Zephyr patches. The `west.yml` manifest pins Zephyr 4.5.0 to immutable
+The wrapper prepares the Zephyr workspace and shared Python development environment, installs west and the manifest
+dependencies, and applies the project's Zephyr patches. The environment also contains the editable Python host.
+The `west.yml` manifest pins Zephyr 4.5.0 to immutable
 commit `41d10b59730406bbab4ca9f1fbbe9e96aafb4966` and imports its modules.
 On Debian/Ubuntu-compatible Linux, the wrapper installs missing host packages through `apt-get`. On other
 systems, install the prerequisites it reports with your package manager.
