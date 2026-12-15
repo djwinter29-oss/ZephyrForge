@@ -11,7 +11,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import subprocess
 import sys
@@ -174,14 +173,6 @@ def sdk_identity(sdk, toolchain, checksums, cache, strict, listing=None):
             "archives_verified": strict, "archives": archives}
 
 
-def tooling_issues(lock):
-    canonical = lambda name: re.sub(r"[-_.]+", "-", name).lower()
-    expected = {canonical(name): version for name, version in
-                re.findall(r"^([\w.-]+)(?:\[[^]]+\])?==([^\s\\]+)", lock.read_text(), re.MULTILINE)}
-    actual = {canonical(dist.metadata["Name"]): dist.version for dist in importlib.metadata.distributions()}
-    return [f"Python tooling differs from hash lock: {name}=={actual.get(name, 'missing')}"
-            for name in sorted(expected.keys() | actual.keys()) if expected.get(name) != actual.get(name)]
-
 def tooling_contents():
     entries = []
     issues = []
@@ -234,7 +225,6 @@ def main():
         entry["url"] = project.url
         dependencies.append(entry)
     issues = [issue for entry in dependencies for issue in entry["issues"]]
-    issues.extend(tooling_issues(args.root / "tools/firmware/requirements.lock"))
     tooling, content_issues = tooling_contents()
     issues.extend(content_issues)
     if issues:
@@ -246,7 +236,8 @@ def main():
     with args.output.with_suffix(".sdk-files").open("w") as listing:
         identity = sdk_identity(args.sdk, args.toolchain, args.root / "tools/firmware/sdk-1.0.1.sha256",
                                 args.root / "build/sdk-cache", args.strict, listing)
-    receipt = {"schema_version": 1, "conformant": not issues, "dependencies": dependencies,
+    receipt = {"schema_version": 1, "conformant": not issues, "python_packages_verified": False,
+               "dependencies": dependencies,
                "sdk": identity, "tooling": tooling, "issues": issues}
     if args.ssh_authorized_key is not None:
         receipt["ssh_authorized_key_sha256"] = digest(args.ssh_authorized_key)

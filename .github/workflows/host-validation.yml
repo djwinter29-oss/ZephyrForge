@@ -34,8 +34,9 @@ jobs:
 
       - name: Install Python host package and test tools
         run: |
-          python -m pip install --disable-pip-version-check --no-input --upgrade --editable host/python \
-            -r tests/requirements.txt
+          python tools/devenv/setup.py
+          python -c 'import os, pathlib; print(pathlib.Path(os.environ["GITHUB_WORKSPACE"]) /
+          "build" / "devenv" / ("Scripts" if os.name == "nt" else "bin"))' >> "$GITHUB_PATH"
 
       - name: Run Python host tests
         run: python -m unittest discover -s host/python/tests -v
@@ -121,7 +122,7 @@ jobs:
       - name: Install browser test dependencies
         run: |
           python -m pip install --disable-pip-version-check --no-input --upgrade --editable host/python \
-            -r tests/requirements.txt
+            -r tools/devenv/requirements.txt
           python -m playwright install --with-deps chromium
 
       - name: Run Direct browser checks
@@ -156,11 +157,12 @@ jobs:
 
       - name: Initialize Zephyr workspace
         run: |
-          python -m pip install --disable-pip-version-check --no-input --upgrade -r zephyrforge/tests/requirements.txt
+          python -m pip install --disable-pip-version-check --no-input --upgrade \
+            -r zephyrforge/tools/devenv/requirements.txt
           west init -l zephyrforge
           west update --narrow -o=--depth=1
           python -m pip install --disable-pip-version-check --no-input --upgrade \
-            -r zephyrforge/tests/requirements.txt -r zephyr/scripts/requirements-base.txt
+            -r zephyrforge/tools/devenv/requirements.txt -r zephyr/scripts/requirements-base.txt
           python -m pip check
 
       - name: Run firmware unit and native tests

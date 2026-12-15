@@ -105,7 +105,7 @@ Never label self-review as independent approval or a software artifact as hardwa
 
 Firmware packages contain the flashable image, `zephyr.elf` from the same build, `BUILD-INFO.txt`, `LICENSE` and
 `licenses/`, plus `build-inputs/` with the frozen west manifest, generated `.config`, `zephyr.dts`,
-Python package/version inventory, dependency-content inventory, enforced requirements lock, component distribution
+Python package/version inventory, dependency-content inventory, Python requirements, component distribution
 inventory and machine-readable build receipt. The receipt records tool versions, configuration and dependency digests,
 the patch-set digest and image hashes. The ELF carries symbols and
 load addresses: use it with a debug probe, `picotool`, GDB or to decode

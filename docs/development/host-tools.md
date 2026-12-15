@@ -18,8 +18,21 @@ Run the checks for the component you changed:
 Commands below run from the repository root. Use Python 3.10+ in a virtual environment, Node 22 for JavaScript
 checks, and the .NET 10 SDK for .NET and shared-dashboard browser checks.
 
-Python test tools are centralized in `tests/requirements.txt` without a lock so upgrades can be tested promptly.
-Use `--upgrade` when refreshing an existing test environment; release build environments remain separate.
+Create or refresh the shared Python development environment with:
+
+```sh
+python3 tools/devenv/setup.py
+. build/devenv/bin/activate
+```
+
+On Windows, run `py tools/devenv/setup.py` and activate with `build\devenv\Scripts\activate.bat` in Command Prompt,
+or `.\build\devenv\Scripts\Activate.ps1` in PowerShell.
+The script installs the editable Python host and the unlocked dependencies in `tools/devenv/requirements.txt`.
+Use `--venv PATH` to select another environment. For firmware build and native-test dependencies, run it with
+`--workspace PATH` pointing to an initialized workspace with `zephyr/` and `modules/hal/espressif/` checked out at
+the revisions selected by this project. It does not initialize or update the workspace, install SDKs, or fetch radio
+blobs; see [firmware builds](firmware-build.md).
+Release build environments remain separate.
 
 Tests use simulated devices and loopback HTTP, not real hardware. CI runs them through
 [Host Validation](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise extracted
@@ -33,11 +46,10 @@ eligibility must agree between controls and command handlers.
 
 ## Python host checks and packaging
 
-Install the package and test dependencies, then run unit and type checks:
+With the development environment active, run unit and type checks:
 
 ```sh
-python3 -m pip install --upgrade --editable host/python -r tests/requirements.txt
-python3 -m unittest discover -s host/python/tests -v
+python -m unittest discover -s host/python/tests -v
 (cd host/python && pyright)
 ```
 
@@ -84,9 +96,8 @@ See the [shared dashboard HTTP API](../reference/http-api.md) for routes and req
 ```sh
 node host/web/tests/run-tests.mjs
 npx --yes --package typescript@5.9.3 tsc --project host/web/tsconfig.json
-python3 -m pip install --upgrade -r tests/requirements.txt
-python3 -m playwright install chromium
-python3 host/web/tests/browser/run.py
+python -m playwright install chromium
+python host/web/tests/browser/run.py
 ```
 
 The browser runner also requires the editable Python host installation above and the .NET SDK.
@@ -141,9 +152,8 @@ floors of 80% lines, 55% branches, and 50% functions. LCOV output supplies per-f
 ### Direct browser checks
 
 ```sh
-python3 -m pip install --upgrade -r tests/requirements.txt
-python3 -m playwright install chromium
-python3 host/direct/tests/browser/run.py
+python -m playwright install chromium
+python host/direct/tests/browser/run.py
 ```
 
 The runner starts an ephemeral loopback server and a simulated WebHID board for the production page. It fails on

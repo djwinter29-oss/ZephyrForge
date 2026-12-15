@@ -172,15 +172,6 @@ class BuildInputsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "differs from verified archive"):
                 INPUTS.sdk_identity(sdk, toolchain, checksums, cache, True)
 
-    def test_tooling_lock_handles_extras_and_rejects_unlisted_packages(self):
-        lock = self.path / "requirements.lock"
-        lock.write_text("esp-pylib[cli,serial]==1.2.1 \\\n    --hash=sha256:fixture\n")
-        distributions = [SimpleNamespace(metadata={"Name": "esp_pylib"}, version="1.2.1")]
-        with patch.object(INPUTS.importlib.metadata, "distributions", return_value=distributions):
-            self.assertEqual(INPUTS.tooling_issues(lock), [])
-            distributions.append(SimpleNamespace(metadata={"Name": "extra"}, version="1"))
-            self.assertIn("extra==1", INPUTS.tooling_issues(lock)[0])
-
     def test_external_ssh_public_key_content_changes_input_identity(self):
         public_key = self.path / "authorized.pem"
         output = self.path / "inputs.json"
@@ -189,13 +180,14 @@ class BuildInputsTests(unittest.TestCase):
         manifest = SimpleNamespace(Manifest=SimpleNamespace(
             from_topdir=lambda **_: SimpleNamespace(projects=[])))
         with patch.dict("sys.modules", {"west.manifest": manifest}), \
-                patch.object(INPUTS, "tooling_issues", return_value=[]), \
                 patch.object(INPUTS, "tooling_contents", return_value=([], [])), \
                 patch.object(INPUTS, "sdk_identity", return_value={}), \
                 patch.object(INPUTS.sys, "argv", argv):
             INPUTS.main()
             without_ssh = output.read_text()
-            self.assertNotIn("ssh_authorized_key_sha256", json.loads(without_ssh))
+            receipt = json.loads(without_ssh)
+            self.assertNotIn("ssh_authorized_key_sha256", receipt)
+            self.assertFalse(receipt["python_packages_verified"])
             argv.extend(["--ssh-authorized-key", str(public_key)])
             for content in (b"public key one", b"public key two"):
                 with self.subTest(content=content):

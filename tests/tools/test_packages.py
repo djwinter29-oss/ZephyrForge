@@ -41,7 +41,7 @@ class FirmwarePackageTests(unittest.TestCase):
         self.write("firmware-build/zephyr/.config", "CONFIG_TEST=y\n")
         self.write("firmware-build/west-manifest.yml", "manifest: fixture\n")
         self.write("firmware-build/python-tooling.lock", "west==1.5.0\n")
-        self.write("zephyrforge/tools/firmware/requirements.lock", "west==1.5.0\n")
+        self.write("zephyrforge/tools/devenv/requirements.txt", "west\n")
         self.write("modules/hal/infineon/zephyr/LICENSE.txt", "radio source license")
         self.write("sdk/gnu/fixture/share/licenses/gcc/COPYING.RUNTIME", "runtime exception")
         policy = json.loads((ROOT / "tools/release/components.json").read_text())
@@ -64,7 +64,8 @@ class FirmwarePackageTests(unittest.TestCase):
                     package_version=None, replace_image_after_snapshot=False, identity_version="0.1.0",
                     clear_package=True, replace_elf_after_snapshot=False, source_dirty=False,
                     release_tag=False, replace_manifest_after_snapshot=False, release_inputs_verified=True,
-                    replace_dependencies_after_snapshot=False, wifi=False, stm32_usb=True,
+                    replace_dependencies_after_snapshot=False, replace_requirements_after_snapshot=False,
+                    wifi=False, stm32_usb=True,
                     stm32_flash_size=None, stm32_load_offset="0x0"):
         package = self.repo / "build/firmware-package"
         if clear_package and package.exists():
@@ -111,6 +112,7 @@ class FirmwarePackageTests(unittest.TestCase):
         image_name = "zephyr.uf2" if board.startswith("pico") else "zephyr.bin"
         image_hash = hashlib.sha256((self.build / "zephyr" / image_name).read_bytes()).hexdigest()
         elf_hash = hashlib.sha256((self.build / "zephyr/zephyr.elf").read_bytes()).hexdigest()
+        requirements_hash = hashlib.sha256((self.repo / "tools/devenv/requirements.txt").read_bytes()).hexdigest()
         identity = (
             f"FIRMWARE_VERSION={identity_version}\n"
             "SOURCE_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
@@ -123,8 +125,8 @@ class FirmwarePackageTests(unittest.TestCase):
             f"PYTHON_TOOLING_LOCK_SHA256={hashlib.sha256((self.build / 'python-tooling.lock').read_bytes()).hexdigest()}\n"
             "PATCH_SET_SHA256=" + "b" * 64 + "\n"
             f"DEPENDENCY_INPUTS_SHA256={hashlib.sha256((self.build / 'dependency-inputs.json').read_bytes()).hexdigest()}\n"
-            f"REQUIREMENTS_LOCK_SHA256={hashlib.sha256((self.repo / 'tools/firmware/requirements.lock').read_bytes()).hexdigest()}\n"
-            f"RELEASE_INPUTS_VERIFIED={str(release_inputs_verified).lower()}\n"
+            f"PYTHON_REQUIREMENTS_SHA256={requirements_hash}\n"
+            f"SOURCE_SDK_INPUTS_VERIFIED={str(release_inputs_verified).lower()}\n"
             f"COMPILER={self.workspace / 'sdk/gnu/fixture/bin/fixture-gcc'}\n"
             "COMPILER_VERSION=fixture gcc 1.0\nWEST_VERSION=West version: v1.5.0\nSDK_VERSION=1.0.1\n"
         )
@@ -145,6 +147,8 @@ class FirmwarePackageTests(unittest.TestCase):
             self.write("firmware-build/west-manifest.yml", "changed\n")
         if replace_dependencies_after_snapshot:
             self.write("firmware-build/dependency-inputs.json", "{}\n")
+        if replace_requirements_after_snapshot:
+            self.write("zephyrforge/tools/devenv/requirements.txt", "changed\n")
         env = {**os.environ, "BOARD": board, "STORAGE": storage, "FIRMWARE_BUILD": str(self.build),
                "PATH": f"{self.workspace / 'bin'}:{os.environ['PATH']}"}
         env.pop("ZEPHYRFORGE_RELEASE_BUILD", None)
@@ -187,7 +191,7 @@ class FirmwarePackageTests(unittest.TestCase):
                     inputs = package / "build-inputs"
                     self.assertEqual({path.name for path in inputs.iterdir()}, {
                         "west-manifest.yml", "python-tooling.lock", "zephyr.config", "zephyr.dts",
-                        "BUILD-RECEIPT.txt", "dependency-inputs.json", "requirements.lock",
+                        "BUILD-RECEIPT.txt", "dependency-inputs.json", "requirements.txt",
                         "component-inventory.json"})
                     self.assertEqual((inputs / "west-manifest.yml").read_text(), "manifest: fixture\n")
                     self.assertIn("PATCH_SET_SHA256=" + "b" * 64, (inputs / "BUILD-RECEIPT.txt").read_text())
@@ -273,15 +277,21 @@ class FirmwarePackageTests(unittest.TestCase):
         result, package = self.run_package(
             "pico2", "rpi_pico2/rp2350a/m33", storage="none", source_dirty=True, release_tag=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("require clean matching source and verified release inputs", result.stderr)
+        self.assertIn("require clean matching source and verified source and SDK inputs", result.stderr)
 
     def test_release_rejects_unverified_inputs_and_changed_dependency_receipt(self):
         result, _ = self.run_package(
             "pico2", "rpi_pico2/rp2350a/m33", storage="none", release_inputs_verified=False, release_tag=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("verified release inputs", result.stderr)
+        self.assertIn("verified source and SDK inputs", result.stderr)
         result, _ = self.run_package(
             "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_dependencies_after_snapshot=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("build input does not match", result.stderr)
+
+    def test_package_rejects_changed_python_requirements(self):
+        result, _ = self.run_package(
+            "pico2", "rpi_pico2/rp2350a/m33", storage="none", replace_requirements_after_snapshot=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("build input does not match", result.stderr)
 

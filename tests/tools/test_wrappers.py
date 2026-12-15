@@ -75,6 +75,12 @@ case "$*" in
         cp "$0" "$3/bin/python"
         printf 'export PATH=%q:"$PATH"\n' "$3/bin" > "$3/bin/activate" ;;
     "-m pip install "*)
+        if [[ "$*" == *"/scripts/requirements-base.txt"* ]]; then
+            if [[ "${MOCK_REQUIREMENTS_CHANGE:-0}" == 1 ]]; then
+                printf 'changed\n' > "$MOCK_ROOT/tools/devenv/requirements.txt"
+            fi
+            exit "${MOCK_PIP_FIRMWARE_STATUS:-0}"
+        fi
         exit "${MOCK_PIP_STATUS:-0}" ;;
     "-m west --version")
         printf 'West version: v1.5.0\n' ;;
@@ -123,6 +129,9 @@ case "$*" in
         chmod +x "$sdk/gnu/$toolchain/bin/$toolchain-gcc" ;;
     "-m west build -d "*)
         # Compile phase after --cmake-only; configure already produced the artifacts.
+        if [[ "${MOCK_REQUIREMENTS_BUILD_CHANGE:-0}" == 1 ]]; then
+            printf 'changed\n' > "$MOCK_ROOT/tools/devenv/requirements.txt"
+        fi
         [[ -f "$5/zephyr/.config" ]] || { printf 'Build directory was not configured\n' >&2; exit 19; } ;;
     "-m west build "*)
         [[ "${MOCK_BUILD_STATUS:-0}" == 0 ]] || exit "$MOCK_BUILD_STATUS"
@@ -198,6 +207,9 @@ class WrapperTests(unittest.TestCase):
         shutil.copytree(TOOLS, self.root / "tools/firmware")
         shutil.copytree(TOOLS.parents[1] / "patches", self.root / "patches")
         shutil.copy(TOOLS.parents[1] / "west.yml", self.root / "west.yml")
+        (self.root / "tools/devenv").mkdir()
+        shutil.copy(TOOLS.parents[1] / "tools/devenv/requirements.txt",
+                    self.root / "tools/devenv/requirements.txt")
         self.bin = self.workspace / "mock-bin"
         self.bin.mkdir()
         python = self.bin / "python3"
@@ -248,7 +260,9 @@ fi
                     "ZEPHYR_TOOLCHAIN_VARIANT", "CROSS_COMPILE", "WEST_CONFIG_LOCAL",
                     "WEST_CONFIG_GLOBAL", "WEST_CONFIG_SYSTEM", "MOCK_SDK_PATH", "MOCK_WEST_CMAKE_ARGS",
                     "MOCK_SERIAL_PORT", "MOCK_PIO_STATUS",
-                    "MOCK_BUILD_STATUS", "MOCK_BLOB_STATUS", "MOCK_PIP_STATUS", "MOCK_FLASH_STATUS",
+                    "MOCK_BUILD_STATUS", "MOCK_BLOB_STATUS", "MOCK_PIP_STATUS", "MOCK_PIP_FIRMWARE_STATUS",
+                    "MOCK_REQUIREMENTS_CHANGE", "MOCK_REQUIREMENTS_BUILD_CHANGE",
+                    "MOCK_FLASH_STATUS",
                     "MOCK_PYTHON_STATUS", "MOCK_INVALID_IMAGE", "ZEPHYRFORGE_VERSION"):
             self.env.pop(key, None)
         for key in ("GITHUB_REF_TYPE", "GITHUB_EVENT_NAME", "GITHUB_SHA", "MOCK_GIT_STATUS",
@@ -304,10 +318,33 @@ fi
                       "boards/esp32s3/storage/sdmmc.overlay", commands)
         self.assertIn("-DCONF_FILE=prj.conf;boards/esp32s3/board.conf ", commands)
         self.assertNotIn("-DCONFIG_ZF_", commands)
-        self.assertIn("--require-hashes --only-binary=:all:", commands)
-        self.assertIn("--require-hashes --no-build-isolation", commands)
-        self.assertNotIn("-r " + str(self.workspace / "zephyr/scripts/requirements-base.txt"), commands)
+        self.assertIn("--upgrade west", commands)
+        self.assertIn("-r " + str(self.root / "tools/devenv/requirements.txt"), commands)
+        self.assertIn("-r " + str(self.workspace / "zephyr/scripts/requirements-base.txt"), commands)
+        self.assertIn("-r " + str(self.workspace / "modules/hal/espressif/zephyr/requirements.txt"), commands)
+        self.assertLess(commands.index("-m west update "), commands.index("/scripts/requirements-base.txt"))
+        self.assertNotIn("--require-hashes", commands)
         self.assertIn("-m west manifest --freeze -o ", commands)
+
+    def test_firmware_requirements_install_failure_stops_build(self):
+        self.env["MOCK_PIP_FIRMWARE_STATUS"] = "23"
+        result = self.run_script("build.sh")
+        self.assertEqual(result.returncode, 23)
+        self.assertNotIn("-m west build ", self.commands())
+
+    def test_requirements_change_during_setup_stops_build(self):
+        self.env["MOCK_REQUIREMENTS_CHANGE"] = "1"
+        result = self.run_script("build.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Python requirements changed during environment setup", result.stderr)
+        self.assertNotIn("-m west build ", self.commands())
+
+    def test_requirements_change_during_build_does_not_issue_receipt(self):
+        self.env["MOCK_REQUIREMENTS_BUILD_CHANGE"] = "1"
+        result = self.run_script("build.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Python requirements changed during the build", result.stderr)
+        self.assertFalse((self.root / "build/firmware/zephyrforge-build-info.txt").exists())
 
     def test_preflight_enforces_release_inputs_without_a_tag(self):
         self.env["ZEPHYRFORGE_RELEASE_BUILD"] = "1"
@@ -315,7 +352,7 @@ fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--strict", self.commands())
         receipt = self.root / "build/firmware/zephyrforge-build-info.txt"
-        self.assertIn("RELEASE_INPUTS_VERIFIED=true\n", receipt.read_text())
+        self.assertIn("SOURCE_SDK_INPUTS_VERIFIED=true\n", receipt.read_text())
 
     def test_changed_inputs_during_compile_do_not_issue_a_success_receipt(self):
         self.env["MOCK_INPUT_CHANGE"] = "1"

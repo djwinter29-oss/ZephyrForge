@@ -103,10 +103,13 @@ Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as we
 ## Host-native unit tests
 
 Use a dedicated Python environment for native tests, separate from the release build environment. CI uses Python 3.12
-on Linux. In an initialized Zephyr workspace, install the unlocked test dependencies and Zephyr's base requirements:
+on Linux. From the repository root, set up the [development environment](host-tools.md) with the initialized
+workspace path (here the parent directory), then activate it:
 
 ```sh
-python -m pip install --upgrade -r tests/requirements.txt -r "$ZEPHYR_BASE/scripts/requirements-base.txt"
+python3 tools/devenv/setup.py --workspace ..
+. build/devenv/bin/activate
+export ZEPHYR_BASE="$(west list zephyr -f '{abspath}')"
 ```
 
 In an initialized Zephyr workspace with the host toolchain, run:
@@ -226,8 +229,7 @@ and compare it with the checked-in output, ignoring only the assembler version b
 The build, flash, packaging, and workspace wrappers have software-only tests:
 
 ```sh
-python3 -m pip install --upgrade -r tests/requirements.txt
-python3 -m unittest discover -s tests/tools -v
+python -m unittest discover -s tests/tools -v
 ```
 
 [Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately
