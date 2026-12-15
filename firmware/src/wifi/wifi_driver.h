@@ -14,8 +14,9 @@
 #include "protocol/report_codec.h"
 #include "settings/settings.h"
 
-/** Request operations executed by the Zephyr adapter. */
+/** Driver operation selected by the station lifecycle and executed by the Zephyr adapter. */
 typedef enum {
+	ZF_WIFI_DRIVER_NONE, /**< No driver request is ready. */
 	ZF_WIFI_DRIVER_DISCONNECT, /**< Request that the station leave its current connection. */
 	ZF_WIFI_DRIVER_CONNECT, /**< Request association with the supplied profile. */
 	ZF_WIFI_DRIVER_SCAN, /**< Request a driver scan. */

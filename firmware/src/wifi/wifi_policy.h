@@ -31,14 +31,6 @@ typedef enum {
 	ZF_WIFI_LINK_WORK_VERIFY_DOWN, /**< The disconnect result should be verified. */
 } zf_wifi_link_work_t;
 
-/** Work selected from the exclusive pending link phase. */
-typedef enum {
-	ZF_WIFI_LINK_ACTION_NONE, /**< No link work is ready. */
-	ZF_WIFI_LINK_ACTION_LEAVE, /**< Issue a disconnect request. */
-	ZF_WIFI_LINK_ACTION_VERIFY_UP, /**< Verify the current connection. */
-	ZF_WIFI_LINK_ACTION_VERIFY_DOWN, /**< Verify that the interface is down. */
-} zf_wifi_link_action_t;
-
 /** Action the lifecycle adapter applies after a confirmed interface-down observation. */
 typedef enum {
 	ZF_WIFI_POLICY_RELEASE, /**< Release ownership without publishing a failure. */
@@ -61,13 +53,6 @@ zf_wifi_policy_down_action_t zf_wifi_policy_link_down(zf_wifi_owner_t owner, zf_
  * @return True while the candidate command is in progress.
  */
 bool zf_wifi_policy_test_in_progress(zf_wifi_command_t command);
-
-/**
- * @brief Select work represented by the exclusive pending link phase.
- * @param work Current pending link phase.
- * @return The work operation represented by that phase.
- */
-zf_wifi_link_action_t zf_wifi_policy_link_work_action(zf_wifi_link_work_t work);
 
 /**
  * @brief Check whether an independent driver operation may be admitted.
