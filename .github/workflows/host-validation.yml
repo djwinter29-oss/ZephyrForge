@@ -148,8 +148,11 @@ jobs:
 
       - name: Install Zephyr host prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y cmake ninja-build gperf device-tree-compiler
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          apt_options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y \
+            cmake ninja-build gperf device-tree-compiler
 
       - name: Initialize Zephyr workspace
         run: |
@@ -157,6 +160,8 @@ jobs:
             -r zephyrforge/tools/firmware/bootstrap.lock
           python -m pip install --disable-pip-version-check --no-input --require-hashes --no-build-isolation \
             -r zephyrforge/tools/firmware/requirements.lock
+          python -m pip install --disable-pip-version-check --no-input --require-hashes \
+            -r zephyrforge/firmware/ztests/requirements.lock
           west init -l zephyrforge
           west update --narrow -o=--depth=1
 

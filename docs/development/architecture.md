@@ -124,8 +124,9 @@ Keep this order when adding cross-service calls.
   indefinitely when none is armed. This is not a response-time guarantee. The
   [flash-operation timing log](../reference/boot-settings.md#saving) excludes lock wait and full callback latency;
   save responsiveness and contention have not been hardware-qualified.
-- **Wi-Fi events** are queued and wake the main loop; module state is guarded by its own mutex. Connect, disconnect,
-  and scan requests run on a dedicated queue outside that mutex.
+- **Wi-Fi events** wake the main loop; module state is guarded by its own mutex. Connect, disconnect, scan and
+  verification requests run on a dedicated queue outside that mutex. The main loop applies request results and
+  driver events to the lifecycle; scan ownership remains separate from the reported scan result.
 - **Storage** runs in a worker outside the application lock. Native MSC block I/O runs in its own USB class thread.
   Flash, Wi-Fi driver and filesystem operations may block, so their dedicated workers are not merged into the
   latency-sensitive system work queue. Stack budgets are not reduced until high-water measurements cover supported

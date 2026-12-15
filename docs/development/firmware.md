@@ -102,7 +102,17 @@ Run the enabled and disabled [feature-gate checks](#storage-feature-gates) as we
 
 ## Host-native unit tests
 
-Run the ztest suites in an initialized Zephyr workspace with the host toolchain, from the repository root:
+Use a dedicated Python environment for native tests, separate from the release build environment. CI uses Python 3.12
+on Linux; the locks are also checked locally with Python 3.13 on Linux. From the repository root, install the firmware
+build dependencies and the additional hash-locked Twister dependencies:
+
+```sh
+python -m pip install --require-hashes --only-binary=:all: -r tools/firmware/bootstrap.lock
+python -m pip install --require-hashes --no-build-isolation -r tools/firmware/requirements.lock
+python -m pip install --require-hashes -r firmware/ztests/requirements.lock
+```
+
+In an initialized Zephyr workspace with the host toolchain, run:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \

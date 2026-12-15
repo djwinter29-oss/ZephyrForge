@@ -6,6 +6,7 @@
 #define ZEPHYRFORGE_WIFI_POLICY_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /** Profile currently owning the managed link. */
 typedef enum {
@@ -61,5 +62,48 @@ bool zf_wifi_policy_test_in_progress(zf_wifi_command_t command);
  * @return True when neither condition blocks a new operation.
  */
 bool zf_wifi_policy_driver_operation_available(bool scan_busy, bool connect_quarantined);
+
+/** Driver ownership of a scan, independent of its reported result. */
+typedef enum {
+	ZF_WIFI_SCAN_DRIVER_IDLE, /**< No scan owns the driver. */
+	ZF_WIFI_SCAN_DRIVER_PENDING, /**< Scan admitted but not dispatched. */
+	ZF_WIFI_SCAN_DRIVER_ACTIVE, /**< Scan dispatched to the driver. */
+	ZF_WIFI_SCAN_DRIVER_QUARANTINED, /**< Timed out locally; awaiting driver completion. */
+} zf_wifi_scan_driver_state_t;
+
+/** Scan lifecycle; initialize to zero and serialize all access. */
+typedef struct {
+	zf_wifi_scan_driver_state_t driver; /**< Driver ownership phase. */
+	int64_t deadline_ms; /**< Active scan deadline in monotonic milliseconds. */
+	uint16_t generation; /**< Nonzero generation of the last admitted scan. */
+	uint8_t state; /**< Host-visible ZF_SCAN_* state. */
+} zf_wifi_scan_policy_t;
+
+/**
+ * @brief Admit a scan if no previous scan owns the driver; advance its nonzero generation.
+ * @param scan Scan lifecycle state.
+ * @return True when admitted, false while the driver is owned by a previous scan.
+ */
+bool zf_wifi_scan_policy_start(zf_wifi_scan_policy_t *scan);
+/**
+ * @brief Dispatch a pending scan with a deadline measured from dispatch, not admission.
+ * @param scan Scan lifecycle state.
+ * @param deadline_ms Monotonic deadline in milliseconds.
+ */
+void zf_wifi_scan_policy_dispatch(zf_wifi_scan_policy_t *scan, int64_t deadline_ms);
+/**
+ * @brief Apply driver completion and release driver ownership.
+ * @param scan Scan lifecycle state.
+ * @param success Whether the driver completed the scan successfully.
+ * @return True when a running scan publishes a complete or failed result; false for late or unrelated completion.
+ */
+bool zf_wifi_scan_policy_finish(zf_wifi_scan_policy_t *scan, bool success);
+/**
+ * @brief Fail and quarantine an active scan at its deadline.
+ * @param scan Scan lifecycle state.
+ * @param now_ms Current monotonic time in milliseconds.
+ * @return True only on the timeout transition.
+ */
+bool zf_wifi_scan_policy_timeout(zf_wifi_scan_policy_t *scan, int64_t now_ms);
 
 #endif

@@ -1,0 +1,7 @@
+# Twister runtime dependencies not included in the firmware build lock.
+-c ../../tools/firmware/requirements.lock
+colorama
+junitparser>=3.0.0
+natsort
+ply>=3.10
+pytest>=9.0.3

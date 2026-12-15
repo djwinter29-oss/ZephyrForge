@@ -183,6 +183,51 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 
 	zassert_not_null(iface);
 	zf_wifi_init(false);
+
+	connect_error = -ETIMEDOUT;
+	start_test();
+	for (int i = 0; i < 17; ++i) {
+		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
+	}
+	k_sleep(K_MSEC(20));
+	finish_request();
+	zassert_equal(wifi_state(), ZF_WIFI_TESTING, "worker must not publish a failure before polling");
+	poll_for(ZF_WIFI_TEST_FAILED);
+	zassert_equal(scan_snapshot().detail, ZF_WIRELESS_DETAIL_TIMEOUT);
+	zf_wifi_test_cancel();
+
+	connect_error = -EIO;
+	zassert_ok(zf_wifi_scan_start());
+	zf_wifi_poll();
+	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
+	for (int i = 0; i < 17; ++i) {
+		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
+	}
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	k_sleep(K_MSEC(20));
+	finish_request();
+	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_RUNNING, "worker must not publish scan failure");
+	poll_scan_for(ZF_SCAN_FAILED);
+	zassert_false(zf_wifi_scan_active(), "a rejected scan must release driver ownership");
+
+	zassert_ok(zf_wifi_scan_start());
+	zf_wifi_poll();
+	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	poll_scan_for(ZF_SCAN_COMPLETE);
+	zassert_ok(zf_wifi_scan_start());
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_RESULT, iface, &scan_result, sizeof(scan_result));
+	k_sleep(K_MSEC(20));
+	finish_request();
+	connect_error = 0;
+	zf_wifi_poll();
+	zassert_ok(k_sem_take(&entered, K_SECONDS(1)), "old scan request must not fail the new scan");
+	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_RUNNING);
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	poll_scan_for(ZF_SCAN_COMPLETE);
+	zassert_equal(scan_snapshot().scan_count, 0, "a late result cannot enter an undispatched scan");
+	finish_request();
+
 	zf_app_lock();
 	zassert_ok(zf_wifi_scan_start());
 	zassert_equal(-EBUSY, zf_wifi_scan_start(), "reject a duplicate scan before driver dispatch");
@@ -204,6 +249,7 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 						sizeof(failed_connect));
 	}
 	k_sleep(K_MSEC(20));
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_RESULT, iface, &scan_result, sizeof(scan_result));
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
 	for (int i = 0; i < 100 && scan_snapshot().scan_state != ZF_SCAN_COMPLETE; ++i) {
 		zf_wifi_poll();
@@ -213,7 +259,11 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	zassert_false(zf_wifi_scan_active(), "scan completion must release quarantine after event queue overflow");
 	zassert_equal(-ESTALE, zf_wifi_scan_entry(scan_generation - 1, 0, entry_ssid, &entry_length, &entry_rssi,
 						  &entry_security));
-	zassert_equal(-EINVAL, zf_wifi_scan_entry(scan_generation, 0, entry_ssid, &entry_length, &entry_rssi,
+	zassert_ok(zf_wifi_scan_entry(scan_generation, 0, entry_ssid, &entry_length, &entry_rssi, &entry_security));
+	zassert_equal(entry_length, 7);
+	zassert_mem_equal(entry_ssid, "partial", 7);
+	zassert_equal(entry_rssi, -30);
+	zassert_equal(-EINVAL, zf_wifi_scan_entry(scan_generation, 1, entry_ssid, &entry_length, &entry_rssi,
 						  &entry_security));
 	finish_request();
 
