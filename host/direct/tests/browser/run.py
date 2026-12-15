@@ -35,7 +35,7 @@ def monitored_context(browser: Browser, errors: list[str], **options) -> Browser
 
 def check_accessibility(browser: Browser, origin: str, errors: list[str]) -> None:
     """Run pinned axe-core rules on both pages in light and dark modes."""
-    dialogs = (None, "usb-connection-dialog", "bluetooth-connection-dialog", "msc-dialog",
+    dialogs = (None, "usb-connection-dialog", "msc-dialog",
                "benchmark-start-dialog", "configuration-dialog", "reboot-dialog", "direct-wifi-dialog",
                "direct-ble-dialog", "recovery-abandon-dialog", "disconnect-dialog")
     for scheme in ("light", "dark"):
@@ -177,14 +177,14 @@ def check_history(browser: Browser, origin: str, errors: list[str]) -> None:
         page.wait_for_selector("#settings-clock")
         page.evaluate("""() => {
             sessionStorage.setItem('zephyrforge.direct.pending-operation', JSON.stringify({
-                version: 2, kind: 'control', uid: '0102030405060708',
+                version: 3, kind: 'control', uid: '0102030405060708',
                 request: {transaction_id: 1, opcode: 2}
             }));
-            document.querySelector('#direct-ble-control-key').value = 'old draft';
+            document.querySelector('#direct-ble-secret').value = 'old draft';
         }""")
         page.goto(f"{origin}/")
         page.go_back()
-        expect(page.locator("#direct-ble-control-key")).to_have_value("")
+        expect(page.locator("#direct-ble-secret")).to_have_value("")
         if page.locator("#connection").get_attribute("data-state") == "connected":
             raise AssertionError("History restoration resumed the board connection")
         restored = page.evaluate("""() => sessionStorage.getItem('test-history-restored') === 'yes'
@@ -195,7 +195,7 @@ def check_history(browser: Browser, origin: str, errors: list[str]) -> None:
                                  f"{reasons}")
         retained = page.evaluate("""() => {
             const record = JSON.parse(sessionStorage.getItem('zephyrforge.direct.pending-operation'));
-            return record?.uid === '0102030405060708' && record.version === 2
+            return record?.uid === '0102030405060708' && record.version === 3
                 && record.request.transaction_id === 1 && record.request.opcode === 2;
         }""")
         if not retained:

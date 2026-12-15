@@ -3,7 +3,7 @@
 [Documentation](../../README.md) / [Dashboards](README.md) / Python
 
 The Python host connects to the board over USB HID and serves a local dashboard. It does not connect through
-the USB-UART bridge or Bluetooth. For browser-native USB/BLE, use [Direct](direct.md).
+the USB-UART bridge or Bluetooth. For browser-native USB, use [Direct](direct.md).
 
 ## Install
 

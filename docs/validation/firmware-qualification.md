@@ -212,7 +212,7 @@ The single-copy settings save is not power-loss atomic.
 | --- | --- | --- |
 | Settings-save responsiveness | Save known recoverable settings while measuring save response and concurrent diagnostic-read delay; repeat over each supported management transport | Meet the applicable approved [resource and responsiveness budgets](#resource-and-responsiveness-budgets); record both admission and terminal-result timing |
 | Physical USB reconnect | 50 USB data-cable disconnect and reconnect cycles at idle, retaining UART logs | Same identity; no unexpected board reset; HID reports return within 15 s and remain responsive |
-| BLE reconnect and authentication | With Direct, 50 connect, unlock, read, and disconnect cycles; test MTU 23 and a larger negotiated MTU where the central allows it | Advertising resumes; each new connection is locked; old session proofs are unusable; long reads have consistent report layouts |
+| BLE reconnect and authentication | With a compatible BLE central, 50 connect, unlock, read, and disconnect cycles; test MTU 23 and a larger negotiated MTU where the central allows it | Advertising resumes; each new connection is locked; old session proofs are unusable; long reads have consistent report layouts |
 | BLE and USB coexistence | Read diagnostics through both transports for 30 minutes; designate only one state-changing client | No mixed or stale long-read snapshots, unexpected resets or ownership changes; recorded management latencies remain within the selected limits |
 | Wi-Fi recovery | 20 saved-network reconnects after disabling and re-enabling the AP; exercise unavailable-network and wrong-password tests, then cancel explicitly | Failure visible; scan/test generation preserved; saved-network retry resumes; no credential disclosure |
 | DHCP renewal | Use an AP configured with a short lease; observe at least 3 lease renewals | Connectivity and management recover without reboot; address/state changes match observations |
@@ -259,7 +259,8 @@ events and the earliest armed deadline, waiting indefinitely when none is armed;
 Capture the [flash-operation timing entry](../reference/boot-settings.md#saving) with host measurements; it excludes
 lock wait and full transport-response time.
 
-Use UART logs and Direct for manual BLE observations. The USB runner is not a BLE central; it cannot qualify MTU
+Use UART logs and a compatible BLE central for manual BLE observations; no dashboard provides a BLE central.
+The USB runner cannot qualify MTU
 handling, RF, physical USB re-enumeration, or DHCP renewal. Longer soaks, temperature and power variation, flash
 endurance, and RF, EMC, and regulatory qualification remain separate product work.
 

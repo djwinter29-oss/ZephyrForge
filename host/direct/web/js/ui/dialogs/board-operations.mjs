@@ -80,10 +80,6 @@ export function mountBoardOperationDialogs({ getSession, run, reportError }) {
     const enabled = storageEnabled;
     storageTarget = null;
     mscDialog.close();
-    if (target?.link === "ble") {
-      reportError(UI_TEXT.storageBoardChanged);
-      return;
-    }
     await runBoardConfirmation(target, getSession, reportError, UI_TEXT.storageBoardChanged,
       session => session.setMsc(enabled, !enabled));
   }));

@@ -6,7 +6,7 @@ Wireless features depend on the board:
 
 | Board | Wi-Fi setup | Bluetooth LE |
 | --- | --- | --- |
-| ESP32-S3 | Scan, test, and save over USB | Provision a Control key over USB, then connect with Direct |
+| ESP32-S3 | Scan, test, and save over USB | Provision a Control key over USB |
 | Pico W / Pico 2 W | USB-controlled scans and temporary joins | Not supported |
 | Pico / Pico 2 | No radio | Not supported |
 
@@ -47,13 +47,7 @@ before starting another. If a scan times out without a completion result, reboot
 On ESP32-S3, choose **Generate key** over USB, copy the Control key to a password manager, then choose
 **Save&Reboot**. The board never returns the key.
 
-Once the board is running with a saved key:
-
-1. Open Direct in desktop Chrome or Edge, served from localhost or HTTPS.
-2. Choose **Bluetooth** and enter the saved key.
-3. Select `ZephyrForge-<serial>`.
-
-Python and .NET can provision a key over USB; use Direct for a BLE connection.
+The dashboards can provision a key over USB, but do not provide a BLE client.
 See the [BLE specification](../reference/bluetooth-le.md) for authentication and the
 [security boundaries](../reference/security.md#management-links) before connecting.
 
@@ -63,7 +57,7 @@ See the [BLE specification](../reference/bluetooth-le.md) for authentication and
 Safely eject and [return an exported SD card](sd-card.md#export-or-return-a-card) before saving.
 Radio switches and saved credentials take effect at the next boot. If a radio has saved credentials, disabling it
 in a successful dashboard save clears those credentials; enabling it again requires provisioning them again.
-USB saves can change radio switches; BLE saves preserve the saved switches.
+Dashboard saves can change radio switches.
 
 The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
 

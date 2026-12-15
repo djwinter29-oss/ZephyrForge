@@ -157,7 +157,7 @@ test("settings save queues the firmware reboot and a confirmed reboot is a singl
   await client.disconnect();
 });
 
-test("configuration save selects the wireless workflow from the board link and intent", async () => {
+test("configuration save selects the wireless workflow from the intent", async () => {
   const calls = [];
   const session = {
     state: { link: "usb" },
@@ -172,12 +172,6 @@ test("configuration save selects the wireless workflow from the board link and i
   assert.deepEqual(calls, [["wireless", { ...wireless, wifi_enabled: true, ble_enabled: true, board: settings }]]);
 
   calls.length = 0;
-  session.state.link = "ble";
-  assert.equal(await operations.saveConfiguration({ settings, wireless }), null);
-  assert.deepEqual(calls, [["settings", settings]], "Bluetooth never stages credentials");
-
-  calls.length = 0;
-  session.state.link = "usb";
   assert.equal(await operations.saveConfiguration({ settings, wireless: null }), null);
   assert.deepEqual(calls, [["settings", settings]]);
 });

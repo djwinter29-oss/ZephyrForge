@@ -35,7 +35,7 @@ Copyright (c) 2026 Ji Dong
   <main>
     <section class="page-heading">
       <div>
-        <p class="eyebrow">USB HID · authenticated Bluetooth LE</p>
+        <p class="eyebrow">USB HID</p>
         <h1>Dashboard</h1>
       </div>
     </section>
@@ -59,8 +59,6 @@ Copyright (c) 2026 Ji Dong
           </label>
           <button class="button button-secondary" id="usb-open" type="button"
             aria-haspopup="dialog">USB</button>
-          <button class="button button-secondary" id="bluetooth-open" type="button"
-            aria-haspopup="dialog">Bluetooth</button>
         </div>
       </div>
       <div class="identity" role="group" aria-label="Hardware identity">
@@ -290,19 +288,6 @@ Copyright (c) 2026 Ji Dong
     <div class="dialog-actions">
       <button class="button" id="usb-connect" type="button">Select board</button>
       <button class="button button-secondary" id="usb-connection-close" type="button">Close</button>
-    </div>
-  </dialog>
-  <dialog class="confirmation-dialog wireless-dialog" id="bluetooth-connection-dialog"
-    aria-labelledby="bluetooth-connection-title">
-    <h2 id="bluetooth-connection-title">Connect through Bluetooth</h2>
-    <p>Scan uses this computer's Bluetooth adapter and opens the browser's nearby-device picker. Bluetooth runs only on
-      boards with a saved control key; enter that key to connect.</p>
-    <label for="direct-ble-control-key">Control key
-      <input id="direct-ble-control-key" type="password" maxlength="64" autocomplete="off" spellcheck="false"></label>
-    <p id="bluetooth-connection-status" role="status" aria-live="polite"></p>
-    <div class="dialog-actions">
-      <button class="button" id="bluetooth-scan" type="button">Scan for boards</button>
-      <button class="button button-secondary" id="bluetooth-connection-close" type="button">Close</button>
     </div>
   </dialog>
   <dialog class="confirmation-dialog wireless-dialog" id="direct-wifi-dialog"

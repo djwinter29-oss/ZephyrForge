@@ -3,7 +3,7 @@
 [Documentation](../README.md) / Development / Hosts and dashboards
 
 Python and .NET connect to USB HID and serve the same dashboard and HTTP API. Direct is a separate browser
-application using WebHID or Web Bluetooth.
+application using WebHID.
 
 ## Choose your checks
 
@@ -93,12 +93,12 @@ installs them on Debian and Ubuntu.
 ## Direct integration
 
 Direct is a separate browser application; it does not load or share runtime assets with `host/web/`. It connects to
-devices through WebHID or Web Bluetooth. Its tests check browser behavior and those architectural boundaries;
+devices through WebHID. Its tests check browser behavior and those architectural boundaries;
 type checks cover all browser modules.
 
 ### Direct versions and local serving
 
-The loopback server sends same-origin-only WebHID/Web Bluetooth permissions and isolates top-level browsing
+The loopback server permits same-origin WebHID, disables Web Bluetooth, and isolates top-level browsing
 contexts. These headers do not encrypt traffic or change device permissions. Startup does not require reverse DNS.
 
 Checkout launches serve a temporary, versioned asset snapshot. Tags use `vMAJOR.MINOR.PATCH`; the next commit after
@@ -112,21 +112,10 @@ version, commit, and dirty state. Inconsistent page/build identity is rejected, 
 
 ### Direct protocol behavior
 
-Direct validates the [USB HID](../reference/usb-hid.md) and
-[BLE](../reference/bluetooth-le.md) contracts before enabling controls. After reconnecting, it verifies the same
-board and reads outstanding results without resending commands.
-
-For Service Changed compatibility, Direct attempts subscription before discovery. If the browser reports
-`NotAllowedError`, `NotFoundError`, `NotSupportedError`, or `SecurityError`, it warns and continues with browser
-cache behavior; other subscription errors abort setup. It still rediscovers the service and does not reuse cached
-handles across connections.
-
-BLE reads and writes are serialized, including each proof with its command. Direct waits 250 ms between status-read
-rounds, in addition to read latency. Telemetry becomes stale after 3 seconds without a valid receipt; storage and
-benchmark status after 6 seconds. Wireless status expires after three polling intervals: 1.5 seconds during a
-test/scan and 6 seconds otherwise. Invalid reports do not refresh receipt times; disconnect clears snapshots. The
-browser chooses the negotiated MTU. Commands whose queued write deadline expires are canceled rather than sent
-later.
+Direct validates the [USB HID](../reference/usb-hid.md) contract before enabling controls. After reconnecting, it
+verifies the same board and reads outstanding results without resending commands. Wireless status expires after
+three polling intervals: 1.5 seconds during a test/scan and 6 seconds otherwise. Invalid reports do not refresh
+receipt times; disconnect clears snapshots.
 
 ### Direct tests and type checks
 

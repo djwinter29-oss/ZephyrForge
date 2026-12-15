@@ -55,13 +55,13 @@ bindWirelessForm({ ...formOptions, test: async () => ({ remaining_seconds: "600"
 bindWirelessForm({ ...formOptions, cancelTest: async () => true });
 
 /** @type {import("../../web/js/ui/dashboard.mjs").DashboardEnvironment} */
-const environment = { secure: true, hid: true, ble: false, now: () => 0, clipboard: null };
+const environment = { secure: true, hid: true, now: () => 0, clipboard: null };
 // @ts-expect-error Browser API availability is boolean, not an API object.
-environment.ble = {};
+environment.hid = {};
 /** @param {Parameters<typeof mountDashboard>[0]} options */
 function checkDashboardOptions(options) {
-  // @ts-expect-error Transport selection returns a session, not a transport name.
-  options.selectTransport = () => "ble";
+  // @ts-expect-error The session must be a board session, not a transport name.
+  options.session = "usb";
 }
 
 /** @type {import("../../web/js/board/commands.mjs").CommandOptions} */

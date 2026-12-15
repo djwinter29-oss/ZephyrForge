@@ -11,7 +11,7 @@ const element = id => queryElement(`#${id}`);
 
 /**
  * @typedef {{eligibility: ReturnType<typeof import("../../state/selectors.mjs").deriveOperationEligibility>,
- *   formBusy: boolean, settingsMessage: string | null, bleName: string | null, settingsDirty: boolean,
+ *   formBusy: boolean, settingsMessage: string | null, settingsDirty: boolean,
  *   wirelessDirty: boolean, wirelessSaveBlockReason: string | null}} ControlsUi
  */
 
@@ -58,24 +58,19 @@ export function renderClockOptions(state) {
  * refused session call share one reason (shown as the button title).
  * @param {import("./status-model.mjs").DashboardPresentation} state Domain snapshot with display-text errors.
  * @param {ControlsUi} ui
- * @param {Pick<import("../dashboard.mjs").DashboardEnvironment, "secure" | "hid" | "ble">} environment
+ * @param {Pick<import("../dashboard.mjs").DashboardEnvironment, "secure" | "hid">} environment
  */
 export function deriveControlsViewModel(state, ui, environment) {
-  const bluetooth = state.link === "ble";
   const { eligibility } = ui;
   const { storageReady } = eligibility;
   const reason = operation => ui.formBusy ? "Finish the wireless operation first."
     : describe(canRun(state, operation, eligibility).reason);
   const reasons = { "settings-reboot": reason("reboot"),
     "settings-save": ui.wirelessSaveBlockReason || reason("settings") };
-  const bleLinked = bluetooth && (state.connected || state.reconnecting);
   const usbUnsupported = !environment.secure || !environment.hid;
-  const bleUnsupported = !environment.secure || !environment.ble;
   const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the saved settings."
     : !state.settings_supported ? "Persistent settings save is unavailable."
-      : !storageReady ? "Waiting for fresh storage status."
-        : bluetooth ? "Over Bluetooth, clock and reboot are available; "
-          + "radio and credential provisioning remain USB-only." : "");
+      : !storageReady ? "Waiting for fresh storage status." : "");
   return {
     settingsValues: !ui.settingsDirty ? state.settings : null,
     settingsDisabled: !eligibility.settingsReady || !state.settings_supported,
@@ -87,30 +82,19 @@ export function deriveControlsViewModel(state, ui, environment) {
       "msc-enable": ui.formBusy || !eligibility.mscReady || state.memory?.msc?.enabled === true
         || !state.memory?.initialized,
       "msc-return": ui.formBusy || !eligibility.mscReady || state.memory?.msc?.enabled !== true,
-      "usb-open": Boolean(state.busy || eligibility.connectionLocked && bluetooth),
-      "bluetooth-open": Boolean(state.busy || eligibility.connectionLocked && !bluetooth),
-      "usb-connect": Boolean(state.busy || bluetooth || usbUnsupported),
-      "bluetooth-scan": Boolean(state.busy || !bluetooth || !bleLinked && bleUnsupported),
-      "direct-ble-control-key": Boolean(state.busy || !bluetooth || bleLinked || bleUnsupported),
+      "usb-open": Boolean(state.busy),
+      "usb-connect": Boolean(state.busy || usbUnsupported),
       "usb-connection-close": Boolean(state.busy),
-      "bluetooth-connection-close": Boolean(state.busy),
       "settings-save": Boolean(reasons["settings-save"]) || !ui.settingsDirty && !ui.wirelessDirty,
       "settings-reboot": Boolean(reasons["settings-reboot"]),
     },
     text: {
-      "usb-connect": !bluetooth && (state.connected || state.reconnecting) ? "Disconnect" : "Select board",
-      "bluetooth-scan": bleLinked ? "Disconnect" : "Scan for boards",
+      "usb-connect": state.connected || state.reconnecting ? "Disconnect" : "Select board",
       "usb-connection-status": usbUnsupported ? "USB HID requires a supported browser on HTTPS or localhost."
-        : !bluetooth && (state.error || state.action_error) ? state.error ?? state.action_error
-          : !bluetooth && state.busy ? "Connecting to the selected USB board…"
-          : !bluetooth && state.reconnecting ? "Reconnecting to the USB board…"
-            : !bluetooth && state.connected ? "Connected through USB." : "Select a ZephyrForge board to connect.",
-      "bluetooth-connection-status": bleUnsupported
-        ? "Web Bluetooth requires a supported browser and operating system on HTTPS or localhost."
-        : bluetooth && (state.error || state.action_error) ? state.error ?? state.action_error
-          : bluetooth && state.busy ? "Select a nearby board; connecting through Bluetooth…"
-          : bluetooth && state.connected ? `Connected to ${ui.bleName || state.hardware?.board_name || "ZephyrForge"}.`
-            : "Enter the control key, then scan for nearby ZephyrForge boards.",
+        : state.error || state.action_error ? state.error ?? state.action_error
+          : state.busy ? "Connecting to the selected USB board…"
+          : state.reconnecting ? "Reconnecting to the USB board…"
+            : state.connected ? "Connected through USB." : "Select a ZephyrForge board to connect.",
       "settings-note": settingsNote,
     },
     hideStatus: !state.error && !state.action_error && Boolean(settingsNote),
@@ -128,7 +112,7 @@ export function renderControls(state, ui, environment) {
   queryElement("select#led-colour").value = state.freshness?.[REPORT.TELEMETRY] === "fresh"
     ? String(state.runtime?.led_colour ?? "") : "";
   queryElement("select#led-colour").disabled = ui.formBusy || !ui.eligibility.ledReady;
-  element("msc-controls").hidden = !((state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC) || state.link === "ble";
+  element("msc-controls").hidden = !((state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC);
   if (model.settingsValues) {
     queryElement("select#settings-clock").value = String(model.settingsValues.system_clock_mhz);
     ["direct-settings-wifi", "direct-settings-ble"].forEach((id, bit) => {
@@ -138,7 +122,7 @@ export function renderControls(state, ui, environment) {
   setText(model.text);
   queryElement("select#settings-clock").disabled = model.settingsDisabled;
   for (const [id, disabled] of Object.entries(model.disabled)) {
-    if (id === "direct-ble-control-key" || id === "benchmark-size") queryElement(`input#${id}`).disabled = disabled;
+    if (id === "benchmark-size") queryElement(`input#${id}`).disabled = disabled;
     else queryElement(`button#${id}`).disabled = disabled;
   }
   for (const [id, title] of Object.entries(model.titles)) element(id).title = title;

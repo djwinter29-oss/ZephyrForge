@@ -10,7 +10,7 @@
   [ATT errors](#att-errors)
 
 BLE is an optional ESP32-S3 management link alongside USB HID, which every target provides.
-For connecting a dashboard, use [Wireless Setup](../guides/wireless.md#bluetooth-le).
+For provisioning a Control key over USB, use [Wireless Setup](../guides/wireless.md#bluetooth-le).
 
 ## Scope and conventions
 
@@ -20,7 +20,7 @@ new service UUID; compatible additions MAY retain this UUID. Byte 0 of each repo
 payload version. Payload layouts reused from USB and cross-transport command semantics are defined once in the [USB HID
 reference](usb-hid.md). Credential persistence is defined in [boot settings](boot-settings.md).
 
-The Direct dashboard implements BLE through Web Bluetooth. Python and .NET dashboards use USB HID only.
+The Direct, Python and .NET dashboards use USB HID only; none is a BLE client.
 
 In this specification, the **server** is the board acting as a BLE peripheral and GATT server; the **client**
 is the central that discovers the service, reads reports and writes control requests. All sizes and offsets are
@@ -30,8 +30,8 @@ not hexadecimal text on the wire.
 
 Capitalized requirement words follow the [protocol convention](usb-hid.md#scope-and-conventions).
 
-Protocol requirements apply to any client or server implementation of this service. References to Zephyr and
-the Direct dashboard describe the current implementation, not additional wire fields.
+Protocol requirements apply to any client or server implementation of this service. References to Zephyr describe
+the current implementation, not additional wire fields.
 
 ## Availability
 
@@ -150,10 +150,6 @@ full-range Service Changed indication on every subscription.
 Clients MUST honor any Service Changed indication they receive and rediscover the database; they MUST NOT reuse
 cached handles across connections. This avoids persisting per-peer cache state.
 
-Browser-specific Service Changed subscription fallback is described in the
-[Direct protocol notes](../development/host-tools.md#direct-protocol-behavior). It does not change the requirement to
-rediscover the service and avoid reusing cached handles across connections.
-
 ### Read snapshots
 
 A read at offset `0` builds a new snapshot of the characteristic; ATT Read Blob requests at later offsets return
@@ -162,8 +158,7 @@ from the last offset-`0` read, or whose offset exceeds the snapshot length, retu
 Offset); clients MUST restart at offset `0`. Every offset-`0` read of `0003`, `000a` or `000b` advances a BLE
 report sequence that is independent of the USB Input-report sequences. The default ATT MTU is 23, so the 26-byte
 identity and 48-byte wireless reports require Read Blob requests at that MTU. The negotiated MTU depends on the
-server and central. Clients that control MTU negotiation SHOULD
-request at least 51; Web Bluetooth does not expose a manual MTU request.
+server and central. Clients that control MTU negotiation SHOULD request at least 51.
 
 ## Session unlock
 
@@ -200,8 +195,7 @@ proof:
 4. A successful ATT Write Response means the command was admitted. Clients MUST read `0014`, match
    `transaction_id` and `opcode`, and continue polling while the status is Pending.
 
-Proof consumption and retry-delay behavior are defined in [proof rules](#proof-rules). The Direct dashboard
-disconnects after a rejected session proof.
+Proof consumption and retry-delay behavior are defined in [proof rules](#proof-rules).
 
 The board does not enforce transaction-ID uniqueness; clients MUST advance the nonzero ID for every command and
 serialize writes. A successful ATT Write Response acknowledges admission, not completion. For opcode `5`, the
@@ -245,8 +239,7 @@ These bytes are a public conformance vector, not a production key:
 | Command request | `010702010000000000` (confirmed reboot) |
 | Command proof | `c090cfe4b5d641b4dd4f8d710c7dad6d` |
 
-Proofs are the first 16 bytes of HMAC-SHA256 as defined above. Firmware authentication and Direct transport
-tests verify this vector.
+Proofs are the first 16 bytes of HMAC-SHA256 as defined above. Firmware authentication tests verify this vector.
 
 ## Exchange sequence
 
@@ -398,19 +391,16 @@ Connection interval and supervision timeout are managed by the server and centra
 promise a disconnect-detection deadline. Application notifications are intentionally omitted. Standard Service
 Changed indications are managed by the Bluetooth stack.
 
-Direct's polling windows, queued-command deadlines, and browser cache compatibility are documented in the
-[Direct protocol notes](../development/host-tools.md#direct-protocol-behavior); USB Input freshness deadlines are unchanged.
-
 ## Conformance
 
 | Test ID | Requirement | Verification |
 | --- | --- | --- |
 | BT-001 | Session unlock, one-use proofs and reconnect-persistent retry delay. | Firmware authentication tests |
-| BT-002 | HMAC-SHA256 BLE proof vectors, including the worked vector above. | Firmware authentication and Direct transport tests |
-| BT-003 | Service Changed subscription/fallback, UUID lookup, proof signing and the restricted 9-byte command envelope. | Direct transport tests |
+| BT-002 | HMAC-SHA256 BLE proof vectors, including the worked vector above. | Firmware authentication tests |
+| BT-003 | Service Changed behavior, UUID lookup, proof signing and the restricted 9-byte command envelope. | Compatible BLE central and hardware |
 | BT-004 | BLE opcode restrictions, save validation, result isolation and USB staging conflicts. | Firmware control tests |
 
-Portable firmware tests and simulated browser transports do not exercise the Zephyr GATT callbacks. The native BLE
+Portable firmware tests do not exercise the Zephyr GATT callbacks. The native BLE
 GATT suite executes those production callbacks and lifecycle against mocked Zephyr stack calls, covering startup
 and advertising transitions, connection recycling, session reset and long-read snapshots. These software tests do
 not qualify controller startup, over-the-air advertising, negotiated MTU or live cache behavior; those require

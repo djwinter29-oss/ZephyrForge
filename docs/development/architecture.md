@@ -33,7 +33,6 @@ flowchart LR
     Direct -->|WebHID| USB
     PythonBrowser --> PythonHost --> USB
     DotNetBrowser --> DotNetHost --> USB
-    Direct -->|Web Bluetooth| BLE
     USB --> App
     BLE --> App
     UART --> Console
@@ -68,7 +67,7 @@ their driver integration.
 | Boot settings | One CRC-checked next-boot record for CPU clock, radio switches and credentials ([settings](../reference/boot-settings.md)) |
 
 Python and .NET own USB HID connections and serve the same dashboard through a loopback HTTP API. Direct owns
-its browser frontend and talks through WebHID/Web Bluetooth. It does not import the shared dashboard.
+its browser frontend and talks through WebHID. It does not import the shared dashboard.
 See [host development](host-tools.md) for these boundaries.
 
 ## Platform integration

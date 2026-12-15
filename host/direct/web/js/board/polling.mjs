@@ -9,7 +9,7 @@ import {
   decodeBenchmarkReport, decodeStorageReport, decodeTelemetryReport, decodeWireless,
 } from "../protocol/codec.mjs";
 import {
-  BLE_REPORT_LIFETIME_MS, CAP, OP, REPORT, REPORT_LIFETIME_MS, SCAN_STATE, STAGED_EXPIRED, WIFI_STATE,
+  CAP, OP, REPORT, REPORT_LIFETIME_MS, SCAN_STATE, STAGED_EXPIRED, WIFI_STATE,
 } from "../protocol/constants.mjs";
 import { OPCODES } from "../protocol/opcodes.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
@@ -45,14 +45,12 @@ const showsSavedSsid = wireless => !wireless.staged_mask
 
 /** @brief Lifetime of one report snapshot in milliseconds. */
 /** @param {TrackedReport} id
- * @param {ReturnType<typeof decodeWireless> | null | undefined} wireless
- * @param {"usb" | "ble"} [link] */
-export const reportLifetimeMs = (id, wireless, link = "usb") => {
+ * @param {ReturnType<typeof decodeWireless> | null | undefined} wireless */
+export const reportLifetimeMs = (id, wireless) => {
   if (id === REPORT.WIRELESS) return 3 * wirelessPollIntervalMs(wireless);
-  const lifetimes = link === "ble" ? BLE_REPORT_LIFETIME_MS : REPORT_LIFETIME_MS;
-  if (id === REPORT.TELEMETRY) return lifetimes[REPORT.TELEMETRY];
-  if (id === REPORT.STORAGE) return lifetimes[REPORT.STORAGE];
-  if (id === REPORT.BENCHMARK) return lifetimes[REPORT.BENCHMARK];
+  if (id === REPORT.TELEMETRY) return REPORT_LIFETIME_MS[REPORT.TELEMETRY];
+  if (id === REPORT.STORAGE) return REPORT_LIFETIME_MS[REPORT.STORAGE];
+  if (id === REPORT.BENCHMARK) return REPORT_LIFETIME_MS[REPORT.BENCHMARK];
   throw new BoardError(REASON.INVALID_REPORT, id);
 };
 
@@ -104,13 +102,11 @@ export class ReportReceipts {
    * @param {ReturnType<typeof import("../timers.mjs").createTimerScope>} timers Timer scope owning the expiry timer.
    * @param {() => number} now Monotonic clock in milliseconds.
    * @param {() => ReturnType<typeof decodeWireless> | null | undefined} wireless Current wireless snapshot.
-   * @param {"usb" | "ble"} [link] Link whose delivery cadence sets the status-report deadlines.
    */
-  constructor(timers, now, wireless, link = "usb") {
+  constructor(timers, now, wireless) {
     this.timers = timers;
     this.now = now;
     this.wireless = wireless;
-    this.link = link;
     /** @type {Map<TrackedReport, number>} Report ID to receipt time. */
     this.received = new Map();
     this.timer = null;
@@ -133,7 +129,7 @@ export class ReportReceipts {
     const changes = {};
     const next = { ...freshness };
     for (const [id, received] of this.received) {
-      if (!suspended && this.now() - received < reportLifetimeMs(id, this.wireless(), this.link)) continue;
+      if (!suspended && this.now() - received < reportLifetimeMs(id, this.wireless())) continue;
       this.received.delete(id);
       next[id] = "stale";
       const stale = STALE[id];
@@ -149,7 +145,7 @@ export class ReportReceipts {
     this.cancel();
     if (!this.received.size) return;
     const deadline = Math.min(...[...this.received].map(([id, received]) =>
-      received + reportLifetimeMs(id, this.wireless(), this.link)));
+      received + reportLifetimeMs(id, this.wireless())));
     this.timer = this.timers.setTimeout(() => {
       this.timer = null;
       onExpire();
@@ -178,8 +174,7 @@ export class Polling {
     this.session = session;
     /** Feature 12 polling switch; tests disable it to drive reads explicitly. */
     this.enabled = enabled;
-    this.receipts = new ReportReceipts(session.timers, () => session.now(), () => session.state.wireless,
-      session.transport.kind);
+    this.receipts = new ReportReceipts(session.timers, () => session.now(), () => session.state.wireless);
     this.pollTimer = null;
     this.wirelessPollTimer = null;
     /** Clock value of the last Feature 12 poll. */

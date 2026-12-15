@@ -16,7 +16,7 @@
 - Use existing Zephyr APIs and portable platform hooks. Keep blocking product work out of the management loop
   and application lock.
 - Load boot settings before consumers start; serialize later shared settings, control and wireless access.
-- Python and .NET share the bridge dashboard; Direct is independent and owns its WebHID/Web Bluetooth frontend.
+- Python and .NET share the bridge dashboard; Direct is independent and owns its WebHID frontend.
 - Coordinate wire changes across firmware and all affected hosts, including BLE report mirrors and validation.
 - Require LE Secure Connections encryption for BLE management on every current and future BLE-capable target.
   Keep pairing non-bondable and without application passkey/confirmation prompts; retain Control-key authorization.

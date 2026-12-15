@@ -17,8 +17,7 @@ below unless a dashboard-specific difference is noted.
    boards; use **Rescan** and the board selector when needed.
 4. Confirm the model, serial, firmware version, and fresh telemetry before using controls.
 
-For Bluetooth, follow [wireless setup](wireless.md#bluetooth-le). For startup failures, check the
-[UART log](console.md#uart).
+For startup failures, check the [UART log](console.md#uart).
 
 ### Linux USB permissions
 
@@ -66,8 +65,7 @@ become available merely because the physical board has that peripheral.
   [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
-- **Provision wireless:** USB only. Follow [Wi-Fi and Control-key provisioning](wireless.md);
-  BLE cannot stage credentials or change radio switches.
+- **Provision wireless:** follow [Wi-Fi and Control-key provisioning](wireless.md).
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
 - **Set RGB color:** the Device information dropdown sends a volatile, low-intensity color request on supported
   boards. It needs a working reported driver and does not save a setting.
@@ -98,3 +96,5 @@ If controls remain blocked after reconnection, reload the page to reconcile with
 **Direct:** keep the originating tab open until recovery is resolved; its pending recovery does not carry to a new
 tab. **Abandon unresolved recovery…** clears only the local record after confirmation, not the board's state.
 Navigating away releases the board; returning through browser history starts disconnected with drafts cleared.
+Pending records from older Direct versions may have used Bluetooth, so Direct cannot safely match their results
+over USB. Inspect the board before explicitly clearing such a recovery hold.

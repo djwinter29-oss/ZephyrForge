@@ -6,7 +6,6 @@ import test from "node:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BleTransport } from "../../web/js/transport/ble.mjs";
 import { HidTransport } from "../../web/js/transport/hid.mjs";
 import { canTransition, PHASE } from "../../web/js/board/connection.mjs";
 import { OP, UNSUPPORTED_OPCODES } from "../../web/js/protocol/constants.mjs";
@@ -131,11 +130,10 @@ test("every opcode has one complete descriptor and every reason code has dashboa
   assert.deepEqual(Object.keys(OPCODES).map(Number).sort((a, b) => a - b),
     [...Object.values(OP), ...UNSUPPORTED_OPCODES].sort((a, b) => a - b), "one descriptor per opcode");
   for (const opcode of UNSUPPORTED_OPCODES) {
-    assert.ok(OPCODES[opcode].unsupported && OPCODES[opcode].ble === null, `${opcode} is never sent`);
+    assert.ok(OPCODES[opcode].unsupported, `${opcode} is never sent`);
   }
   for (const [opcode, descriptor] of Object.entries(OPCODES)) {
     assert.equal(typeof descriptor.capability, "number", `${opcode} capability`);
-    assert.ok(descriptor.ble === null || typeof descriptor.ble === "object", `${opcode} BLE policy`);
     assert.equal(typeof descriptor.request, "function", `${opcode} request rule`);
   }
   for (const code of Object.values(REASON)) {
@@ -165,19 +163,12 @@ test("every opcode has one complete descriptor and every reason code has dashboa
   assert.equal(describe(Object.assign(new Error("x"), { name: "NotFoundError" })), "No board was selected.");
 });
 
-test("transports are byte pipes that honour abort, reject bad framing and wipe the control key", async () => {
+test("the USB transport honours abort and rejects writes when disconnected", async () => {
   const aborted = AbortSignal.abort();
   const live = new AbortController().signal;
   const hid = new HidTransport(undefined);
   await assert.rejects(hid.readReport(10, aborted), { name: "AbortError" });
   await assert.rejects(hid.writeReport(20, new Uint8Array(68), live), says(/USB device disconnected/));
-  const ble = new BleTransport(undefined);
-  await assert.rejects(ble.writeReport(20, new Uint8Array(68), aborted), { name: "AbortError" });
-  const oversized = new Uint8Array(68);
-  oversized[9] = 1;
-  await assert.rejects(ble.writeReport(20, oversized, live), says(/9-byte BLE control frame/));
-  await assert.rejects(ble.writeReport(2, new Uint8Array(68), live), says(/9-byte BLE control frame/));
-  await assert.rejects(ble.setControlKey(new Uint8Array(31)), says(/Control key must be 32 bytes/));
 });
 
 test("Direct stays self-contained: browser management, no host/web imports, its own favicon", () => {
@@ -186,10 +177,11 @@ test("Direct stays self-contained: browser management, no host/web imports, its 
     for (const [, specifier] of source.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
       assert.match(specifier, /^\.\.?\//, `${path}: ${specifier} is not a local module`);
     }
-    assert.doesNotMatch(source, /host\/web|navigator\.serial|\bSerialPort\b|requestPort\(/,
-      `${path}: Direct has no Web Serial or host/web dependency`);
+    assert.doesNotMatch(source, /host\/web|navigator\.serial|\bSerialPort\b|requestPort\(|\.bluetooth\b|BluetoothRemoteGATT/,
+      `${path}: Direct has no Web Serial, Web Bluetooth or host/web dependency`);
   }
   assert.ok(!paths.some(path => /serial|demo/.test(path)), "no Web Serial or demo modules");
+  assert.ok(!paths.includes("transport/ble.mjs"), "no Web Bluetooth transport");
   for (const page of ["index.html"]) {
     const html = readFileSync(new URL(page, web), "utf8");
     for (const [, url] of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
@@ -198,6 +190,7 @@ test("Direct stays self-contained: browser management, no host/web imports, its 
       assert.ok(existsSync(new URL(url, web)), `${page}: ${url} exists`);
     }
     assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="favicon.svg">/);
+    assert.doesNotMatch(html, /id="bluetooth-(?:open|scan|connection-dialog)"/);
   }
   assert.match(readFileSync(new URL("favicon.svg", web), "utf8"), /<title>ZephyrForge<\/title>/,
     "the ZephyrForge favicon");

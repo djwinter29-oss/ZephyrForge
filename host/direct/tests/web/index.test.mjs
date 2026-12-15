@@ -13,13 +13,13 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /rel="icon"[^>]*href="favicon\.svg"/);
   assert.match(html, /src="js\/app\.mjs"/);
   assert.doesNotMatch(html, /id="connection-control"|id="connection-transport"/);
-  for (const name of ["usb", "bluetooth"]) {
+  for (const name of ["usb"]) {
     assert.match(html, new RegExp(`id="${name}-open"[\\s\\S]*?aria-haspopup="dialog"`));
     assert.match(html, new RegExp(`<dialog[^>]*id="${name}-connection-dialog"[\\s\\S]*?aria-labelledby=`));
     assert.match(html, new RegExp(`id="${name}-connection-status" role="status" aria-live="polite"`));
   }
   assert.doesNotMatch(html, /settings-tcp-auth|ble-view-only|ble-authorize|bluetooth-access-step/);
-  assert.match(html, /id="direct-ble-control-key"[^>]*type="password"/);
+  assert.doesNotMatch(html, /id="direct-ble-control-key"/);
   assert.doesNotMatch(html, /settings-storage|High-Speed|tcp-cli|TCP CLI/,
     "ZephyrForge has one SD profile and no TCP CLI");
   assert.match(html, /id="settings-save"[^>]*>Save&amp;Reboot/);
@@ -57,7 +57,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /Module SPI flash capacity/);
   assert.match(html, /Service load \(Core 0 \/ Core 1\)/);
   assert.match(html, /<dt>Filesystem<\/dt>/);
-  assert.match(html, /class="eyebrow">USB HID · authenticated Bluetooth LE<\/p>/);
+  assert.match(html, /class="eyebrow">USB HID<\/p>/);
   assert.doesNotMatch(html, /id="mcu"|id="memory-timing"|id="board-config"/);
   assert.doesNotMatch(html, /metric-product/);
   assert.match(html, /id="settings-title">Board configuration/);

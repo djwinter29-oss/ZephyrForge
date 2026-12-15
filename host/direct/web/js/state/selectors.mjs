@@ -32,7 +32,6 @@ export function commandBlocked(state) {
  * @return Readiness flags: storageReady (a fresh storage report) and per-operation gates.
  */
 export function deriveOperationEligibility(state) {
-  const bluetooth = state.link === "ble";
   const caps = state.hardware?.capabilities ?? 0;
   const storageFresh = state.freshness?.[REPORT.STORAGE] === "fresh" && Boolean(state.memory);
   const benchmarkSupported = Boolean(caps & CAP.SELF_TEST);
@@ -47,14 +46,14 @@ export function deriveOperationEligibility(state) {
     ledReady: !blocked && Boolean(caps & CAP.LED) && state.freshness?.[REPORT.TELEMETRY] === "fresh"
       && state.runtime?.led_available === true,
     benchmarkSupported,
-    benchmarkReady: !blocked && !bluetooth && benchmarkSupported && benchmarkFresh && storageReady
+    benchmarkReady: !blocked && benchmarkSupported && benchmarkFresh && storageReady
       && state.memory?.initialized === true && Boolean(state.filesystem_format)
       && state.filesystem_format !== "unknown",
-    benchmarkCancelReady: !blocked && !bluetooth && benchmarkSupported && benchmarkFresh
+    benchmarkCancelReady: !blocked && benchmarkSupported && benchmarkFresh
       && state.self_test?.active === true,
     settingsReady: !blocked && storageReady,
-    wirelessReady: !blocked && !bluetooth && storageReady && Boolean(caps & CAP.WIRELESS),
-    mscReady: !blocked && !bluetooth && !benchmarkPending && storageFresh
+    wirelessReady: !blocked && storageReady && Boolean(caps & CAP.WIRELESS),
+    mscReady: !blocked && !benchmarkPending && storageFresh
       && Boolean((state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC)
       && !state.memory?.msc?.transition_pending && (state.memory?.msc?.enabled || state.memory?.sample_valid !== false),
     connectionLocked: Boolean(state.connected || state.reconnecting || commandPending(state)
@@ -73,8 +72,7 @@ const RULES = {
     : !(caps & CAP.REBOOT) ? NO_CAPABILITY : e.blocked ? BLOCKED : null,
   settings: (state, e, caps) => !e.storageReady ? REASON.SETTINGS_STORAGE
     : !(caps & CAP.SETTINGS) ? NO_CAPABILITY : e.blocked ? BLOCKED : null,
-  wireless: (state, e, caps) => state.link === "ble" ? REASON.USB_ONLY
-    : !(caps & CAP.WIRELESS) ? NO_CAPABILITY : e.blocked ? BLOCKED
+  wireless: (state, e, caps) => !(caps & CAP.WIRELESS) ? NO_CAPABILITY : e.blocked ? BLOCKED
       : e.storageReady ? null : REASON.WIRELESS_STORAGE,
   msc: (state, e) => e.mscReady ? null : BLOCKED,
   benchmark: (state, e) => e.benchmarkReady ? null : BLOCKED,

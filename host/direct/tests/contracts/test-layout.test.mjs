@@ -49,7 +49,6 @@ test("board lifecycle and transport modules use full TypeScript strict mode", ()
     "../../web/js/board/polling.mjs",
     "../../web/js/board/recovery.mjs",
     "../../web/js/state/reducer.mjs",
-    "../../web/js/transport/ble.mjs",
     "../../web/js/transport/hid.mjs",
   ]);
   assert.equal(config.compilerOptions.strict, true);

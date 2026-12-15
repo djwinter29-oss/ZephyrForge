@@ -38,7 +38,6 @@ test("operation eligibility is one rule table for storage, settings and wireless
     ["lifecycle pending", readyState({ pending_wireless: { operation: 9 } }), [1, 1, 0, 0]],
     ["storage stale", readyState({ freshness: { 10: "stale" } }), [0, 0, 0, 0]],
     ["storage cleared", readyState({ memory: null }), [0, 0, 0, 0]],
-    ["Bluetooth", readyState({ link: "ble" }), [0, 1, 1, 0]],
     ["no radio", readyState({ hardware: { capabilities: 2 | 4 | 16 } }), [0, 1, 1, 0]],
   ];
   for (const [name, state, expected] of cases) {
@@ -57,7 +56,6 @@ test("benchmark starts need fresh firmware storage; cancellation works with a bu
     self_test: { active: false } });
   assert.equal(canRun(state, "benchmark").allowed, true);
   assert.equal(canRun({ ...state, filesystem_format: "unknown" }, "benchmark").allowed, false);
-  assert.equal(canRun({ ...state, link: "ble" }, "benchmark").allowed, false);
   assert.equal(canRun({ ...state, freshness: { 10: "fresh", 11: "stale" } }, "benchmark").allowed, false);
   const active = { ...state, self_test: { active: true }, memory: { sample_valid: false } };
   assert.equal(canRun(active, "benchmark").allowed, false);
@@ -71,10 +69,6 @@ test("canRun is the one gate and names the first failing precondition per operat
   for (const operation of ["reboot", "settings", "wireless"]) {
     assert.deepEqual(canRun(ready, operation), { allowed: true, reason: null }, operation);
   }
-  for (const operation of ["reboot", "settings"]) {
-    assert.deepEqual(canRun({ ...ready, link: "ble" }, operation), { allowed: true, reason: null },
-      `${operation} over Bluetooth`);
-  }
   const blocked = "Command unavailable or previous outcome uncertain";
   const wireless = "Wireless configuration requires USB and fresh storage status.";
   const cases = [
@@ -85,7 +79,6 @@ test("canRun is the one gate and names the first failing precondition per operat
     ["settings", { hardware: { capabilities: 16 } }, "Unavailable capability"],
     ["settings", { pending_request: { opcode: 2 } }, blocked],
     ["wireless", { wireless_busy: true }, blocked],
-    ["wireless", { link: "ble" }, "This operation requires USB."],
     ["wireless", { hardware: { capabilities: 2 | 4 | 16 } }, "Unavailable capability"],
     ["wireless", { freshness: { 10: "stale" } }, wireless],
     ["wireless", { outcome_uncertain: true }, blocked],

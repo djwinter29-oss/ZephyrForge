@@ -6,7 +6,7 @@ import test from "node:test";
 import { createDocument } from "../../support/dom.mjs";
 import { mountConnectionDialogs } from "../../../web/js/ui/dialogs/connection.mjs";
 
-test("connection dialogs select transports, validate credentials and stay open while busy", async () => {
+test("USB connection dialog stays open while busy and guards disconnects", async () => {
   const dom = createDocument();
   const previousDocument = globalThis.document;
   globalThis.document = dom.document;
@@ -21,22 +21,11 @@ test("connection dialogs select transports, validate credentials and stay open w
   };
   const dialogs = mountConnectionDialogs({
     getSession: () => session,
-    setSession: next => { session = next; },
-    selectTransport: kind => ({ ...session, state: { ...session.state, link: kind, connected: false, busy: false } }),
     hasUnsavedChanges: () => hasUnsavedChanges,
     reportError: message => errors.push(message),
     run: async operation => operation(),
   });
   try {
-    await dom.fire("#bluetooth-open", "click");
-    assert.equal(session.state.link, "ble");
-    assert.equal(dialogs[1].open, true);
-    dom.element("#direct-ble-control-key").value = "ab".repeat(32);
-    await dom.fire("#bluetooth-scan", "click");
-    assert.deepEqual(calls, [["connect", new Uint8Array(32).fill(0xab)]]);
-    assert.equal(dom.element("#direct-ble-control-key").value, "");
-    assert.equal(dialogs[1].open, false);
-
     await dom.fire("#usb-open", "click");
     assert.equal(session.state.link, "usb");
     assert.equal(dialogs[0].open, true);
@@ -55,8 +44,8 @@ test("connection dialogs select transports, validate credentials and stay open w
     hasUnsavedChanges = true;
     await dom.fire("#usb-open", "click");
     await dom.fire("#usb-connect", "click");
-    assert.equal(dialogs[2].open, true);
-    assert.deepEqual(calls, [["connect", new Uint8Array(32).fill(0xab)], ["connect", undefined]]);
+    assert.equal(dialogs[1].open, true);
+    assert.deepEqual(calls, [["connect", undefined]]);
     session.connectionGeneration += 1;
     await dom.fire("#confirm-disconnect", "click");
     assert.equal(session.state.connected, true);

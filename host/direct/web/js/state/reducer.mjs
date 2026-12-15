@@ -67,13 +67,13 @@ export const UI_KEYS = Object.freeze([
  * @typedef {{transaction_id: number, opcode: number, lifecycle?: WirelessLifecycle, settings?: BoardSettings,
  *   commit_mask?: number, scan_index?: number, scan_generation?: number, msc_enabled?: boolean,
  *   benchmark_start?: boolean, benchmark_size_mib?: number, led_colour?: number}} PendingRequest
- * @typedef {{version: 2, kind: "control", uid: string, request: PendingRequest}
- *   | {version: 2, kind: "wireless-lifecycle", uid: string, operation: number, generation: number}} PendingOperation
+ * @typedef {{version: 3, kind: "control", uid: string, request: PendingRequest}
+ *   | {version: 3, kind: "wireless-lifecycle", uid: string, operation: number, generation: number}} PendingOperation
  */
 
 /**
  * @typedef {object} DashboardState
- * @property {"usb" | "ble"} [link]
+ * @property {"usb"} [link]
  * @property {import("../board/connection.mjs").Phase} [phase]
  * @property {boolean} [connected]
  * @property {boolean} [reconnecting]

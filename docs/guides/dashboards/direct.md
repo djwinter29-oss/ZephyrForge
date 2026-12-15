@@ -2,8 +2,8 @@
 
 [Documentation](../../README.md) / [Dashboards](README.md) / Direct
 
-Direct connects to a ZephyrForge board from desktop Chrome or Edge using USB (WebHID) or Bluetooth LE
-(Web Bluetooth). It does not need the Python or .NET host application.
+Direct connects to a ZephyrForge board from desktop Chrome or Edge using USB (WebHID). It does not need the
+Python or .NET host application.
 
 ## Choose how to run it
 
@@ -17,11 +17,10 @@ The hosted page follows a published release. For firmware built from a checkout,
 page does not support, run Direct from the firmware's matching checkout.
 
 For either local option, open **http://127.0.0.1:8000/**. The local server uses Python's standard library, not the
-ZephyrForge Python host package. The browser talks directly to HID/BLE; the server does not bridge those connections.
+ZephyrForge Python host package. The browser talks directly to HID; the server does not bridge the connection.
 
-WebHID and Web Bluetooth need a supported browser/OS and a secure context: HTTPS or localhost, not a `file://`
-page. Bluetooth support on Linux varies by browser and adapter. The dashboard has no JavaScript bundle or runtime
-package installation step.
+WebHID needs a supported browser/OS and a secure context: HTTPS or localhost, not a `file://` page. The dashboard
+has no JavaScript bundle or runtime package installation step.
 
 Local checkout launches serve a temporary versioned snapshot; restart the server after editing or committing.
 The version tooltip shows the source commit. For version rules and development checks, see
@@ -29,6 +28,6 @@ The version tooltip shows the source commit. For version rules and development c
 
 ## Connect a board
 
-Follow [USB connection](../dashboard-use.md#connect-over-usb) or [Bluetooth connection](../wireless.md#bluetooth-le).
+Follow [USB connection](../dashboard-use.md#connect-over-usb).
 The shared [dashboard guide](../dashboard-use.md) covers status, settings, and recovery.
 Optional [SSH diagnostics](../console.md#ssh) use an external SSH client, not the dashboard.

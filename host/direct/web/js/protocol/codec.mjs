@@ -259,9 +259,9 @@ export function buildControlRequest(transaction, opcode, { flags = 0, args = [] 
   return report;
 }
 
-/** @brief Decode and validate a Feature 20 result; `ble` applies the Bluetooth opcode and detail policy. */
-/** @param {HidReport} report @param {{ble?: boolean}} [options] */
-export function decodeControlResult(report, { ble = false } = {}) {
+/** @brief Decode and validate a USB Feature 20 result. */
+/** @param {HidReport} report */
+export function decodeControlResult(report) {
   const view = payload(report, 68);
   const transaction = view.getUint8(1);
   const opcode = view.getUint8(2);
@@ -277,9 +277,7 @@ export function decodeControlResult(report, { ble = false } = {}) {
     , "control-result");
   const data = bytesAt(view, 5, 63).slice();
   const detail = [3, 5, 6].includes(status) ? data[0] : 0;
-  requireValid((ble || detail !== 28) && (!ble || !descriptor || descriptor.ble !== null
-    || status === 4 && error === 4),
-    "transport-result");
+  requireValid(detail !== 28, "transport-result");
   if ([3, 5, 6].includes(status)) {
     requireValid(zero(data.subarray(1)) && (!detail || descriptor?.details?.[detail] === status
       && (status !== 3 || error === 3)), "result-detail");

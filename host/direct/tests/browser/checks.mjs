@@ -57,24 +57,10 @@ await run("dashboard fits a narrow viewport without horizontal overflow", async 
   check(page.documentElement.scrollWidth <= page.documentElement.clientWidth, "page overflows horizontally");
 });
 
-await run("invalid Bluetooth key stays visible while disconnected", async () => {
-  const api = page.defaultView.navigator;
-  const mocked = !api.bluetooth;
-  if (mocked) Object.defineProperty(api, "bluetooth", { configurable: true, value: {
-    requestDevice: async () => { throw new Error("Invalid input must not open the device chooser"); },
-  } });
-  try {
-    page.querySelector("#bluetooth-open").click();
-    const dialog = page.querySelector("#bluetooth-connection-dialog");
-    page.querySelector("#direct-ble-control-key").value = "invalid";
-    const scan = page.querySelector("#bluetooth-scan");
-    await waitFor(() => !scan.disabled, "Bluetooth form did not become ready");
-    scan.click();
-    await waitFor(() => page.querySelector("#bluetooth-connection-status").textContent.includes("Invalid Control key"),
-      "invalid-key error disappeared");
-    check(dialog.open, "validation closed the Bluetooth dialog");
-    page.querySelector("#bluetooth-connection-close").click();
-  } finally { if (mocked) delete api.bluetooth; }
+await run("dashboard exposes only USB connection controls", async () => {
+  check(page.querySelector("#usb-open"), "USB connection control is missing");
+  check(!page.querySelector("#bluetooth-open"), "Bluetooth connection control must not be present");
+  check(!page.querySelector("#bluetooth-connection-dialog"), "Bluetooth connection dialog must not be present");
 });
 
 await run("Wi-Fi selection and cancellation failure/retry keep accurate state", async () => {
