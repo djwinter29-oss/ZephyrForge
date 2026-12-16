@@ -30,15 +30,13 @@ Capitalized requirement words follow the [protocol convention](usb-hid.md#scope-
 An erased, missing or invalid record uses these defaults.
 
 The selectable clock values apply to the ESP32-S3.
-Default Raspberry Pi Pico images load the record at boot but cannot save it: Report `1` advertises no settings
-save, so opcode `5` returns Unsupported (error `4`). Building with `--with settings-save` opts in to saving through
-the same record format; that writer has not been qualified on Pico hardware. Pico images
-keep the devicetree build clock. W variants apply the saved Wi-Fi switch and credentials, masking out BLE;
-non-W variants start no radios. W candidate credentials remain RAM-only.
+Raspberry Pi Pico images save the same record format and keep the devicetree build clock. W variants apply the
+saved Wi-Fi switch and credentials, masking out BLE; non-W variants start no radios. W candidate credentials
+remain RAM-only until committed.
 
-STM32 images likewise read settings but do not save by default. An opt-in `--with settings-save` writer is
-unqualified on hardware. Blackpill and NUCLEO accept only clock profile `0`, retain their 96 MHz and 480 MHz build
-clocks respectively, and mask out both radio switches.
+STM32 images also save settings. Blackpill and NUCLEO accept only clock profile `0`, retain their 96 MHz and
+480 MHz build clocks respectively, and mask out both radio switches. Settings saving has not been qualified on
+Pico or STM32 hardware.
 
 ## RAM copy lifecycle
 
@@ -187,13 +185,13 @@ The offset comes from board configuration, not a fixed application address.
 A board or partition table without `storage_partition` does not build.
 
 On the Raspberry Pi Pico boards, `storage_partition` starts at `0x100000`, directly after the 1 MiB code partition,
-and fills the rest of the flash. Default images never erase or program it; a `settings-save` image rewrites only
-its first 4 KiB sector. UF2 flashing writes only the image's blocks.
+and fills the rest of the flash. Settings saves rewrite only its first 4 KiB sector. UF2 flashing writes only the
+image's blocks.
 
 STM32 images boot directly from internal flash at `0x08000000`, without MCUboot.
 Blackpill reserves flash-relative `0x60000`-`0x7FFFF` for settings and limits code to 384 KiB.
 NUCLEO reserves `0x1E0000`-`0x1FFFFF` and limits code to 1920 KiB. Each reserved region is one 128 KiB erase sector;
-the record occupies its first 148 bytes. A settings-save image erases that full sector, not an assumed 4 KiB page.
+the record occupies its first 148 bytes. A settings save erases that full sector, not an assumed 4 KiB page.
 Program only image sectors and avoid mass erase to retain settings.
 
 To clear ESP32-S3 settings, erase only the first settings sector from an initialized workspace:

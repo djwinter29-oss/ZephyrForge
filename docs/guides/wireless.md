@@ -7,17 +7,15 @@ Wireless features depend on the board:
 | Board | Wi-Fi setup | Bluetooth LE |
 | --- | --- | --- |
 | ESP32-S3 | Scan, test, and save over USB | Public device information |
-| Pico W / Pico 2 W | USB-controlled scans and temporary joins | Not supported |
+| Pico W / Pico 2 W | Scan, test, and save over USB | Not supported |
 | Pico / Pico 2 | No radio | Not supported |
 | Blackpill F411CE / NUCLEO-H753ZI | Not supported | Not supported |
 
 Radio switches default to enabled where supported. Wi-Fi needs saved credentials for an automatic boot-time join;
 BLE advertises public information without a key. An enabled switch is not evidence of a working connection.
 
-A default Pico W or Pico 2 W image reads settings at boot but cannot save them. Wi-Fi credentials entered in the
-dashboard stay in RAM and are discarded on cancellation, expiry, or reset. Wireless Pico release artifacts are
-[currently withheld](../development/releases.md#component-distribution-decisions). The default build uses the
-driver's Australia country setting.
+Wireless Pico release artifacts are [currently withheld](../development/releases.md#component-distribution-decisions).
+The default build uses the driver's Australia country setting.
 Use a locally built image configured for your regulatory region before enabling W-board Wi-Fi; see the
 [Pico build instructions](../development/manual-builds.md#raspberry-pi-pico-family).
 
@@ -33,8 +31,7 @@ Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterpri
 
 1. Select a scanned network or choose **Other network…** and enter the hidden SSID.
 2. Enter a password if required, then choose **Test connection**.
-3. If the image supports settings save, use **Save&Reboot** after a successful test to persist the credentials.
-   Default Pico W and Pico 2 W images support temporary joins only; their opt-in settings writer is unqualified.
+3. Use **Save&Reboot** after a successful test to persist the credentials.
 
 Testing does not write flash. Staged credentials expire after ten minutes; canceling discards them and returns
 to the saved network. Save a successful pair before expiry or test it again. The dashboard requires a successful

@@ -18,7 +18,6 @@ if(NOT ZF_TEST_BENCHMARK_ONLY)
     ${ZF_ROOT}/src/transport/sha256.c)
 endif()
 target_include_directories(app PRIVATE ${ZF_ROOT}/src)
-target_compile_definitions(app PRIVATE CONFIG_ZF_SETTINGS_SAVE=1)
 set_target_properties(app PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 

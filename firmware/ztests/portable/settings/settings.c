@@ -1,7 +1,8 @@
 #include <zephyr/ztest.h>
 #include <zephyr/sys/crc.h>
 #include "settings/settings.h"
-#include "settings/settings_flash.h"
+#include "platform/flash.h"
+#include <zephyr/storage/flash_map.h>
 
 #include <errno.h>
 #include <string.h>
@@ -30,15 +31,17 @@ void zf_app_unlock(void)
 {
 }
 
-int zf_settings_flash_read(uint8_t *record, size_t size)
+int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
 	++read_calls;
 	zassert_equal(sizeof(flash), size);
 	memcpy(record, flash, size);
 	return read_result;
 }
 
-int zf_settings_flash_write(const uint8_t *record, size_t size)
+static int flash_write(const void *record, size_t size)
 {
 	zassert_equal(sizeof(flash), size);
 	++write_calls;
@@ -48,15 +51,18 @@ int zf_settings_flash_write(const uint8_t *record, size_t size)
 	return write_result;
 }
 
-int zf_settings_flash_write_async(const uint8_t *record, size_t size, zf_settings_save_done_t done)
+int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
+				  zf_flash_done_t done)
 {
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
 	if (defer_write) {
 		queued_record = record;
 		queued_size = size;
 		queued_done = done;
 		return 0;
 	}
-	int err = zf_settings_flash_write(record, size);
+	int err = flash_write(record, size);
 
 	done(err);
 	return 0;
@@ -81,7 +87,7 @@ static void complete_write(void)
 
 	zassert_not_null(done);
 	queued_done = NULL;
-	done(zf_settings_flash_write(queued_record, queued_size));
+	done(flash_write(queued_record, queued_size));
 	queued_record = NULL;
 	queued_size = 0;
 }

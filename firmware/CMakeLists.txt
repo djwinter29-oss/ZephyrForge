@@ -129,15 +129,14 @@ target_sources(app PRIVATE
   src/app/main.c
   src/app/runtime.c
   src/platform/board.c
+  src/platform/flash.c
   src/management/control.c
   src/management/credential_stage.c
   src/protocol/report_codec.c
   src/management/report_builder.c
   src/settings/settings.c
-  src/settings/settings_flash_read.c
   src/management/telemetry.c
   src/transport/usb_device.c)
-target_sources_ifdef(CONFIG_ZF_SETTINGS_SAVE app PRIVATE src/settings/settings_flash_write.c)
 target_sources_ifdef(CONFIG_ZF_LED app PRIVATE src/platform/led.c)
 target_include_directories(app PRIVATE src)
 # Release builds pass the tag version; other builds use the development default.

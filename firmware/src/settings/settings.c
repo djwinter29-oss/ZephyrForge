@@ -1,5 +1,6 @@
 #include "settings/settings.h"
-#include "settings/settings_flash.h"
+#include "platform/flash.h"
+#include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/sys/util.h>
 #include "app/runtime.h"
@@ -12,6 +13,7 @@
 #define CRC_OFFSET 144u
 #define SERVICE_BITS (ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE)
 #define KEY_PRESENT 1u
+#define SETTINGS_PARTITION PARTITION_ID(storage_partition)
 
 struct settings {
 	uint8_t sysclk;
@@ -35,7 +37,6 @@ static struct boot_settings boot;
 static bool saving;
 static zf_settings_source_t source;
 static zf_settings_source_t boot_source;
-#if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 static uint8_t save_record[ZF_SETTINGS_RECORD_SIZE];
 static zf_settings_save_done_t save_done;
 
@@ -54,14 +55,12 @@ static void save_written(int err)
 	zf_app_unlock();
 	done(err);
 }
-#endif
 
 static const struct settings *visible(void)
 {
 	return saving ? &saved : &staged;
 }
 
-#if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 static void put_u16(uint8_t *out, uint16_t value)
 {
 	out[0] = (uint8_t)value;
@@ -73,7 +72,6 @@ static void put_u32(uint8_t *out, uint32_t value)
 	put_u16(out, (uint16_t)value);
 	put_u16(out + 2, (uint16_t)(value >> 16));
 }
-#endif
 
 static uint32_t get_u32(const uint8_t *in)
 {
@@ -100,7 +98,6 @@ static bool password_valid(const char *password, size_t capacity)
 	return length < capacity && (length == 0 || (length >= 8 && length <= 63));
 }
 
-#if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_RECORD_SIZE])
 {
 	memset(record, 0, ZF_SETTINGS_RECORD_SIZE);
@@ -117,7 +114,6 @@ static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_REC
 	record[141] = config->flags;
 	put_u32(record + CRC_OFFSET, crc32_ieee(record, CRC_OFFSET));
 }
-#endif
 
 static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct settings *config)
 {
@@ -156,7 +152,7 @@ void zf_settings_load(void)
 	uint8_t record[ZF_SETTINGS_RECORD_SIZE];
 	struct settings loaded = {0};
 
-	if (zf_settings_flash_read(record, sizeof(record)) != 0) {
+	if (zf_flash_read(SETTINGS_PARTITION, 0, record, sizeof(record)) != 0) {
 		source = ZF_SETTINGS_READ_ERROR;
 	} else if (decode(record, &loaded)) {
 		source = ZF_SETTINGS_SAVED;
@@ -175,10 +171,8 @@ void zf_settings_load(void)
 	boot.sysclk = loaded.sysclk;
 	boot.disabled = loaded.disabled;
 	saving = false;
-#if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 	save_done = NULL;
 	memset(save_record, 0, sizeof(save_record));
-#endif
 	memset(record, 0, sizeof(record));
 	memset(&loaded, 0, sizeof(loaded));
 }
@@ -297,7 +291,6 @@ bool zf_settings_ble_key_configured(void)
 	return (visible()->flags & KEY_PRESENT) != 0;
 }
 
-#if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 static int save_prepare(uint8_t record[ZF_SETTINGS_RECORD_SIZE])
 {
 	if (saving) {
@@ -344,7 +337,7 @@ int zf_settings_save_async(zf_settings_save_done_t done)
 		save_done = NULL;
 		return ZF_SETTINGS_SAVE_UNCHANGED;
 	}
-	err = zf_settings_flash_write_async(save_record, sizeof(save_record), save_written);
+	err = zf_flash_write_verified_async(SETTINGS_PARTITION, 0, save_record, sizeof(save_record), save_written);
 	if (err != 0) {
 		(void)save_finish(err);
 		memset(save_record, 0, sizeof(save_record));
@@ -352,13 +345,6 @@ int zf_settings_save_async(zf_settings_save_done_t done)
 	}
 	return err;
 }
-#else
-int zf_settings_save_async(zf_settings_save_done_t done)
-{
-	(void)done;
-	return -ENOTSUP;
-}
-#endif
 
 void zf_settings_discard(void)
 {

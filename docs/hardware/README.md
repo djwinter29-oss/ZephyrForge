@@ -106,4 +106,4 @@ adapter; connect only 3.3 V signals and ground.
 
 SD wiring is defined in the [wiring guide](sd-card-wiring.md#stm32-targets). Source builds use
 [SWD flashing](../guides/flashing.md#stm32-images); the final 128 KiB flash sector is reserved for
-[boot settings](../reference/boot-settings.md#flash-reservation). Settings saving is opt-in and unqualified.
+[boot settings](../reference/boot-settings.md#flash-reservation).

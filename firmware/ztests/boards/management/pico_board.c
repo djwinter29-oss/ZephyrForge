@@ -5,28 +5,39 @@
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
-#include "settings/settings_flash.h"
+#include "platform/flash.h"
+#include <zephyr/storage/flash_map.h>
 #include "fakes.h"
 
-#include <errno.h>
 #include <string.h>
 
-/* Built with the Raspberry Pi Pico board definitions: RP2040 Pico, no LED, settings or radios.
+/* Built with the Raspberry Pi Pico board definitions: RP2040 Pico, no LED or radios.
  * The monitor UART console facts ride the config struct sampled from the devicetree. */
 
 static uint8_t flash[ZF_SETTINGS_RECORD_SIZE];
 static int write_calls;
 
-int zf_settings_flash_read(uint8_t *record, size_t size)
+int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
 	memcpy(record, flash, size);
 	return 0;
 }
 
-int zf_settings_flash_write(const uint8_t *record, size_t size)
+static int flash_write(const void *record, size_t size)
 {
 	++write_calls;
 	memcpy(flash, record, size);
+	return 0;
+}
+
+int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
+				  zf_flash_done_t done)
+{
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
+	done(flash_write(record, size));
 	return 0;
 }
 
@@ -60,18 +71,18 @@ static void after(void *fixture)
 
 ZTEST_SUITE(pico_board, NULL, NULL, before, after, NULL);
 
-ZTEST(pico_board, test_image_advertises_pico_without_led_settings_or_radios)
+ZTEST(pico_board, test_image_advertises_pico_with_settings_but_no_led_or_radios)
 {
 	zassert_equal(ZF_MCU_RP2040, ZF_MCU);
 	zassert_equal(ZF_BOARD_PICO, ZF_BOARD_MODEL);
-	zassert_equal(!IS_ENABLED(CONFIG_ZF_STORAGE) ? 0x02 :
-			       IS_ENABLED(CONFIG_ZF_STORAGE_BENCHMARK) ? 0x32 : 0x12, ZF_CAPABILITIES);
+	zassert_equal(!IS_ENABLED(CONFIG_ZF_STORAGE) ? 0x06 :
+			       IS_ENABLED(CONFIG_ZF_STORAGE_BENCHMARK) ? 0x36 : 0x16, ZF_CAPABILITIES);
 	zassert_equal(0, ZF_RADIO_MASK);
 }
 
-ZTEST(pico_board, test_led_save_and_radio_opcodes_are_unsupported_without_touching_hardware)
+ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_hardware)
 {
-	const uint8_t opcodes[] = {ZF_OP_LED, ZF_OP_SAVE, ZF_OP_STAGE_SSID, ZF_OP_STAGE_PASSWORD, ZF_OP_STAGE_KEY,
+	const uint8_t opcodes[] = {ZF_OP_LED, ZF_OP_STAGE_SSID, ZF_OP_STAGE_PASSWORD, ZF_OP_STAGE_KEY,
 				   ZF_OP_TEST_WIFI, ZF_OP_CANCEL_TEST, ZF_OP_SCAN, ZF_OP_SCAN_ENTRY};
 
 	for (size_t i = 0; i < sizeof(opcodes); i++) {
@@ -87,12 +98,14 @@ ZTEST(pico_board, test_led_save_and_radio_opcodes_are_unsupported_without_touchi
 	zassert_equal(0, write_calls);
 }
 
+static int save_result;
+
 static void saved(int err)
 {
-	(void)err;
+	save_result = err;
 }
 
-ZTEST(pico_board, test_settings_remain_readable_but_saving_is_not_built)
+ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 {
 	uint32_t crc;
 
@@ -110,6 +123,11 @@ ZTEST(pico_board, test_settings_remain_readable_but_saving_is_not_built)
 	}
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
-	zassert_equal(-ENOTSUP, zf_settings_save_async(saved));
-	zassert_equal(0, write_calls);
+	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_DEFAULT));
+	save_result = -1;
+	zassert_equal(0, zf_settings_save_async(saved));
+	zassert_equal(0, save_result);
+	zassert_equal(1, write_calls);
+	zf_settings_load();
+	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());
 }

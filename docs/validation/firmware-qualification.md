@@ -327,6 +327,6 @@ and stuck card-ready recovery: report a bounded error, never replay an uncertain
 reconciliation before another state-changing command. Measure the physical bus clock rather than infer it from
 the reported configuration.
 
-Wi-Fi/BLE and LED tests are not applicable. Settings saving is absent by default; an opt-in writer requires its
-own erase/program/interruption and endurance qualification for the 128 KiB settings sector. Neither board inherits
+Wi-Fi/BLE and LED tests are not applicable. Settings saving requires erase/program/interruption and endurance
+qualification for the 128 KiB settings sector. Neither board inherits
 the other's flash, interrupt, cache, USB, pin or timing evidence.

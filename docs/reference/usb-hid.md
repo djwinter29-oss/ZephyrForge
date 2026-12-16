@@ -155,14 +155,14 @@ Each nonzero board model requires the MCU listed under [board models](#board-mod
 | ---: | --- | --- | --- |
 | 0 | RGB LED control | Set | Clear |
 | 1 | Confirmed standalone reboot | Set | Set |
-| 2 | Persistent boot-settings save | Set | `settings-save` image only |
+| 2 | Persistent boot-settings save | Set | Set |
 | 3 | SPI storage transport | SD-over-SPI only | SD-over-SPI only |
 | 4 | Native SDMMC storage transport | Native image only | Native image only |
 | 5 | Storage benchmark | Optional | Optional |
 | 6 | USB mass-storage ownership control | Optional | Optional |
 | 7 | Wireless capability | Set | W boards only |
 
-STM32 has bits 0 and 7 clear, bit 1 set, bit 2 only in opt-in settings-save images, and bits 3-6 according to
+STM32 has bits 0 and 7 clear, bits 1 and 2 set, and bits 3-6 according to
 the selected storage transport and optional modules.
 
 Exactly one storage capability is set in SD-enabled images; both bits are clear when storage is omitted.
@@ -207,7 +207,7 @@ opcode `8` (Control-key staging) returns Unsupported/error `4` before argument v
 
 The board model is the configured build target, not automatic hardware detection.
 Pico W and Pico 2 W builds enable Wi-Fi scans and temporary candidate joins; BLE remains unavailable.
-They advertise wireless capability without settings-save capability.
+They advertise both wireless and settings-save capabilities.
 
 ### Firmware RAM reservation
 
@@ -275,9 +275,8 @@ Wi-Fi and BLE switches default on and represent next-boot policy, not current li
 Without wireless capability, flag bits 3 and 4 MUST be clear.
 Hosts MUST reject unsupported stored profiles and inconsistent flags/pins.
 Report `3` carries the running CPU clock; Report `10` carries storage status. Clock `0` selects the build default;
-see [boot settings](boot-settings.md#system-clock) for current defaults. Images without settings save cannot store
-another profile. The SD profile does not promise a clock rate or performance.
-Pico and STM32 images accept only stored clock `0`, even when an opt-in writer is built.
+see [boot settings](boot-settings.md#system-clock) for current defaults. The SD profile does not promise a clock
+rate or performance. Pico and STM32 images accept only stored clock `0`.
 
 A successful opcode `5` returns the accepted settings and schedules reboot. During the 1000 ms grace period,
 USB remains available for the result read. Hosts MUST NOT send a second reboot command or require a configuration

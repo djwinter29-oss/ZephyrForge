@@ -4,7 +4,8 @@
 #include "settings/settings.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
-#include "settings/settings_flash.h"
+#include "platform/flash.h"
+#include <zephyr/storage/flash_map.h>
 #include "control_fakes.h"
 
 #include <errno.h>
@@ -21,13 +22,15 @@ static bool locked;
 static int settings_save_result;
 static int queue_error;
 
-int zf_settings_flash_read(uint8_t *record, size_t size)
+int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
 	memcpy(record, flash, size);
 	return 0;
 }
 
-int zf_settings_flash_write(const uint8_t *record, size_t size)
+static int flash_write(const void *record, size_t size)
 {
 	++write_calls;
 	if (write_result == 0) {
@@ -60,12 +63,15 @@ static void complete_write(void)
 	zassert_not_null(done);
 	zassert_false(locked);
 	queued_done = NULL;
-	done(zf_settings_flash_write(queued, sizeof(queued)));
+	done(flash_write(queued, sizeof(queued)));
 	zassert_false(locked);
 }
 
-int zf_settings_flash_write_async(const uint8_t *record, size_t size, zf_settings_save_done_t done)
+int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
+				  zf_flash_done_t done)
 {
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
 	if (queue_error != 0) {
 		return queue_error;
 	}

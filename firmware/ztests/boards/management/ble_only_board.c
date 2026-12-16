@@ -3,7 +3,8 @@
 #include "settings/settings.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
-#include "settings/settings_flash.h"
+#include "platform/flash.h"
+#include <zephyr/storage/flash_map.h>
 #include "fakes.h"
 
 #include <string.h>
@@ -15,13 +16,15 @@ static unsigned expected_reboots;
  * starts Bluetooth but never Wi-Fi, so Wi-Fi opcodes must be refused at capability admission, exactly
  * as the STAGE_KEY twin refuses BLE opcodes when the BLE bit is clear. */
 
-int zf_settings_flash_read(uint8_t *record, size_t size)
+int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
 	memcpy(record, flash_record, size);
 	return 0;
 }
 
-int zf_settings_flash_write(const uint8_t *record, size_t size)
+static int flash_write(const void *record, size_t size)
 {
 	memcpy(flash_record, record, size);
 	return 0;
@@ -39,9 +42,12 @@ void zf_app_wakeup(void)
 {
 }
 
-int zf_settings_flash_write_async(const uint8_t *record, size_t size, zf_settings_save_done_t done)
+int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
+				  zf_flash_done_t done)
 {
-	done(zf_settings_flash_write(record, size));
+	zassert_equal(PARTITION_ID(storage_partition), partition);
+	zassert_equal(0, offset);
+	done(flash_write(record, size));
 	return 0;
 }
 
