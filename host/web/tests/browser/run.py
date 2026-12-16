@@ -749,10 +749,17 @@ def check_msc_handoff(page: Page, origin: str, host_name: str) -> None:
         board.board_configuration.card_detect_gpio = 8;
         Object.assign(board.memory, { configured: true, sample_valid: true, initialized: true,
             presence_known: true, present: true, filesystem_format: 'fat32' });
+        document.dispatchEvent(new Event('visibilitychange'));
     }""")
     enable = page.locator("#msc-enable")
     returned = page.locator("#msc-return")
     dialog = page.locator("#msc-dialog")
+    expect(page.locator("#msc-help")).to_have_text("Firmware does not support USB storage handoff.")
+    expect(enable).to_be_disabled()
+    page.evaluate("""() => {
+        window.sharedBrowserState.connected.hardware.capabilities |= 64;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
     expect(enable).to_be_enabled()
     enable.click()
     expect(dialog).to_be_visible()
