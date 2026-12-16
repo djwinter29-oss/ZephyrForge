@@ -12,6 +12,7 @@ from zephyrforge.reports import (
     InvalidRequest,
     ProtocolError,
     build_control_command_report,
+    parse_control_result_report,
     parse_status_report,
 )
 from zephyrforge.reports.common import BoardConflict
@@ -47,6 +48,11 @@ class HidEnumerationTests(unittest.TestCase):
 
 
 class HidDeviceTests(unittest.TestCase):
+    def test_failed_save_without_reboot_warns_cache_may_differ_from_flash(self):
+        result = parse_control_result_report(control_result(opcode=5, status=6, error=6))
+        with self.assertRaisesRegex(BoardConflict, "Flash may differ from the cache; reboot"):
+            ZephyrForgeHid.require_completed(result)
+
     def test_settings_health_is_read_only_when_advertised(self):
         client = self.connection()
         client._expected_serial_number = None

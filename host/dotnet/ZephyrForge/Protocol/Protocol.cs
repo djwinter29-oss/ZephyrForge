@@ -671,7 +671,7 @@ internal static partial class HidProtocol
             };
         return result.Status == ControlStatus.Failed &&
             (op == Opcode.SelfTest && detail is 4 or 5 or 6 or 7 ||
-             op == Opcode.SaveSettings && detail == 31);
+             op == Opcode.SaveSettings && detail is 31 or 32);
     }
 
     public static void RequireCompleted(ControlResult result, byte transactionId, Opcode opcode)
@@ -690,6 +690,8 @@ internal static partial class HidProtocol
             ControlError.Opcode => "unsupported command",
             _ => "command did not complete"
         };
+        if (result.Status == ControlStatus.Failed && result.Opcode == Opcode.SaveSettings && result.ResultData[0] == 0)
+            description = "settings save and reboot scheduling failed; flash may differ from the cache; reboot to reload";
         if (result.ResultData[0] >= 16)
             description = result.ResultData[0] switch
             {
@@ -699,7 +701,8 @@ internal static partial class HidProtocol
                 23 => "scan index is out of range", 24 => "no Control key is saved",
                 25 => "a Wi-Fi test is active", 26 => "a Wi-Fi scan is active",
                 27 => "staged wireless values require explicit commit",
-                31 => "settings were saved, but the device could not schedule the reboot", _ => description
+                31 => "settings were saved, but the device could not schedule the reboot",
+                32 => "settings save failed, but the device scheduled a reboot", _ => description
             };
         throw new BoardStateException(
             $"HID command rejected ({(byte)result.Status}/{(byte)result.ErrorReason}): {description}");

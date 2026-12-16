@@ -117,9 +117,7 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_DEFAULT));
-	zf_app_lock();
 	zassert_equal(0, zf_settings_save());
-	zf_app_unlock();
 	zassert_equal(1, write_calls);
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());

@@ -26,7 +26,7 @@ test("a local wireless workflow locks MSC controls as well as save and reboot", 
 test("ESP32-S3 clock choices are Default, 80, 160 and 240 MHz and keep an unsupported saved value visible", () => {
   assert.deepEqual(deriveClockOptions("ESP32-S3", 240).choices.map(([value]) => value), [0, 80, 160, 240]);
   assert.equal(deriveClockOptions("ESP32-S3", 0).choices[0][1], "Default (240 MHz)");
-  assert.deepEqual(deriveClockOptions("ESP32-S3", 200).choices.at(-1), [200, "200 MHz (saved; unsupported)", true]);
+  assert.deepEqual(deriveClockOptions("ESP32-S3", 200).choices.at(-1), [200, "200 MHz (cached; unsupported)", true]);
   assert.deepEqual(deriveClockOptions(null, 0).choices, [[0, "Default"]]);
 });
 
@@ -34,7 +34,7 @@ test("ESP32-C6 clock choices stop at 160 MHz", () => {
   assert.deepEqual(deriveClockOptions("ESP32-C6", 160).choices.map(([value]) => value), [0, 80, 160]);
   assert.equal(deriveClockOptions("ESP32-C6", 0).choices[0][1], "Default (160 MHz)");
   assert.deepEqual(deriveClockOptions("ESP32-C6", 240).choices.at(-1),
-    [240, "240 MHz (saved; unsupported)", true]);
+    [240, "240 MHz (cached; unsupported)", true]);
 });
 
 test("STM32 clock choices contain only the board build clock", () => {

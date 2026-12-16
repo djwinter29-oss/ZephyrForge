@@ -19,8 +19,12 @@
 
 K_SEM_DEFINE(flash_entered, 0, 1);
 K_SEM_DEFINE(flash_release, 0, 1);
+K_SEM_DEFINE(discard_done, 0, 1);
 K_SEM_DEFINE(job_entered, 0, 1);
 K_SEM_DEFINE(job_release, 0, 1);
+K_THREAD_STACK_DEFINE(discard_stack, 2048);
+static struct k_thread discard_thread;
+extern struct k_mutex app_lock;
 
 ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_section)
 {
@@ -38,6 +42,7 @@ ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_secti
 }
 
 static bool pause_flash;
+static bool pause_flash_read;
 static bool fail_flash;
 static bool corrupt_flash;
 static size_t test_flash_alignment;
@@ -51,6 +56,7 @@ static unsigned int reboots;
 static unsigned int write_attempts;
 static unsigned int read_retries;
 static unsigned int media_opens;
+static int discard_result;
 static int write_error;
 static bool job_media_present;
 static const struct device *const detect = DEVICE_DT_GET(DT_NODELABEL(gpio0));
@@ -103,6 +109,10 @@ int zf_test_flash_write(const struct flash_area *area, off_t offset, const void 
 int zf_test_flash_read(const struct flash_area *area, off_t offset, void *data, size_t size)
 {
 	++flash_reads;
+	if (pause_flash_read) {
+		k_sem_give(&flash_entered);
+		zassert_ok(k_sem_take(&flash_release, K_SECONDS(2)));
+	}
 	if (flash_reads == fail_flash_read_at) {
 		return -EIO;
 	}
@@ -164,6 +174,15 @@ static void storage_job(void *context)
 	k_sem_give(&job_entered);
 	zassert_ok(k_sem_take(&job_release, K_SECONDS(2)));
 	job_media_present = zf_storage_media_present();
+}
+
+static void discard_settings(void *a, void *b, void *c)
+{
+	ARG_UNUSED(a);
+	ARG_UNUSED(b);
+	ARG_UNUSED(c);
+	discard_result = zf_settings_discard();
+	k_sem_give(&discard_done);
 }
 
 static uint8_t control(uint8_t opcode, uint8_t argument, uint8_t flags)
@@ -277,19 +296,24 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 
 	zf_app_lock();
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
 	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
-	zassert_equal(zf_settings_save(), -EBUSY);
 	zf_app_unlock();
+	zassert_equal(zf_settings_save(), -EBUSY);
+	zassert_equal(zf_settings_discard(), -EBUSY);
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_FAILED);
-	zassert_equal(reboots, 0);
+	zassert_equal(reboots, 1);
 	zf_app_lock();
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
 	zf_app_unlock();
+}
 
-	fail_flash = false;
+ZTEST(runtime, test_successful_settings_save_schedules_reboot)
+{
+	pause_flash = true;
+	test_flash_alignment = 32;
 	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	k_sem_give(&flash_release);
@@ -303,6 +327,29 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zf_settings_load();
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_80MHZ);
+	zf_app_unlock();
+}
+
+ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurrent_changes)
+{
+	zf_app_lock();
+	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
+	zf_app_unlock();
+	pause_flash_read = true;
+	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
+			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
+	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
+	zassert_ok(k_mutex_lock(&app_lock, K_NO_WAIT), "discard must not hold the application lock while reading");
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	k_mutex_unlock(&app_lock);
+	zassert_equal(-EBUSY, zf_settings_save());
+	zassert_equal(-EBUSY, zf_settings_discard());
+	k_sem_give(&flash_release);
+	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
+	zassert_ok(discard_result);
+	zf_app_lock();
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
 	zf_app_unlock();
 }
 
@@ -330,14 +377,27 @@ ZTEST(runtime, test_settings_save_rejects_invalid_geometry_before_erase)
 	test_area_size = 128;
 	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
-	test_area_size = 0;
+	zassert_equal(1, reboots);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+}
+
+ZTEST(runtime, test_settings_save_rejects_misaligned_area_before_erase)
+{
 	misalign_area = true;
 	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
-	misalign_area = false;
+	zassert_equal(1, reboots);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+}
+
+ZTEST(runtime, test_settings_save_rejects_invalid_alignment_before_erase)
+{
 	test_flash_alignment = 512;
 	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, reboots);
 	zassert_equal(0, flash_erases);
 	zassert_equal(0, flash_written_size);
 }
@@ -348,7 +408,7 @@ ZTEST(runtime, test_settings_save_reports_verification_mismatch)
 	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, flash_erases);
-	zassert_equal(0, reboots);
+	zassert_equal(1, reboots);
 }
 
 ZTEST(runtime, test_settings_save_reports_read_failure_after_erase)
@@ -358,7 +418,7 @@ ZTEST(runtime, test_settings_save_reports_read_failure_after_erase)
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, flash_erases);
 	zassert_equal(256, flash_written_size);
-	zassert_equal(0, reboots);
+	zassert_equal(1, reboots);
 }
 
 ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_reads)
@@ -412,7 +472,7 @@ static void before(void *fixture)
 	const struct flash_area *area;
 
 	ARG_UNUSED(fixture);
-	pause_flash = fail_flash = corrupt_flash = false;
+	pause_flash = pause_flash_read = fail_flash = corrupt_flash = false;
 	test_flash_alignment = flash_written_size = test_area_size = 0;
 	misalign_area = false;
 	flash_erases = flash_reads = fail_flash_read_at = 0;

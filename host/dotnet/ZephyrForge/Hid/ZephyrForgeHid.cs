@@ -459,7 +459,9 @@ internal sealed class ZephyrForgeHid : IHidClient
             {
                 CommandOutcomeUncertain = false;
                 UncertainCommand = null;
-                LastCommandResult = result with { ResultData = [] };
+                var failedSaveReboots = result.Opcode == Opcode.SaveSettings &&
+                    result.Status == ControlStatus.Failed && result.ResultData[0] == 32;
+                LastCommandResult = result with { ResultData = failedSaveReboots ? [32] : [] };
                 HidProtocol.RequireCompleted(result, transactionId, opcode);
                 return result;
             }

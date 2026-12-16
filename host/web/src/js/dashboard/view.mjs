@@ -328,7 +328,7 @@ function updateClockOptions(select, mcu, savedClock) {
   /** @type {Array<[number, string, boolean?]>} */
   const allChoices = [...choices];
   if (unsupportedClock !== null && unsupportedClock !== undefined)
-    allChoices.push([unsupportedClock, `${unsupportedClock} MHz (saved; unsupported)`, true]);
+    allChoices.push([unsupportedClock, `${unsupportedClock} MHz (cached; unsupported)`, true]);
   const options = allChoices.map(([value, label, disabled = false]) => {
       const option = document.createElement("option");
       option.value = String(value);

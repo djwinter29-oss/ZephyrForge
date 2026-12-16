@@ -131,6 +131,27 @@ test("settings completion remains serialized and verifies saved values without a
   await client.disconnect();
 });
 
+test("failed settings save with a scheduled reboot blocks writes without marking its outcome uncertain", async () => {
+  const { client, device, sent } = fakeConnection();
+  await client.connect();
+  emit(device, 3, telemetry()); emit(device, 10, storage());
+  const normalRead = device.receiveFeatureReport;
+  device.receiveFeatureReport = async id => {
+    if (id !== 20) return normalRead(id);
+    const failed = result(1, 5, 6, 6);
+    failed[5] = 32;
+    return failed;
+  };
+
+  await assert.rejects(client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }),
+    says(/rebooting to validate/));
+  assert.equal(client.state.reboot_pending, true);
+  assert.equal(client.state.outcome_uncertain, false);
+  await assert.rejects(scan(client), says(/unavailable/));
+  assert.equal(sent.length, 1);
+  await client.disconnect();
+});
+
 test("normal and commit saves keep writes blocked when returned settings differ without disconnect", async () => {
   for (const flags of [0, 2]) {
     const { client, device, sent } = fakeConnection();

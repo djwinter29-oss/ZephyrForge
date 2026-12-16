@@ -25,7 +25,7 @@ from ..reports.models import (
     WirelessTestResult,
 )
 from ..reports import CAP_LED, CAP_MSC, ProtocolError
-from ..reports.common import BoardConflict as BoardConflict, ControlOpcode
+from ..reports.common import BoardConflict as BoardConflict, ControlDetail, ControlOpcode
 from .models import (
     ControlResponse,
     DashboardSnapshot,
@@ -252,9 +252,17 @@ class DeviceMonitor:
     def _publish_control_result(self, result: ControlResult) -> None:
         """Publish confirmed lifecycle effects even if subsequent response validation fails."""
         with self._lock:
+            scheduled_failed_save = (
+                result["status"] == "failed"
+                and result.get("opcode") == ControlOpcode.SAVE_SETTINGS
+                and result.get("detail") == ControlDetail.SETTINGS_SAVE_FAILED_REBOOT_SCHEDULED
+            )
             if (result["status"] == "completed"
-                    and result.get("opcode") in (ControlOpcode.REBOOT, ControlOpcode.SAVE_SETTINGS)):
+                    and result.get("opcode") in (ControlOpcode.REBOOT, ControlOpcode.SAVE_SETTINGS)
+                    or scheduled_failed_save):
                 self._snapshot["reboot_pending"] = True
+                if scheduled_failed_save:
+                    self._snapshot["settings_message"] = "Settings save failed. Rebooting to validate flash."
             if result["status"] == "completed" and result.get("opcode") == ControlOpcode.WIFI_CANCEL:
                 self._wireless_cleanup_required = False
             if result["status"] == "completed" and result.get("opcode") == ControlOpcode.MSC:

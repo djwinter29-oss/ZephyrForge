@@ -107,6 +107,10 @@ export const MESSAGES = Object.freeze({
       || !("error" in result) || typeof result.opcode !== "number" || typeof result.status !== "number"
       || typeof result.error !== "number" || ("detail" in result && result.detail !== undefined
         && typeof result.detail !== "number")) return "Command failed";
+    if (result.opcode === 5 && detail === 32)
+      return "Settings save failed; the board is rebooting to validate the saved record.";
+    if (result.opcode === 5 && result.status === 6 && detail === 0)
+      return "Settings save and reboot scheduling failed. Flash may differ from the cache; reboot to reload it.";
     return `Command ${result.opcode}: status ${result.status}, error ${result.error}`
       + (typeof detail !== "number" ? "" : `, detail ${detail}`);
   },

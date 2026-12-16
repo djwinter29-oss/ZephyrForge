@@ -8,10 +8,10 @@ For tooling or image compatibility, use [record format](#record-format) and [fla
 ## Scope and conventions
 
 The device keeps a small set of **next-boot settings** in one flash record: the CPU clock profile, the Wi-Fi and BLE
-switches, and the private wireless credentials. Changed settings are saved as one verified record and take effect
-only at the next boot; an unchanged save does not access flash. The wire encoding is HID Feature report `2` and
-Feature report `20` opcode `5` in the
-[USB HID specification](usb-hid.md).
+switches, and the private wireless credentials. A successful save stores one verified record for the next boot.
+Clock and radio switches apply at boot; Wi-Fi reads cached credentials together for each automatic connection attempt.
+Each non-busy save attempts a flash write, even when the RAM copy matches the record. The wire encoding is HID
+Feature report `2` and Feature report `20` opcode `5` in the [USB HID specification](usb-hid.md).
 For provisioning steps, use the [wireless guide](../guides/wireless.md).
 
 All record offsets and sizes are in bytes. Multibyte integers are little-endian.
@@ -24,7 +24,7 @@ Capitalized requirement words follow the [protocol convention](usb-hid.md#scope-
 | --- | --- | --- | --- |
 | CPU clock (`zf_sysclk_profile_t`) | Default (240 MHz), 80, 160 or 240 MHz on S3 | Default | Early boot, before storage and radios |
 | Wi-Fi / Bluetooth switches | Enabled or disabled | Enabled | Radio initialization at boot |
-| Wi-Fi SSID and passphrase | See [record format](#record-format) | None | Saved-network connect at boot |
+| Wi-Fi SSID and passphrase | See [record format](#record-format) | None | Each automatic connection attempt |
 | Legacy Control key | 32 raw bytes, see [record format](#record-format) | None | Retained for compatibility; not used by Bluetooth |
 
 An erased, missing or invalid record uses these defaults.
@@ -40,40 +40,46 @@ Pico or STM32 hardware.
 
 ## RAM copy lifecycle
 
-The settings service keeps three RAM copies: **staged** (what setters change), **saved** (the last record loaded or
-confirmed), and **boot** (what was loaded for this boot). A changed save commits the full CRC-checked record through
-the flash API, not Zephyr settings or NVS. The boot snapshot is policy, not proof that clock or radio initialization
-succeeded.
+The settings service keeps one mutable RAM copy and a small boot snapshot of the clock and radio policy that this
+firmware applied. Setters update the mutable copy directly. `zf_settings_discard()` reloads it from flash;
+`zf_settings_save()` writes it. The boot snapshot remains unchanged until the next boot. It is policy, not proof that
+clock or radio initialization succeeded.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Defaults: static zero initialization
-    Defaults --> Loaded: zf_settings_load()
-    Loaded --> Staged: setter accepts a value
-    Staged --> Staged: further setters
-    Staged --> Loaded: save verified, or record identical to saved copy
-    Staged --> Loaded: discard, or save failed (staged = saved)
+    Defaults --> Loaded: boot reads and validates flash
+    Loaded --> Changed: setter accepts a value
+    Changed --> Changed: further setters
+    Changed --> Loaded: discard reloads flash
+    Changed --> Saved: save writes and verifies flash
+    Changed --> Defaults: flash write fails
 ```
 
 A setter that rejects an out-of-range value returns `false` without changing the copy.
 
-### Transactional staging
+### Save and reboot
 
-Each writer MUST validate and stage every requested value, then save once. Rejected staging MUST be discarded;
-a failed save restores the last confirmed RAM values:
+Each writer MUST validate every requested value before changing the RAM copy. The management save operation writes
+the current copy and attempts to schedule a reboot whether the flash save succeeds or fails. A failed write resets
+the current RAM copy to defaults. The single flash record may nevertheless still be valid (for example, if the write
+failed before erasing it), so boot validates the record and loads it if valid; otherwise boot loads complete defaults.
+If work submission fails before any cache change or flash write, the existing RAM copy remains unchanged.
 
-- **Opcode `5`:** stages the clock and radio switches and, when the commit flag is set, the wireless values staged
-  by opcodes `6`-`8` (SSID, passphrase and Control key).
-  Flash-save failure restores the last confirmed settings.
+- **Opcode `5`:** sets the clock and radio switches and, when the commit flag is set, applies the wireless values
+  staged by opcodes `6`-`8` (SSID, passphrase and Control key).
+- A failed save reported with detail `32` means reboot was scheduled; the host MUST NOT replay the save.
+- Failed/detail `31` means flash save succeeded but reboot scheduling failed.
 - Opcodes `6`-`8` hold separate wireless candidates, not settings-service state, until opcode `5`
   commits them. Opcode `9` tests staged credentials without saving them.
 
-A failed save does not prove that flash is unchanged: an erase can complete before programming fails. The staged
-copy then returns to the last confirmed values, while the next boot loads whatever flash actually contains
-(complete defaults if the record is damaged). If save processing completes but scheduling reboot fails, opcode `5`
-reports Failed/detail `31`: a changed record was verified, or the settings were unchanged and no flash I/O occurred.
-Hosts MUST reconcile saved state and MUST NOT replay the save merely because the command status is Failed.
-Failed commands do not schedule an automatic retry or reboot.
+A failed flash write does not prove that flash is unchanged: an erase can complete before programming fails.
+The RAM copy becomes defaults, while the next boot decides what to load by validating flash. If both saving and
+reboot scheduling fail, opcode `5` reports Failed without a reboot-pending detail. Hosts MUST reconcile device state
+and MUST NOT replay an uncertain or failed save automatically.
+
+Settings reports read the RAM cache, not flash. During a save they can show the pending values; after a failed flash
+write they show defaults, even if a valid older record remains on flash. A report alone does not confirm persistence.
 
 ## Boot sequence
 
@@ -89,34 +95,33 @@ A record is valid only if all of these hold: magic `EFCF`, version `1`, size `14
 `0`–`3`, a zero byte 9, no unknown service bits, legacy byte 11 at most `3`, SSID length at most 32 with zero padding,
 an empty or 8–63 byte NUL-terminated passphrase with zero padding, zero reserved bits, and a zero key whenever the
 key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NOT write flash. An erased partition
-(`0xFF`) loads defaults. `zf_settings_source()` reports which case occurred.
+(`0xFF`) loads defaults. `zf_settings_boot_source()` reports which case occurred at boot.
 
 ## Saving
 
 `zf_settings_save()` is the only runtime firmware settings writer.
-For a changed record, settings encodes the fields and CRC into a temporary buffer, erases the first settings sector
+For each save, settings encodes the fields and CRC into a temporary buffer, erases the first settings sector
 (4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
 writes the 148-byte record in a zero-padded 256-byte buffer, and verifies it in 32-byte readback chunks. The write
 fails before erase if the page does not fit the partition or the driver's write alignment does not divide 256 bytes.
-The build rejects a settings partition that overlaps any read-only partition on the same flash device. The save
-commits the saved RAM copy or rolls back staged values.
+The build rejects a settings partition that overlaps any read-only partition on the same flash device. A failed
+write resets the current RAM copy to defaults.
 
 The Zephyr ESP32 flash driver suspends the cache and serializes SPI-flash access while erasing and programming, so
 other threads and radio interrupts may be delayed. Management runs the synchronous settings save on a dedicated
 work queue. The record is encoded under the application mutex; erase, write and verification run without it.
 USB holds the completed save result until it is read; new USB SET requests are rejected at the transfer level while
-the save is pending or that result is unread. Even an unchanged save may initially report Pending. The encoded record
+the save is pending or that result is unread. Every save may initially report Pending. The encoded record
 and verification scratch buffer are cleared after use.
 
-Changed saves emit an informational flash duration entry. It spans erase, programming and verification; it excludes
-lock acquisition, flash-area opening and transport response delivery. This is observability, not a response-time
-guarantee; measure complete host response and concurrent read delay using the
+Flash operations that reach erase/program emit an informational duration entry. It spans erase, programming and
+verification; it excludes lock acquisition, flash-area opening and transport response delivery. This is observability,
+not a response-time guarantee; measure complete host response and concurrent read delay using the
 [qualification procedure](../validation/firmware-qualification.md).
 
-If staged settings equal the last confirmed RAM copy, the API succeeds without reading or writing flash. This does
-not repair an erased/invalid record or detect external changes to flash. The source indicator remains unchanged
-for such a no-op; a verified write sets it to SAVED.
-After a changed save, success requires a successful erase, write, readback and byte-for-byte match of the padded buffer.
+Every non-busy save attempts flash I/O, including when the RAM settings match the record or contain defaults. This
+can repair an erased or invalid record. Success requires a successful erase, write, readback and byte-for-byte match
+of the padded buffer.
 
 ## Record format
 
@@ -227,16 +232,22 @@ throughput and can increase radio latency.
 
 ## Using the API
 
-The settings API provides explicit load, stage, save, discard and next-boot snapshot operations.
+The settings API provides explicit boot load, direct RAM updates, save, reload-on-discard and next-boot snapshot
+operations.
 Call `zf_settings_load()` once during boot before settings consumers start.
-Later callers MUST acquire the application lock, check each setter's boolean result, discard staged values on
-rejection and handle the save return value explicitly. When calling save, hold the lock exactly once: save temporarily
-releases and reacquires it around flash I/O. Call save in a thread where blocking is permitted. Release the lock after
-the transaction.
-The low-level save API does not schedule reboot; the control dispatcher does so after successful saving.
+Later callers MUST acquire the application lock for mutable-cache getters and setters and check each setter's boolean
+result. Boot getters may be read without the lock after initialization.
+Call save and discard without holding the lock, in a thread where blocking is permitted. Both serialize cache access
+and release the lock for flash I/O. Discard replaces the RAM copy with the validated record, or defaults if the
+record cannot be read or validated, and returns an error for those failures or a concurrent save. Flash records are
+validated on every load, including discard, so invalid data is never applied to the live cache. A failed flash write
+leaves defaults in RAM.
+The low-level save API does not schedule reboot; the control dispatcher schedules reboot after every accepted save
+attempt, whether writing succeeds or fails. A save that succeeds but cannot schedule reboot reports Failed/detail `31`;
+a failed save that does schedule reboot reports Failed/detail `32`.
 
 The header exposes opaque SSID bytes, passphrase, radio-switch and Control-key accessors. Unprefixed getters return
-the staged copy, `boot_` getters return the policy loaded for this boot. The inline `zf_sysclk_profile_mhz()` (`0`
+the current RAM copy, `boot_` getters return the policy loaded for this boot. The inline `zf_sysclk_profile_mhz()` (`0`
 for Default) and `zf_sysclk_profile_from_mhz()` convert between profile IDs and wire MHz.
 The MHz-to-profile conversion returns an out-of-range profile for unknown MHz; callers MUST reject it rather
 than convert it back into a default setting.

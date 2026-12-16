@@ -258,6 +258,9 @@ export class Commands {
       const result = await this.pollResult(device, request, signal);
       if (result.status !== RESULT.COMPLETED) {
         this.retire(request, false);
+        if (request.opcode === OP.SAVE_SETTINGS && result.detail === 32) {
+          s.emit("command/finished", { reboot_pending: true });
+        }
         throw createCommandFailure(result);
       }
       const unconfirmed = this.unconfirmed(request, result);

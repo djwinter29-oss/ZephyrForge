@@ -26,7 +26,7 @@ int main(void)
 	zf_app_lock();
 	settings_started = k_uptime_get();
 	zf_settings_load();
-	zf_settings_source_t settings_source = zf_settings_source();
+	zf_settings_source_t settings_source = zf_settings_boot_source();
 	zf_control_init();
 	radios = zf_settings_boot_radios() & ZF_RADIO_MASK;
 	zf_app_unlock();

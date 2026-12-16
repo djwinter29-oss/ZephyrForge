@@ -66,8 +66,10 @@ export class Recovery {
         throw new BoardError(unconfirmed === REASON.NOT_CONFIRMED ? REASON.RECOVERY_NOT_CONFIRMED : unconfirmed);
       }
       commands.retire(request, succeeded);
+      const rebootPending = request.opcode === OP.SAVE_SETTINGS && result.detail === 32;
       s.emit("recovery/finished", { outcome_uncertain: false,
         error: succeeded ? null : errorValue(createCommandFailure(result, false)),
+        reboot_pending: rebootPending,
         recovered_opcode: succeeded ? result.opcode : null,
         recovery_message: !succeeded ? null
           : result.opcode === OP.CANCEL_TEST ? REASON.RECOVERED_CANCEL : REASON.RECOVERED_COMMAND });

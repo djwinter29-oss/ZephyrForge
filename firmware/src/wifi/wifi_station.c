@@ -69,8 +69,6 @@ struct request_result {
 static struct request_result request_result;
 
 static bool saved_enabled;
-static uint8_t saved_ssid[ZF_SSID_MAX_BYTES];
-static uint8_t saved_ssid_length;
 static uint8_t wifi_state;
 static uint8_t saved_detail;
 static int64_t retry_at = RETRY_NONE;
@@ -513,8 +511,6 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 		retry_at = RETRY_NONE;
 		wifi_state = ZF_WIFI_CONNECTING;
 		start_connect(ZF_WIFI_OWNER_SAVED, now);
-		network->ssid_length = saved_ssid_length;
-		memcpy(network->ssid, saved_ssid, saved_ssid_length);
 		return ZF_WIFI_DRIVER_CONNECT;
 	}
 	return ZF_WIFI_DRIVER_NONE;
@@ -590,10 +586,18 @@ void zf_wifi_poll(void)
 		saved_generation = connection_generation;
 		k_mutex_unlock(&wifi_lock);
 		zf_app_lock();
+		network.ssid_length = zf_settings_wifi_ssid_bytes(network.ssid);
 		zf_settings_wifi_password(network.password);
 		zf_app_unlock();
 		k_mutex_lock(&wifi_lock, K_FOREVER);
 		if (owner != ZF_WIFI_OWNER_SAVED || link != LINK_CONNECTING || connection_generation != saved_generation) {
+			memset(&network, 0, sizeof(network));
+			action = ZF_WIFI_DRIVER_NONE;
+		} else if (network.ssid_length == 0) {
+			owner = ZF_WIFI_OWNER_NONE;
+			link = LINK_DOWN;
+			wifi_state = ZF_WIFI_OFF;
+			retry_at = now + RETRY_DELAY_MS;
 			memset(&network, 0, sizeof(network));
 			action = ZF_WIFI_DRIVER_NONE;
 		}
@@ -668,13 +672,16 @@ int64_t zf_wifi_next_deadline(void)
 
 void zf_wifi_init(bool enabled)
 {
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t ssid_length;
+
 	zf_app_lock();
 	k_mutex_lock(&wifi_lock, K_FOREVER);
 	atomic_clear(&event_overflow_pending);
 	atomic_clear(&scan_done_pending);
 	atomic_clear(&interface_down_pending);
-	saved_ssid_length = zf_settings_wifi_ssid_bytes(saved_ssid);
-	saved_enabled = enabled && saved_ssid_length != 0;
+	ssid_length = zf_settings_wifi_ssid_bytes(ssid);
+	saved_enabled = enabled;
 	iface = net_if_get_first_wifi();
 	if (iface == NULL) {
 		wifi_state = enabled ? ZF_WIFI_FAILED : ZF_WIFI_OFF;
@@ -685,9 +692,11 @@ void zf_wifi_init(bool enabled)
 		return;
 	}
 	zf_wifi_driver_listen(iface, driver_event, driver_scan_result);
-	if (saved_enabled) {
+	if (saved_enabled && ssid_length != 0) {
 		wifi_state = ZF_WIFI_CONNECTING;
 		retry_at = k_uptime_get();
+	} else if (saved_enabled) {
+		retry_at = k_uptime_get() + RETRY_DELAY_MS;
 	}
 	k_mutex_unlock(&wifi_lock);
 	zf_app_unlock();
@@ -831,9 +840,12 @@ static void ipv4_address(uint8_t out[4])
 
 bool zf_wifi_status(zf_wireless_t *status)
 {
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t ssid_length = zf_settings_wifi_ssid_bytes(ssid);
+
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	const uint8_t *shown_ssid = test.ssid_length ? test.ssid : saved_ssid;
-	uint8_t shown_length = test.ssid_length ? test.ssid_length : saved_ssid_length;
+	const uint8_t *shown_ssid = test.ssid_length ? test.ssid : ssid;
+	uint8_t shown_length = test.ssid_length ? test.ssid_length : ssid_length;
 
 	switch (command) {
 	case ZF_WIFI_COMMAND_QUEUED:
@@ -865,7 +877,7 @@ bool zf_wifi_status(zf_wireless_t *status)
 	status->scan_generation = scan_policy.generation;
 	status->scan_count = scan_policy.state == ZF_SCAN_COMPLETE ? scan.count : 0;
 	status->test_generation = test_generation;
-	bool configured = saved_ssid_length != 0;
+	bool configured = ssid_length != 0;
 
 	k_mutex_unlock(&wifi_lock);
 	return configured;

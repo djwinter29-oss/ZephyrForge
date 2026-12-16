@@ -9,7 +9,7 @@
 
 /** Feature report IDs on the ZephyrForge HID collection. */
 #define ZF_REPORT_IDENTITY 1u /**< Report 1: identity and capabilities. */
-#define ZF_REPORT_CONFIG 2u /**< Report 2: saved configuration and pin allocation. */
+#define ZF_REPORT_CONFIG 2u /**< Report 2: cached configuration and pin allocation. */
 #define ZF_REPORT_TELEMETRY 3u /**< Report 3: telemetry snapshot. */
 #define ZF_REPORT_STORAGE 10u /**< Report 10: storage snapshot. */
 #define ZF_REPORT_BENCHMARK 11u /**< Report 11: benchmark progress. */
@@ -142,6 +142,7 @@
 #define ZF_DETAIL_REBOOT_PENDING 29u /**< A scheduled reset blocks reboot, save and storage. */
 #define ZF_DETAIL_SAVE_PENDING 30u /**< An asynchronous settings write is still in progress. */
 #define ZF_DETAIL_SAVED_REBOOT_FAILED 31u /**< Settings were saved, but scheduling their reboot failed. */
+#define ZF_DETAIL_SAVE_FAILED_REBOOT_SCHEDULED 32u /**< Settings failed to save; reboot was scheduled anyway. */
 
 /** Feature 12 BLE state values. */
 #define ZF_BLE_OFF 0u /**< Bluetooth is not advertising. */

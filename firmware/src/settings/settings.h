@@ -3,12 +3,12 @@
  * @brief ZephyrForge boot settings shared by supported firmware targets.
  *
  * One CRC-protected record in the `storage_partition` holds the
- * system clock profile, radio switches and credentials. Setters stage values in RAM; zf_settings_save()
- * commits them as one unit. Saved values apply at the next boot only.
+ * system clock profile, radio switches and credentials. Setters change the RAM copy; zf_settings_save() writes it
+ * as one unit. Clock and radio switches apply at the next boot; Wi-Fi reads cached credentials for each join attempt.
  *
- * This API is not thread-safe. Call zf_settings_load() once before other threads use settings; afterwards all
- * access must be serialized with the application lock (zf_app_lock()/zf_app_unlock()). The save operation temporarily
- * releases that lock while accessing flash; call it with the lock held exactly once.
+ * Call zf_settings_load() once before other threads use settings. Afterwards, mutable-cache getters and setters
+ * require the application lock. Boot getters are immutable and may be read without it. Save and discard acquire
+ * that lock themselves; call them without holding it.
  */
 
 #ifndef ZEPHYRFORGE_SETTINGS_H
@@ -27,13 +27,13 @@
 /** Serialized record size in bytes. */
 #define ZF_SETTINGS_RECORD_SIZE 148u
 
-/** Where the RAM copy came from at the last load. */
+/** Result of the flash load at boot. */
 typedef enum {
 	ZF_SETTINGS_NOT_LOADED = 0, /**< zf_settings_load() has not run; defaults are in use. */
-	ZF_SETTINGS_DEFAULTS = ZF_SETTINGS_HEALTH_ERASED, /**< The record is erased; defaults are in use. */
+	ZF_SETTINGS_DEFAULTS = ZF_SETTINGS_HEALTH_ERASED, /**< Flash was erased; defaults were loaded. */
 	ZF_SETTINGS_SAVED = ZF_SETTINGS_HEALTH_SAVED, /**< A valid saved record was loaded. */
-	ZF_SETTINGS_READ_ERROR = ZF_SETTINGS_HEALTH_READ_ERROR, /**< Flash read failed; defaults are in use. */
-	ZF_SETTINGS_INVALID = ZF_SETTINGS_HEALTH_INVALID, /**< A non-erased invalid record was read; defaults are in use. */
+	ZF_SETTINGS_READ_ERROR = ZF_SETTINGS_HEALTH_READ_ERROR, /**< Flash read failed; defaults were loaded. */
+	ZF_SETTINGS_INVALID = ZF_SETTINGS_HEALTH_INVALID, /**< A non-erased invalid record was read; defaults were loaded. */
 } zf_settings_source_t;
 
 /**
@@ -43,70 +43,69 @@ typedef enum {
  * credentials. Boot never depends on flash succeeding.
  */
 void zf_settings_load(void);
-/** @brief Report where the current RAM copy came from. */
-zf_settings_source_t zf_settings_source(void);
-/** @brief Report the source established at boot, even if a later save succeeds. */
+/** @brief Report the source established at boot, unchanged by later save or discard. */
 zf_settings_source_t zf_settings_boot_source(void);
 
-/** @brief Return the staged CPU clock profile, or the last confirmed value while a save is in progress. */
+/** @brief Return the current RAM CPU clock profile. */
 zf_sysclk_profile_t zf_settings_sysclk(void);
 /**
- * @brief Stage a CPU clock profile; persist with zf_settings_save(), applied at the next boot.
- * @return false (configuration unchanged) during a save or for an unknown profile.
+ * @brief Set the CPU clock profile in RAM; persist with zf_settings_save(), applied at the next boot.
+ * @return false (configuration unchanged) during save or discard, or for an unknown profile.
  */
 bool zf_settings_set_sysclk(zf_sysclk_profile_t profile);
-/** @brief Return the CPU clock profile loaded at boot, which is the one the running firmware applied. */
+/** @brief Return the CPU clock profile requested at boot, whether or not applying it succeeded. */
 zf_sysclk_profile_t zf_settings_boot_sysclk(void);
 
-/** @brief Return the staged ZF_WIRELESS_* radios, or the last confirmed value during a save. */
+/** @brief Return the current RAM ZF_WIRELESS_* radios. */
 uint8_t zf_settings_radios(void);
 /**
- * @brief Stage the ZF_WIRELESS_* radio switches; persist with zf_settings_save(), applied at the next boot.
- * @return false (configuration unchanged) during a save or for unknown bits.
+ * @brief Set the ZF_WIRELESS_* radio switches in RAM; persist with zf_settings_save(), applied at the next boot.
+ * @return false (configuration unchanged) during save or discard, or for unknown bits.
  */
 bool zf_settings_set_radios(uint8_t radios);
-/** @brief Return the radios loaded at boot, which are the ones the running firmware started. */
+/** @brief Return the radio policy requested at boot, whether or not initialization succeeded. */
 uint8_t zf_settings_boot_radios(void);
 
 /**
- * @brief Copy the staged opaque SSID, or the last confirmed value during a save, zero padded to
- *        ZF_SSID_MAX_BYTES.
- * @return Saved byte length, including embedded zero bytes.
+ * @brief Copy the current opaque SSID, zero padded to ZF_SSID_MAX_BYTES.
+ * @return Current byte length, including embedded zero bytes.
  */
 uint8_t zf_settings_wifi_ssid_bytes(uint8_t ssid[ZF_SSID_MAX_BYTES]);
 /**
- * @brief Stage an opaque SSID without text conversion.
+ * @brief Set an opaque SSID in RAM without text conversion.
  * @param ssid Bytes to copy; may be null only when length is zero.
  * @param length Byte length, zero through ZF_SSID_MAX_BYTES.
- * @return false during a save or for invalid input.
+ * @return false during save or discard, or for invalid input.
  */
 bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length);
-/** @brief Copy the staged (or last confirmed during a save) passphrase; never expose it in a host report. */
+/** @brief Copy the current passphrase; never expose it in a host report. */
 void zf_settings_wifi_password(char password[ZF_WIFI_PASSWORD_SIZE]);
 /**
- * @brief Stage a passphrase; empty clears it, otherwise it must be 8-63 non-NUL bytes (UTF-8 is accepted).
- * @return false during a save, or for null or an invalid passphrase.
+ * @brief Set a passphrase in RAM; empty clears it, otherwise it must be 8-63 non-NUL bytes (UTF-8 is accepted).
+ * @return false during save or discard, or for null or an invalid passphrase.
  */
 bool zf_settings_set_wifi_password(const char *password);
-/** @brief Return whether a Wi-Fi passphrase is staged, or last confirmed during a save. */
-bool zf_settings_wifi_password_configured(void);
-/** @brief Copy the staged (or last confirmed during a save) private BLE Control key. */
+/** @brief Copy the current private BLE Control key. */
 void zf_settings_ble_key(uint8_t key[ZF_BLE_KEY_SIZE]);
-/** @brief Stage a raw Control key, including all-zero bytes; null clears it. Returns false during a save. */
+/** @brief Set a raw Control key, including all-zero bytes; null clears it. Returns false during flash I/O. */
 bool zf_settings_set_ble_key(const uint8_t key[ZF_BLE_KEY_SIZE]);
-/** @brief Return whether a Control key is staged, or last confirmed during a save. */
+/** @brief Return whether a Control key is set in RAM. */
 bool zf_settings_ble_key_configured(void);
 
 /**
- * @brief Synchronously persist staged settings as one record.
+ * @brief Synchronously persist the current RAM settings as one record.
  *
- * The caller must hold the application lock exactly once. It is released for flash I/O and held again on return.
- * While the lock is released, setters reject changes and readers see the last confirmed settings.
- * Unchanged settings need no flash I/O. The single-copy write is not power-loss atomic.
- * @return 0 on success or unchanged settings, otherwise a negative errno.
+ * The caller must not hold the application lock. During flash I/O setters reject changes and readers see the
+ * current RAM settings. A failed write resets the RAM settings to defaults. The single-copy write is not
+ * power-loss atomic.
+ * @return 0 on success, otherwise a negative errno.
  */
 int zf_settings_save(void);
-/** @brief Drop all staged, unsaved values, restoring the last loaded or saved configuration. */
-void zf_settings_discard(void);
+/**
+ * @brief Reload the configuration from flash without holding the application lock.
+ * Defaults are used for invalid or unreadable records; the boot snapshot is unchanged.
+ * @return 0 on success or erased flash, -EBUSY during flash I/O, -EBADMSG for an invalid record, or a read error.
+ */
+int zf_settings_discard(void);
 
 #endif

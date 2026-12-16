@@ -105,7 +105,9 @@ static zf_wireless_t scan_snapshot(void)
 {
 	zf_wireless_t status = {0};
 
+	zf_app_lock();
 	(void)zf_wifi_status(&status);
+	zf_app_unlock();
 	return status;
 }
 

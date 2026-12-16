@@ -442,7 +442,7 @@ class ProtocolTests(unittest.TestCase):
             with self.subTest(report=malformed), self.assertRaises(ValueError):
                 parse_control_result_report(malformed, self.identity)
 
-    def test_control_result_accepts_save_pending_and_saved_reboot_failure_details(self):
+    def test_control_result_accepts_save_pending_and_both_reboot_failure_details(self):
         for opcode in (2, 3, 5, 6, 8, 9, 10, 11):
             with self.subTest(opcode=opcode):
                 result = parse_control_result_report(
@@ -450,6 +450,9 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(result["detail"], 30)
         failed = parse_control_result_report(control_result(5, 6, 6, data=bytes([31]) + bytes(62)), self.identity)
         self.assertEqual(failed["detail"], 31)
+        failed_and_rebooting = parse_control_result_report(
+            control_result(5, 6, 6, data=bytes([32]) + bytes(62)), self.identity)
+        self.assertEqual(failed_and_rebooting["detail"], 32)
         flash_failure = parse_control_result_report(control_result(5, 6, 6), self.identity)
         self.assertEqual(flash_failure["detail"], 0)
         with self.assertRaises(ValueError):

@@ -52,7 +52,7 @@ export const hasExactKeys = (value, keys) => value !== null && typeof value === 
 /**
  * @typedef {object} OpcodeDescriptor
  * @property {number} capability Capability bit the board must report, or 0 when always present.
- * @property {boolean} [reboots] The board reboots after a successful result.
+ * @property {boolean} [reboots] The board reboots after an accepted request's successful result.
  * @property {number[]} [invalidates] Status reports whose snapshot must be received again after a successful result.
  * @property {(report: Uint8Array, unused: (offset: number) => boolean) => boolean} request Full 68-byte request rule:
  *   [3] flags, [4..] arguments, `unused(n)` = zero tail.
@@ -107,7 +107,7 @@ export const OPCODES = Object.freeze({
         : facts.benchmark_size_mib === 0) } },
   [OP.SAVE_SETTINGS]: { capability: CAP.SETTINGS, reboots: true,
     details: { 1: 5, 2: 5, 19: 3, 20: 3, 21: 3, 25: 5, 26: 5, 27: 3, 28: 5,
-      29: 5, 30: 5, 31: 6 }, returnsSettings: true,
+      29: 5, 30: 5, 31: 6, 32: 6 }, returnsSettings: true,
     request: (r, unused) => (r[3] & ~SAVE_SETTINGS_COMMIT) === 0 && CLOCKS_MHZ.includes(r[4] | r[5] << 8)
       && r[6] === 0 && r[7] <= 3 && unused(8),
     completed: (data, zero) => validSettings(decodeSettings(data)) && data[3] <= 3 && data[4] <= 7

@@ -510,6 +510,10 @@ class ZephyrForgeHid:
     def require_completed(result: ControlResult, action: str = "Control") -> None:
         """Raise a board conflict for a confirmed refusal or failure."""
         if result["status"] != "completed":
+            if (result["status"] == "failed" and result.get("opcode") == ControlOpcode.SAVE_SETTINGS
+                    and result["detail"] == 0):
+                raise BoardConflict("Settings save and reboot scheduling failed. "
+                                    "Flash may differ from the cache; reboot to reload it.")
             raise BoardConflict(
                 f"{action} command {result['status']}: {result['error']} (detail {result['detail']})"
             )

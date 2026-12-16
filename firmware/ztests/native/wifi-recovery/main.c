@@ -21,6 +21,8 @@ static struct wifi_iface_status station_status;
 static unsigned int connect_requests;
 static unsigned int scan_requests;
 static unsigned int disconnect_requests;
+static const char *settings_ssid = "saved";
+static const char *settings_password = "old-password";
 
 static void iface_init(struct net_if *iface)
 {
@@ -36,16 +38,25 @@ void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
 void zf_app_wakeup(void) {}
 uint8_t zf_settings_wifi_ssid_bytes(uint8_t out[ZF_SSID_MAX_BYTES])
 {
-	memcpy(out, "saved", 5);
-	return 5;
+	size_t length = strlen(settings_ssid);
+
+	memset(out, 0, ZF_SSID_MAX_BYTES);
+	memcpy(out, settings_ssid, length);
+	return (uint8_t)length;
 }
-void zf_settings_wifi_password(char out[ZF_WIFI_PASSWORD_SIZE]) { out[0] = 0; }
+void zf_settings_wifi_password(char out[ZF_WIFI_PASSWORD_SIZE])
+{
+	memset(out, 0, ZF_WIFI_PASSWORD_SIZE);
+	memcpy(out, settings_password, strlen(settings_password));
+}
 
 static zf_wireless_t scan_snapshot(void)
 {
 	zf_wireless_t status = {0};
 
+	zf_app_lock();
 	(void)zf_wifi_status(&status);
+	zf_app_unlock();
 	return status;
 }
 
@@ -57,6 +68,14 @@ int net_mgmt_NET_REQUEST_WIFI_CONNECT(uint64_t request, struct net_if *iface, vo
 	ARG_UNUSED(iface);
 	zassert_equal(size, sizeof(struct wifi_connect_req_params));
 	zassert_not_null(data);
+	const struct wifi_connect_req_params *params = data;
+
+	zf_app_lock();
+	zassert_equal(params->ssid_length, strlen(settings_ssid));
+	zassert_mem_equal(params->ssid, settings_ssid, params->ssid_length);
+	zassert_equal(params->psk_length, strlen(settings_password));
+	zassert_mem_equal(params->psk, settings_password, params->psk_length);
+	zf_app_unlock();
 	++connect_requests;
 	station_status.state = WIFI_STATE_ASSOCIATING;
 	return 0;
@@ -118,6 +137,14 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 1, "saved network should start before recovery");
+	zf_app_lock();
+	settings_ssid = "new-network";
+	settings_password = "new-password";
+	zf_app_unlock();
+	zf_wireless_t snapshot = scan_snapshot();
+
+	zassert_equal(snapshot.ssid_length, strlen(settings_ssid));
+	zassert_mem_equal(snapshot.ssid, settings_ssid, snapshot.ssid_length);
 	station_status.state = WIFI_STATE_ASSOCIATED;
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, wifi_iface, &failed_disconnect,
 					sizeof(failed_disconnect));
@@ -149,6 +176,10 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 
 	unsigned int disconnects_before_link_loss = disconnect_requests;
 
+	zf_app_lock();
+	settings_ssid = "";
+	settings_password = "";
+	zf_app_unlock();
 	for (int i = 0; i < 17; ++i) {
 		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_CONNECT_RESULT, wifi_iface, &successful_connect,
 						sizeof(successful_connect));
@@ -161,6 +192,16 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	}
 	zassert_equal(disconnect_requests, disconnects_before_link_loss + 1,
 		      "operational link loss must explicitly clear the AIROC driver's association");
+	for (int i = 0; i < 1400 && wireless_state() != ZF_WIFI_OFF; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(wireless_state(), ZF_WIFI_OFF);
+	zassert_equal(connect_requests, 2, "an empty cached SSID must not reach the driver");
+	zf_app_lock();
+	settings_ssid = "replacement";
+	settings_password = "replacement-password";
+	zf_app_unlock();
 	for (int i = 0; i < 1400 && connect_requests == 2; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));

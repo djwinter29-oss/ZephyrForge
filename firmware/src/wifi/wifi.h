@@ -25,10 +25,10 @@ void zf_wifi_poll(void);
 int64_t zf_wifi_next_deadline(void);
 
 /**
- * @brief Fill the Wi-Fi fields of a Feature 12 snapshot; state access is serialized by the Wi-Fi module.
+ * @brief Fill the Wi-Fi fields of a Feature 12 snapshot; caller holds the application lock.
  * @param status Snapshot whose ble_state and Bluetooth-failure detail are already set. The Wi-Fi image may
  *        replace detail with a Wi-Fi join detail; it fills wifi_state, SSID, IPv4 and scan fields.
- * @return True when a saved network is configured (Feature 12 flags bit 0).
+ * @return True when the current settings cache has a network configured (Feature 12 flags bit 0).
  */
 bool zf_wifi_status(zf_wireless_t *status);
 

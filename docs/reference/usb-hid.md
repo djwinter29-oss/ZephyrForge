@@ -226,12 +226,15 @@ is not represented by these fields. Count each reservation once; do not infer li
 ## Report ID 2: Board configuration
 
 Read-only; SET is rejected. Read after connection and again after reboot or re-enumeration.
-Settings describe the next boot, while GPIOs describe configured board facts.
+Settings reflect the current RAM cache, while GPIOs describe configured board facts. Cache values are not proof of
+a verified flash record: during a save they may be in flight, and after a failed flash write they are defaults even if an
+older record remains in flash. Use the save result to determine its outcome; after a failed or uncertain save,
+reconnect after reboot to see what boot loaded.
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |
-| 1 | 2 | `stored_sysclk_profile` | Stored clock in MHz: `0` build default, `80`, `160` or `240` |
+| 1 | 2 | `stored_sysclk_profile` | Cached clock in MHz: `0` build default, `80`, `160` or `240` |
 | 3 | 1 | `stored_sdcard_profile` | `0` Standard; other values unsupported |
 | 4 | 1 | `monitor_uart_index` | Hardware UART index; `255` unavailable |
 | 5 | 1 | `monitor_uart_tx_gpio` | TX GPIO; `255` unassigned |
@@ -431,7 +434,8 @@ See [benchmark execution and timing](sd-storage.md#optional-storage-benchmark) f
 
 ## Report ID 12: Wireless status
 
-Read-only Feature `12` reports link, test, scan and staging state. Saved switches come from Feature `2`.
+Read-only Feature `12` reports link, test, scan and staging state. Radio switches come from Feature `2`. Network
+and key configuration reflect the current settings cache, not necessarily a verified flash record.
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
@@ -439,10 +443,10 @@ Read-only Feature `12` reports link, test, scan and staging state. Saved switche
 | 1 | 1 | `wifi_state` | `0` off; `1` connecting; `2` connected; `3` failed; `4` testing/joining; `5` test joined; `6` test failed |
 | 2 | 1 | `detail` | Wi-Fi/test detail enum below |
 | 3 | 1 | `ble_state` | `0` off; `1` advertising; `2` connected |
-| 4 | 1 | `flags` | Bit 0 network configured; bit 1 Control key saved; bits 2-3 zero; bit 4 SSID staged; bit 5 password staged; bit 6 key staged; bit 7 pair tested |
+| 4 | 1 | `flags` | Bit 0 network configured in cache; bit 1 Control key in cache; bits 2-3 zero; bit 4 SSID staged; bit 5 password staged; bit 6 key staged; bit 7 pair tested |
 | 5 | 4 | `ipv4` | Display-order/network-order octets `a.b.c.d`; zero when no connected link |
 | 9 | 1 | `ssid_length` | `0`-`32` bytes |
-| 10 | 32 | `ssid` | Raw active/retained test SSID, otherwise saved SSID; zero-padded |
+| 10 | 32 | `ssid` | Raw active/retained test SSID, otherwise cached SSID; zero-padded |
 | 42 | 1 | `scan_state` | `0` idle; `1` scanning; `2` complete; `3` failed |
 | 43 | 2 | `scan_generation` | Generation of current scan; zero before any scan |
 | 45 | 1 | `scan_count` | `0`-`18`; zero until complete |
@@ -612,7 +616,8 @@ Wireless capability does not imply that either radio is currently enabled or con
 The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` stage values in RAM; they do not write flash or reboot.
-Opcode `5` flag bit 1 commits staged wireless values with board settings in one save; changed records are verified.
+Opcode `5` flag bit 1 commits staged wireless values with board settings in one save; every accepted save attempts
+to write and verify the record.
 If unexpired staged values exist and bit 1 is clear, saving is Invalid/error `3`, detail `27`.
 If bit 1 is set after expiry, saving is Invalid with detail `20`; if no staging or expiry marker exists, detail `21`.
 With only an expiry marker and bit 1 clear, a successful settings-only save clears the marker and schedules reboot.
@@ -726,7 +731,8 @@ Error enum: `0` none; `1` malformed flags/unused arguments; `2` missing confirma
 | `29` | Reset already scheduled | Busy/error `5`, reset-blocked opcodes `1`-`11` |
 | `30` | Settings write still in progress | Reserved; current USB SETs are rejected before dispatch |
 | `31` | Save completed, but reboot scheduling failed | Failed/error `6`, opcode `5` |
-| `32`-`255` | Reserved | - |
+| `32` | Save failed, but reboot was scheduled | Failed/error `6`, opcode `5` |
+| `33`-`255` | Reserved | - |
 
 Details are zero for Idle, Pending, Completed and Unsupported. Report `12` has a separate Wi-Fi detail namespace.
 Report `11` separately uses execution error `10` for an unavailable firmware filesystem mount.
@@ -770,19 +776,19 @@ Reading the final save result releases the SET admission gate; reading Pending d
 Hosts MUST reject unknown status/error values and impossible status/error/opcode combinations, not interpret
 them as success.
 
-For opcode `5`, Completed means the save completed and reset was scheduled. A changed record is written and verified
-by flash readback; settings identical to the last confirmed RAM copy cause no flash access. In particular, an
-unchanged save does not repair an erased or invalid record. Failed/detail `31` means save processing completed
-but reset scheduling failed; it also does not distinguish a verified write from an unchanged save.
-Hosts MUST reconcile saved settings after an uncertain or failed save and MUST NOT replay opcode `5` when detail
-`31` is returned. See [boot settings](boot-settings.md#saving) for durability and boot-source limitations.
+For opcode `5`, Completed means the settings record was written and verified and reset was scheduled. Every accepted
+save attempt tries to schedule reset, even when saving fails. Failed/detail `32` means the save failed but reset
+was scheduled; boot will load any valid record still present, otherwise defaults. Failed/detail `31` means the save
+succeeded but reset scheduling failed. If both saving and scheduling reset fail, the result is Failed/detail `0`.
+Hosts MUST reconcile settings after a failed or uncertain save and MUST NOT replay opcode `5` automatically. See
+[boot settings](boot-settings.md#saving) for durability and boot-source limitations.
 For opcode `2`, Completed means reset was scheduled, not that the host observed reboot.
-After a successful opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and
+After a scheduled opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and
 confirmation are still validated first. Read-only reports remain available during the write and after scheduling
 reset. Opcode `12` is a SET command, so it is rejected during a pending save or unread save result; after that
 gate is released it remains available until reset. Reads and opcode `12` do not extend the reset deadline.
-Failed reset scheduling leaves normal admission available; a failed flash write may still have changed flash as
-described in [boot settings](boot-settings.md#transactional-staging).
+Failed reset scheduling leaves normal admission available. A failed flash write may still leave a valid old record
+or an invalid partial record; boot validates the record before loading it.
 For opcodes `9` and `11`, Completed means a test/scan was admitted; Feature `12` owns its outcome.
 
 Hosts MUST serialize commands, use nonzero IDs `1`-`255`, and match both ID and opcode.

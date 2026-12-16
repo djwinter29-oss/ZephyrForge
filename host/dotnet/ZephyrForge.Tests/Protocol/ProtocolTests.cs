@@ -511,6 +511,31 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public void AcceptsSaveFailureDetailWhenRebootWasScheduled()
+    {
+        var result = new byte[HidProtocol.ControlPayloadSize + 1];
+        result[0] = HidProtocol.ControlReportId;
+        result[1] = 1;
+        result[2] = 1;
+        result[3] = (byte)Opcode.SaveSettings;
+        result[4] = (byte)ControlStatus.Failed;
+        result[5] = (byte)ControlError.Operation;
+        result[6] = 32;
+
+        var parsed = HidProtocol.ParseControlResult(result);
+        Assert.Equal((byte)32, parsed.ResultData[0]);
+        Assert.Contains("settings save failed, but the device scheduled a reboot",
+            Assert.Throws<BoardStateException>(() =>
+                HidProtocol.RequireCompleted(parsed, 1, Opcode.SaveSettings)).Message);
+
+        result[6] = 0;
+        parsed = HidProtocol.ParseControlResult(result);
+        Assert.Contains("flash may differ from the cache",
+            Assert.Throws<BoardStateException>(() =>
+                HidProtocol.RequireCompleted(parsed, 1, Opcode.SaveSettings)).Message);
+    }
+
+    [Fact]
     public async Task SettingsAreSavedSeparatelyFromConfirmedReboot()
     {
         var monitor = new EndpointMonitor();

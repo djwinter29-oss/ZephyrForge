@@ -207,13 +207,18 @@ static bool apply_commit(const zf_credential_stage_t *candidate)
 static void save_complete(result_t *result, int err, uint8_t commit_mask)
 {
 	uint16_t mhz;
+	int reboot_err = zf_board_schedule_reboot();
 
+	zf_credential_stage_reset(&stage);
 	if (err) {
-		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+		if (!reboot_err) {
+			pending = PENDING_REBOOT;
+		}
+		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED,
+		       reboot_err ? 0 : ZF_DETAIL_SAVE_FAILED_REBOOT_SCHEDULED);
 		return;
 	}
-	zf_credential_stage_reset(&stage);
-	if (zf_board_schedule_reboot() != 0) {
+	if (reboot_err) {
 		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, ZF_DETAIL_SAVED_REBOOT_FAILED);
 		return;
 	}
@@ -237,12 +242,18 @@ static void save_worker(struct k_work *work)
 	if (!zf_settings_set_sysclk(save_profile) ||
 	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | save_radios) ||
 	    (save_commit_mask && !apply_commit(&save_stage))) {
-		zf_settings_discard();
-		err = -EINVAL;
+		zf_app_unlock();
+		err = zf_settings_discard();
+		if (!err) {
+			err = -EINVAL;
+		}
 	} else {
 		zf_credential_stage_reset(&save_stage);
+		/* Management owns settings mutations until this save completes. */
+		zf_app_unlock();
 		err = zf_settings_save();
 	}
+	zf_app_lock();
 	zf_credential_stage_reset(&save_stage);
 	pending = PENDING_NONE;
 	save_complete(&usb_result, err, save_commit_mask);

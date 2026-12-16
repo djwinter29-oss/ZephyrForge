@@ -16,9 +16,9 @@ const element = id => queryElement(`#${id}`);
  */
 
 /**
- * @brief Clock choices for an MCU; a saved unsupported clock stays visible but disabled.
+ * @brief Clock choices for an MCU; a cached unsupported clock stays visible but disabled.
  * @param {string | null | undefined} mcu Reported MCU name; Espressif targets offer selectable clocks.
- * @param {number | null | undefined} savedClock Saved next-boot clock in MHz.
+ * @param {number | null | undefined} savedClock Cached clock in MHz.
  * @return {{signature: string, choices: Array<[number, string, boolean?]>}} `signature` changes with the choices.
  */
 export function deriveClockOptions(mcu, savedClock) {
@@ -31,7 +31,7 @@ export function deriveClockOptions(mcu, savedClock) {
     : [[0, defaultClock ? `Default (${defaultClock} MHz)` : "Default"]];
   const unsupported = Number.isInteger(savedClock) && savedClock !== 0
     && !choices.some(([value]) => value === savedClock) ? savedClock : null;
-  if (unsupported !== null) choices.push([unsupported, `${unsupported} MHz (saved; unsupported)`, true]);
+  if (unsupported !== null) choices.push([unsupported, `${unsupported} MHz (cached; unsupported)`, true]);
   return { signature: `${mcu ?? "unknown"}:${unsupported ?? ""}`, choices };
 }
 
@@ -68,7 +68,7 @@ export function deriveControlsViewModel(state, ui, environment) {
   const reasons = { "settings-reboot": reason("reboot"),
     "settings-save": ui.wirelessSaveBlockReason || reason("settings") };
   const usbUnsupported = !environment.secure || !environment.hid;
-  const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the saved settings."
+  const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the device settings."
     : !state.settings_supported ? "Persistent settings save is unavailable."
       : !storageReady ? "Waiting for fresh storage status." : "");
   return {

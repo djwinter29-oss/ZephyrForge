@@ -52,18 +52,20 @@ See the [BLE specification](../reference/bluetooth-le.md) for the public service
 
 ## Save settings
 
-**Save&Reboot** commits boot settings and staged credentials, then schedules a reboot. Changed settings are written
-and verified; an unchanged save does not access flash or repair an erased or invalid record.
+**Save&Reboot** commits boot settings and staged credentials, then schedules a reboot whether writing succeeds or
+fails. Each accepted save attempts to write and verify the settings record, even when values are unchanged.
 Safely eject and [return an exported SD card](sd-card.md#export-or-return-a-card) before saving.
-Radio switches and saved credentials take effect at the next boot. Disabling Wi-Fi in a successful dashboard save
-clears its saved credentials; enabling it again requires provisioning them again. Bluetooth has no credentials.
+Radio switches take effect at the next boot. Each automatic Wi-Fi connection attempt reads the current cached SSID
+and password together; changing them does not interrupt an existing connection. Disabling Wi-Fi in a successful
+dashboard save clears its saved credentials; enabling it again requires provisioning them again. Bluetooth has no
+credentials.
 Dashboard saves can change radio switches.
 
 The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
-After reconnection, check boot settings health under Product. An invalid record or read failure loads defaults;
-an unchanged save will not repair it. For an invalid record, save an intended settings change on a save-capable
-image, then reconnect and check that health reports saved settings. For a read failure, check the
-[UART log](console.md#uart) and investigate before saving: defaults could overwrite an unread record.
+After reconnection, check boot settings health under Product. An invalid record or read failure loads defaults.
+A failed write may leave an older valid record or an invalid partial record; boot validates the record before loading
+it. For a read failure, check the [UART log](console.md#uart) and investigate before saving: defaults could overwrite
+an unread record.
 Boot health describes the last boot, not a later save. Do not automatically retry an uncertain save.
 
 ## Troubleshooting and recovery

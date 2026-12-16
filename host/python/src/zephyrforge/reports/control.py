@@ -143,7 +143,11 @@ def _validate_detail(opcode: int, status: int, error: int, detail: int) -> None:
             ControlDetail.PREFLIGHT_FILESYSTEM_IO,
         }
     elif status == ControlStatus.FAILED and opcode == ControlOpcode.SAVE_SETTINGS:
-        allowed = {ControlDetail.NONE, ControlDetail.SETTINGS_SAVED_REBOOT_FAILED}
+        allowed = {
+            ControlDetail.NONE,
+            ControlDetail.SETTINGS_SAVED_REBOOT_FAILED,
+            ControlDetail.SETTINGS_SAVE_FAILED_REBOOT_SCHEDULED,
+        }
     if detail not in allowed:
         raise ValueError("invalid HID control detail for opcode/status/error")
 
