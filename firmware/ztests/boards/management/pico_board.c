@@ -2,6 +2,7 @@
 #include <zephyr/sys/crc.h>
 #include "management/control.h"
 #include "settings/settings.h"
+#include "app/runtime.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
@@ -97,13 +98,6 @@ ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_ha
 	zassert_equal(0, write_calls);
 }
 
-static int save_result;
-
-static void saved(int err)
-{
-	save_result = err;
-}
-
 ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 {
 	uint32_t crc;
@@ -123,9 +117,9 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_DEFAULT));
-	save_result = -1;
-	zassert_equal(0, zf_settings_save_async(saved));
-	zassert_equal(0, save_result);
+	zf_app_lock();
+	zassert_equal(0, zf_settings_save());
+	zf_app_unlock();
 	zassert_equal(1, write_calls);
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());

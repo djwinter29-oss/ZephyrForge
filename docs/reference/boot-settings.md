@@ -64,7 +64,7 @@ a failed save restores the last confirmed RAM values:
 
 - **Opcode `5`:** stages the clock and radio switches and, when the commit flag is set, the wireless values staged
   by opcodes `6`-`8` (SSID, passphrase and Control key).
-  Flash-save failure calls `zf_settings_discard()`.
+  Flash-save failure restores the last confirmed settings.
 - Opcodes `6`-`8` hold separate wireless candidates, not settings-service state, until opcode `5`
   commits them. Opcode `9` tests staged credentials without saving them.
 
@@ -93,30 +93,29 @@ key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NO
 
 ## Saving
 
-`zf_settings_save_async()` is the only runtime firmware settings writer.
-For a changed record, settings encodes the fields and CRC into a retained buffer, erases the first settings sector
+`zf_settings_save()` is the only runtime firmware settings writer.
+For a changed record, settings encodes the fields and CRC into a temporary buffer, erases the first settings sector
 (4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
 writes the 148-byte record in a zero-padded 256-byte buffer, and verifies it in 32-byte readback chunks. The write
-fails before erase if the page does not fit the partition, overlaps a read-only partition on the same device, or
-the driver's write alignment does not divide 256 bytes. The completion callback commits the saved RAM copy or rolls
-back staged values.
+fails before erase if the page does not fit the partition or the driver's write alignment does not divide 256 bytes.
+The build rejects a settings partition that overlaps any read-only partition on the same flash device. The save
+commits the saved RAM copy or rolls back staged values.
 
 The Zephyr ESP32 flash driver suspends the cache and serializes SPI-flash access while erasing and programming, so
-other threads and radio interrupts may be delayed briefly. A management save encodes the record under the
-application mutex, then erases, writes and verifies it on a dedicated work queue without the mutex, so USB and
-Wi-Fi operations continue meanwhile. USB holds the completed save result until it is read; new USB SET requests
-are rejected at the transfer level while the write
-is pending or that result is unread. The retained encoded record and verification scratch buffer are cleared after
-use.
+other threads and radio interrupts may be delayed. Management runs the synchronous settings save on a dedicated
+work queue. The record is encoded under the application mutex; erase, write and verification run without it.
+USB holds the completed save result until it is read; new USB SET requests are rejected at the transfer level while
+the save is pending or that result is unread. Even an unchanged save may initially report Pending. The encoded record
+and verification scratch buffer are cleared after use.
 
-Changed saves emit a debug-level flash duration entry. It spans erase, programming and verification; it excludes
+Changed saves emit an informational flash duration entry. It spans erase, programming and verification; it excludes
 lock acquisition, flash-area opening and transport response delivery. This is observability, not a response-time
 guarantee; measure complete host response and concurrent read delay using the
 [qualification procedure](../validation/firmware-qualification.md).
 
-If staged settings equal the last confirmed RAM copy, the API returns `ZF_SETTINGS_SAVE_UNCHANGED` without calling
-the completion callback or reading or writing flash. This does not repair an erased/invalid record or detect external
-changes to flash. The source indicator remains unchanged for such a no-op; a verified write sets it to SAVED.
+If staged settings equal the last confirmed RAM copy, the API succeeds without reading or writing flash. This does
+not repair an erased/invalid record or detect external changes to flash. The source indicator remains unchanged
+for such a no-op; a verified write sets it to SAVED.
 After a changed save, success requires a successful erase, write, readback and byte-for-byte match of the padded buffer.
 
 ## Record format
@@ -231,7 +230,9 @@ throughput and can increase radio latency.
 The settings API provides explicit load, stage, save, discard and next-boot snapshot operations.
 Call `zf_settings_load()` once during boot before settings consumers start.
 Later callers MUST acquire the application lock, check each setter's boolean result, discard staged values on
-rejection and handle the save return value explicitly. Release the lock after the transaction.
+rejection and handle the save return value explicitly. When calling save, hold the lock exactly once: save temporarily
+releases and reacquires it around flash I/O. Call save in a thread where blocking is permitted. Release the lock after
+the transaction.
 The low-level save API does not schedule reboot; the control dispatcher does so after successful saving.
 
 The header exposes opaque SSID bytes, passphrase, radio-switch and Control-key accessors. Unprefixed getters return

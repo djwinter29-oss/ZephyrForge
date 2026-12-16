@@ -23,39 +23,32 @@ LOG_MODULE_REGISTER(zf_settings, LOG_LEVEL_INF);
 
 BUILD_ASSERT(SETTINGS_WRITE_SIZE >= ZF_SETTINGS_RECORD_SIZE);
 
-#define READ_ONLY_AREA(node, mtd) \
+#define CHECK_READ_ONLY_AREA(node, mtd) \
 	COND_CODE_1(DT_PROP_OR(node, read_only, 0), \
 		(COND_CODE_1(DT_NODE_HAS_STATUS_OKAY(mtd(node)), \
-			({.fa_dev = DEVICE_DT_GET(mtd(node)), .fa_off = PARTITION_NODE_OFFSET(node), \
-			  .fa_size = DT_REG_SIZE(node)},), ())), ())
-#define READ_ONLY_MAPPED(node) READ_ONLY_AREA(node, DT_MTD_FROM_MAPPED_PARTITION)
-#define READ_ONLY_FIXED(node) READ_ONLY_AREA(node, DT_MTD_FROM_PARTITION)
-#define READ_ONLY_SUBPARTITION(node) READ_ONLY_AREA(node, DT_MTD_FROM_FIXED_SUBPARTITION)
+			(BUILD_ASSERT(!DT_SAME_NODE(PARTITION_MTD(storage_partition), mtd(node)) || \
+				(uint64_t)PARTITION_OFFSET(storage_partition) + PARTITION_SIZE(storage_partition) <= \
+					(uint64_t)PARTITION_NODE_OFFSET(node) || \
+				(uint64_t)PARTITION_NODE_OFFSET(node) + DT_REG_SIZE(node) <= \
+					(uint64_t)PARTITION_OFFSET(storage_partition), \
+				"settings partition overlaps read-only flash");), ())), ())
+#define READ_ONLY_MAPPED(node) CHECK_READ_ONLY_AREA(node, DT_MTD_FROM_MAPPED_PARTITION)
+#define READ_ONLY_FIXED(node) CHECK_READ_ONLY_AREA(node, DT_MTD_FROM_PARTITION)
+#define READ_ONLY_SUBPARTITION(node) CHECK_READ_ONLY_AREA(node, DT_MTD_FROM_FIXED_SUBPARTITION)
 #define READ_ONLY_FIXED_TABLE(node) DT_FOREACH_CHILD(node, READ_ONLY_FIXED)
 #define READ_ONLY_SUBPARTITION_TABLE(node) DT_FOREACH_CHILD(node, READ_ONLY_SUBPARTITION)
 
-static const struct flash_area read_only_areas[] = {
-	{0},
-	DT_FOREACH_STATUS_OKAY(zephyr_mapped_partition, READ_ONLY_MAPPED)
-	DT_FOREACH_STATUS_OKAY(fixed_partitions, READ_ONLY_FIXED_TABLE)
-	DT_FOREACH_STATUS_OKAY(fixed_subpartitions, READ_ONLY_SUBPARTITION_TABLE)
-};
+DT_FOREACH_STATUS_OKAY(zephyr_mapped_partition, READ_ONLY_MAPPED)
+DT_FOREACH_STATUS_OKAY(fixed_partitions, READ_ONLY_FIXED_TABLE)
+DT_FOREACH_STATUS_OKAY(fixed_subpartitions, READ_ONLY_SUBPARTITION_TABLE)
 
-static bool overlaps_read_only(const struct flash_area *area, size_t size)
+static void clear_sensitive(void *buffer, size_t size)
 {
-	uint64_t start = (uint64_t)area->fa_off;
-	uint64_t end = start + size;
+	volatile uint8_t *bytes = buffer;
 
-	for (size_t i = 1; i < ARRAY_SIZE(read_only_areas); ++i) {
-		const struct flash_area *protected = &read_only_areas[i];
-		uint64_t protected_start = (uint64_t)protected->fa_off;
-		uint64_t protected_end = protected_start + protected->fa_size;
-
-		if (area->fa_dev == protected->fa_dev && start < protected_end && protected_start < end) {
-			return true;
-		}
+	while (size--) {
+		*bytes++ = 0;
 	}
-	return false;
 }
 
 static int settings_read(uint8_t *record, size_t size)
@@ -90,10 +83,6 @@ static int settings_write(const uint8_t record[SETTINGS_WRITE_SIZE])
 		err = -EINVAL;
 		goto close;
 	}
-	if (overlaps_read_only(area, page.size)) {
-		err = -EROFS;
-		goto close;
-	}
 	alignment = flash_area_align(area);
 	if (alignment == 0 || (uint64_t)page.start_offset % alignment != 0 ||
 	    SETTINGS_WRITE_SIZE % alignment != 0) {
@@ -113,10 +102,8 @@ static int settings_write(const uint8_t record[SETTINGS_WRITE_SIZE])
 			err = -EIO;
 		}
 	}
-	for (size_t i = 0; i < sizeof(verify); ++i) {
-		((volatile uint8_t *)verify)[i] = 0;
-	}
-	LOG_DBG("Flash operation: %lld ms, result %d", (long long)(k_uptime_get() - started), err);
+	clear_sensitive(verify, sizeof(verify));
+	LOG_INF("Flash operation: %lld ms, result %d", (long long)(k_uptime_get() - started), err);
 close:
 	flash_area_close(area);
 	return err;
@@ -144,32 +131,6 @@ static struct boot_settings boot;
 static bool saving;
 static zf_settings_source_t source;
 static zf_settings_source_t boot_source;
-static uint8_t save_record[SETTINGS_WRITE_SIZE];
-static zf_settings_save_done_t save_done;
-/* Separate from the system and Wi-Fi queues so their work cannot delay or be delayed by a flash erase. */
-static struct k_work_q save_work_queue;
-static bool save_queue_started;
-K_THREAD_STACK_DEFINE(save_work_stack, 3072);
-
-static int save_prepare(uint8_t record[SETTINGS_WRITE_SIZE]);
-static int save_finish(int err);
-
-static void save_worker(struct k_work *work)
-{
-	zf_settings_save_done_t done;
-	int err = settings_write(save_record);
-
-	ARG_UNUSED(work);
-	zf_app_lock();
-	done = save_done;
-	err = save_finish(err);
-	memset(save_record, 0, sizeof(save_record));
-	save_done = NULL;
-	zf_app_unlock();
-	done(err);
-}
-
-static K_WORK_DEFINE(save_work, save_worker);
 
 static const struct settings *visible(void)
 {
@@ -286,10 +247,8 @@ void zf_settings_load(void)
 	boot.sysclk = loaded.sysclk;
 	boot.disabled = loaded.disabled;
 	saving = false;
-	save_done = NULL;
-	memset(save_record, 0, sizeof(save_record));
-	memset(record, 0, sizeof(record));
-	memset(&loaded, 0, sizeof(loaded));
+	clear_sensitive(record, sizeof(record));
+	clear_sensitive(&loaded, sizeof(loaded));
 }
 
 zf_settings_source_t zf_settings_source(void)
@@ -406,8 +365,11 @@ bool zf_settings_ble_key_configured(void)
 	return (visible()->flags & KEY_PRESENT) != 0;
 }
 
-static int save_prepare(uint8_t record[SETTINGS_WRITE_SIZE])
+int zf_settings_save(void)
 {
+	uint8_t record[SETTINGS_WRITE_SIZE];
+	int err;
+
 	if (saving) {
 		return -EBUSY;
 	}
@@ -417,14 +379,10 @@ static int save_prepare(uint8_t record[SETTINGS_WRITE_SIZE])
 	encode(&staged, record);
 	memset(record + ZF_SETTINGS_RECORD_SIZE, 0, SETTINGS_WRITE_SIZE - ZF_SETTINGS_RECORD_SIZE);
 	saving = true;
-	return 1;
-}
-
-static int save_finish(int err)
-{
-	if (!saving) {
-		return -EINVAL;
-	}
+	zf_app_unlock();
+	err = settings_write(record);
+	clear_sensitive(record, sizeof(record));
+	zf_app_lock();
 	if (err) {
 		staged = saved;
 		err = err < 0 ? err : -EIO;
@@ -434,38 +392,6 @@ static int save_finish(int err)
 	}
 	saving = false;
 	return err;
-}
-
-int zf_settings_save_async(zf_settings_save_done_t done)
-{
-	int err;
-
-	if (done == NULL || save_done != NULL) {
-		return done == NULL ? -EINVAL : -EBUSY;
-	}
-	err = save_prepare(save_record);
-	if (err < 0) {
-		memset(save_record, 0, sizeof(save_record));
-		return err;
-	}
-	save_done = done;
-	if (err == 0) {
-		save_done = NULL;
-		return ZF_SETTINGS_SAVE_UNCHANGED;
-	}
-	if (!save_queue_started) {
-		k_work_queue_start(&save_work_queue, save_work_stack, K_THREAD_STACK_SIZEOF(save_work_stack), 5, NULL);
-		save_queue_started = true;
-	}
-	err = k_work_submit_to_queue(&save_work_queue, &save_work);
-	if (err < 0) {
-		err = -EIO;
-		(void)save_finish(err);
-		memset(save_record, 0, sizeof(save_record));
-		save_done = NULL;
-		return err;
-	}
-	return 0;
 }
 
 void zf_settings_discard(void)

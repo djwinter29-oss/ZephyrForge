@@ -3,12 +3,12 @@
  * @brief ZephyrForge boot settings shared by supported firmware targets.
  *
  * One CRC-protected record in the `storage_partition` holds the
- * system clock profile, radio switches and credentials. Setters stage values in RAM; zf_settings_save_async()
+ * system clock profile, radio switches and credentials. Setters stage values in RAM; zf_settings_save()
  * commits them as one unit. Saved values apply at the next boot only.
  *
  * This API is not thread-safe. Call zf_settings_load() once before other threads use settings; afterwards all
- * access must be serialized with the application lock (zf_app_lock()/zf_app_unlock()). Management callbacks can stage
- * and save settings; ownership is not limited to the main thread.
+ * access must be serialized with the application lock (zf_app_lock()/zf_app_unlock()). The save operation temporarily
+ * releases that lock while accessing flash; call it with the lock held exactly once.
  */
 
 #ifndef ZEPHYRFORGE_SETTINGS_H
@@ -26,8 +26,6 @@
 #define ZF_BLE_KEY_SIZE 32u
 /** Serialized record size in bytes. */
 #define ZF_SETTINGS_RECORD_SIZE 148u
-/** Save request needs no flash write; no completion callback is made. */
-#define ZF_SETTINGS_SAVE_UNCHANGED 1
 
 /** Where the RAM copy came from at the last load. */
 typedef enum {
@@ -53,8 +51,8 @@ zf_settings_source_t zf_settings_boot_source(void);
 /** @brief Return the staged CPU clock profile, or the last confirmed value while a save is in progress. */
 zf_sysclk_profile_t zf_settings_sysclk(void);
 /**
- * @brief Stage a CPU clock profile; persist with zf_settings_save_async(), applied at the next boot.
- * @return false (configuration unchanged) for an unknown profile.
+ * @brief Stage a CPU clock profile; persist with zf_settings_save(), applied at the next boot.
+ * @return false (configuration unchanged) during a save or for an unknown profile.
  */
 bool zf_settings_set_sysclk(zf_sysclk_profile_t profile);
 /** @brief Return the CPU clock profile loaded at boot, which is the one the running firmware applied. */
@@ -63,8 +61,8 @@ zf_sysclk_profile_t zf_settings_boot_sysclk(void);
 /** @brief Return the staged ZF_WIRELESS_* radios, or the last confirmed value during a save. */
 uint8_t zf_settings_radios(void);
 /**
- * @brief Stage the ZF_WIRELESS_* radio switches; persist with zf_settings_save_async(), applied at the next boot.
- * @return false (configuration unchanged) for unknown bits.
+ * @brief Stage the ZF_WIRELESS_* radio switches; persist with zf_settings_save(), applied at the next boot.
+ * @return false (configuration unchanged) during a save or for unknown bits.
  */
 bool zf_settings_set_radios(uint8_t radios);
 /** @brief Return the radios loaded at boot, which are the ones the running firmware started. */
@@ -80,13 +78,14 @@ uint8_t zf_settings_wifi_ssid_bytes(uint8_t ssid[ZF_SSID_MAX_BYTES]);
  * @brief Stage an opaque SSID without text conversion.
  * @param ssid Bytes to copy; may be null only when length is zero.
  * @param length Byte length, zero through ZF_SSID_MAX_BYTES.
+ * @return false during a save or for invalid input.
  */
 bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length);
 /** @brief Copy the staged (or last confirmed during a save) passphrase; never expose it in a host report. */
 void zf_settings_wifi_password(char password[ZF_WIFI_PASSWORD_SIZE]);
 /**
  * @brief Stage a passphrase; empty clears it, otherwise it must be 8-63 non-NUL bytes (UTF-8 is accepted).
- * @return false for null or an invalid passphrase.
+ * @return false during a save, or for null or an invalid passphrase.
  */
 bool zf_settings_set_wifi_password(const char *password);
 /** @brief Return whether a Wi-Fi passphrase is staged, or last confirmed during a save. */
@@ -98,19 +97,15 @@ bool zf_settings_set_ble_key(const uint8_t key[ZF_BLE_KEY_SIZE]);
 /** @brief Return whether a Control key is staged, or last confirmed during a save. */
 bool zf_settings_ble_key_configured(void);
 
-/** Settings save completion: 0 after the record was written and read back, otherwise a negative errno. */
-typedef void (*zf_settings_save_done_t)(int err);
-
 /**
- * @brief Persist staged settings as one record outside the caller's lock.
+ * @brief Synchronously persist staged settings as one record.
  *
- * The settings module owns record preparation, flash submission and finalization. The callback runs once after
- * write/readback completes. When settings are unchanged, this returns ZF_SETTINGS_SAVE_UNCHANGED without a
- * callback.
- * The single-copy flash write is not power-loss atomic.
- * @return 0 when accepted, ZF_SETTINGS_SAVE_UNCHANGED when no write is needed, otherwise a negative errno.
+ * The caller must hold the application lock exactly once. It is released for flash I/O and held again on return.
+ * While the lock is released, setters reject changes and readers see the last confirmed settings.
+ * Unchanged settings need no flash I/O. The single-copy write is not power-loss atomic.
+ * @return 0 on success or unchanged settings, otherwise a negative errno.
  */
-int zf_settings_save_async(zf_settings_save_done_t done);
+int zf_settings_save(void);
 /** @brief Drop all staged, unsaved values, restoring the last loaded or saved configuration. */
 void zf_settings_discard(void);
 

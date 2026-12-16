@@ -173,11 +173,14 @@ Use [firmware builds](firmware-build.md) for target commands and generated-confi
 compile every target driver. Pico builds also regenerate the SD PIO header with the manifest-selected assembler
 and compare it with the checked-in output, ignoring only the assembler version banner.
 
-Run the LED startup test without hardware:
+Run the firmware boundary tests without hardware:
 
 ```sh
 python -m unittest discover -s tests/firmware -v
 ```
+
+With `ZEPHYR_BASE` set to an initialized workspace, these include negative builds for read-only settings-partition
+overlaps.
 
 [Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately
 from the reusable [target builds](../../.github/workflows/firmware-build.yml).

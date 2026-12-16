@@ -16,7 +16,6 @@ static int write_result;
 static int write_calls;
 static uint8_t txn;
 static bool locked;
-static int settings_save_result;
 
 int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
@@ -68,17 +67,14 @@ int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, 
 	return flash_write(record, size);
 }
 
-static void settings_saved(int err)
-{
-	settings_save_result = err;
-}
-
 static int save_settings(void)
 {
-	settings_save_result = -EINPROGRESS;
-	int err = zf_settings_save_async(settings_saved);
+	int err;
 
-	return err != 0 ? err : settings_save_result;
+	zf_app_lock();
+	err = zf_settings_save();
+	zf_app_unlock();
+	return err;
 }
 
 static void before(void *fixture)
@@ -420,10 +416,15 @@ ZTEST(control, test_unchanged_save_reboot_failure_does_not_write_flash)
 ZTEST(control, test_unchanged_usb_save_completes_without_a_flash_write)
 {
 	const uint8_t args[4] = {0, 0, 0, ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE};
+	uint8_t result[ZF_CONTROL_SIZE];
 
 	zassert_equal(0, write_calls);
+	zf_test_settings_work_defer(true);
+	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 1), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	expect_board_schedule_reboot(0);
-	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 1), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	complete_write();
+	zf_control_usb_get(result);
+	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	zassert_equal(0, write_calls);
 }
 
@@ -458,6 +459,25 @@ ZTEST(control, test_staging_is_blocked_while_save_is_in_flight)
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 80);
 	assert_result(usb(ZF_OP_STAGE_SSID, 0, (const uint8_t[64]){0}, 64, 0),
 		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
+}
+
+ZTEST(control, test_accepted_commit_survives_staging_expiry_before_worker_runs)
+{
+	const uint8_t args[4] = {0, 0, 0, 3};
+	char password[ZF_WIFI_PASSWORD_SIZE];
+	uint8_t result[ZF_CONTROL_SIZE];
+
+	assert_result(stage(ZF_OP_STAGE_PASSWORD, "accepted-password", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zf_test_settings_work_defer(true);
+	assert_result(usb(ZF_OP_SAVE, 2, args, sizeof(args), 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
+	expect_wifi_test_cancel();
+	zf_control_tick(ZF_CREDENTIAL_STAGE_LIFETIME_MS);
+	expect_board_schedule_reboot(0);
+	complete_write();
+	zf_control_usb_get(result);
+	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zf_settings_wifi_password(password);
+	zassert_str_equal("accepted-password", password);
 }
 
 ZTEST(control, test_save_queue_failure_discards_without_a_write)

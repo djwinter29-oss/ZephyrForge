@@ -175,6 +175,7 @@ jobs:
           west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/runtime \
             -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-runtime/zephyr/zephyr.exe --flash_in_ram
+          python -m unittest discover -s zephyrforge/tests/firmware -p test_settings_layout.py -v
           west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-publication \
             -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-publication/zephyr/zephyr.exe

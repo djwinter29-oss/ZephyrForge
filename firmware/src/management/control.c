@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/kernel.h>
 
 /* Flag bits are opcode-specific: reboot and MSC use bit 0 as confirm; save uses bits 0 and 1. */
 #define FLAG_CONFIRM 0x01u
@@ -49,6 +50,12 @@ static bool test_pending;
 static pending_t pending;
 static bool usb_save_result_unread;
 static uint8_t save_commit_mask;
+static zf_sysclk_profile_t save_profile;
+static uint8_t save_radios;
+static zf_credential_stage_t save_stage;
+static struct k_work_q save_work_queue;
+static bool save_queue_started;
+K_THREAD_STACK_DEFINE(save_work_stack, 3072);
 
 static void led(const request_t *request, result_t *result, int64_t now_ms);
 static void reboot(const request_t *request, result_t *result, int64_t now_ms);
@@ -94,6 +101,7 @@ void zf_control_init(void)
 	pending = PENDING_NONE;
 	usb_save_result_unread = false;
 	save_commit_mask = 0;
+	zf_credential_stage_reset(&save_stage);
 }
 
 static bool zero(const uint8_t *data, size_t size)
@@ -185,15 +193,15 @@ static void reboot(const request_t *request, result_t *result, int64_t now_ms)
 	}
 }
 
-static bool apply_commit(void)
+static bool apply_commit(const zf_credential_stage_t *candidate)
 {
-	if (stage.ssid_staged && !zf_settings_set_wifi_ssid_bytes(stage.ssid, stage.ssid_length)) {
+	if (candidate->ssid_staged && !zf_settings_set_wifi_ssid_bytes(candidate->ssid, candidate->ssid_length)) {
 		return false;
 	}
-	if (stage.password_staged && !zf_settings_set_wifi_password(stage.password)) {
+	if (candidate->password_staged && !zf_settings_set_wifi_password(candidate->password)) {
 		return false;
 	}
-	return !stage.key_staged || zf_settings_set_ble_key(stage.key_clear ? NULL : stage.key);
+	return !candidate->key_staged || zf_settings_set_ble_key(candidate->key_clear ? NULL : candidate->key);
 }
 
 static void save_complete(result_t *result, int err, uint8_t commit_mask)
@@ -219,14 +227,30 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 	result->data[4] = commit_mask;
 }
 
-static void save_written(int err)
+static void save_worker(struct k_work *work)
 {
+	int err;
+
+	ARG_UNUSED(work);
 	zf_app_lock();
+	/* Preserve omitted radios' saved policy for a later image that includes them. */
+	if (!zf_settings_set_sysclk(save_profile) ||
+	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | save_radios) ||
+	    (save_commit_mask && !apply_commit(&save_stage))) {
+		zf_settings_discard();
+		err = -EINVAL;
+	} else {
+		zf_credential_stage_reset(&save_stage);
+		err = zf_settings_save();
+	}
+	zf_credential_stage_reset(&save_stage);
 	pending = PENDING_NONE;
 	save_complete(&usb_result, err, save_commit_mask);
 	usb_save_result_unread = true;
 	zf_app_unlock();
 }
+
+static K_WORK_DEFINE(save_work, save_worker);
 
 static void save(const request_t *request, result_t *result, int64_t now_ms)
 {
@@ -280,23 +304,21 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		return;
 	}
 
-	/* Preserve omitted radios' saved policy for a later image that includes them. */
-	if (!zf_settings_set_sysclk(profile) ||
-	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | radios) ||
-	    (commit && !apply_commit())) {
-		zf_settings_discard();
-		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
-		return;
+	save_profile = profile;
+	save_radios = radios;
+	if (commit) {
+		save_stage = stage;
 	}
 	finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	pending = PENDING_SAVE_USB;
 	save_commit_mask = commit_mask;
-	err = zf_settings_save_async(save_written);
-	if (err == ZF_SETTINGS_SAVE_UNCHANGED) {
-		pending = PENDING_NONE;
-		save_complete(result, 0, commit_mask);
-		usb_save_result_unread = true;
-	} else if (err != 0) {
+	if (!save_queue_started) {
+		k_work_queue_start(&save_work_queue, save_work_stack, K_THREAD_STACK_SIZEOF(save_work_stack), 5, NULL);
+		save_queue_started = true;
+	}
+	err = k_work_submit_to_queue(&save_work_queue, &save_work);
+	if (err < 0) {
+		zf_credential_stage_reset(&save_stage);
 		pending = PENDING_NONE;
 		save_complete(result, err, commit_mask);
 		usb_save_result_unread = true;

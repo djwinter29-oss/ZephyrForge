@@ -44,7 +44,6 @@ static size_t test_flash_alignment;
 static size_t flash_written_size;
 static size_t test_area_size;
 static bool misalign_area;
-static uint8_t test_partition;
 static unsigned int flash_erases;
 static unsigned int flash_reads;
 static unsigned int fail_flash_read_at;
@@ -59,7 +58,7 @@ static const struct device *const detect = DEVICE_DT_GET(DT_NODELABEL(gpio0));
 int zf_test_flash_open(uint8_t partition, const struct flash_area **area)
 {
 	static struct flash_area altered;
-	int err = flash_area_open(test_partition ? test_partition : partition, area);
+	int err = flash_area_open(partition, area);
 
 	if (!err && (test_area_size || misalign_area)) {
 		altered = **area;
@@ -280,6 +279,8 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	zassert_equal(zf_settings_save(), -EBUSY);
 	zf_app_unlock();
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_FAILED);
@@ -322,16 +323,6 @@ ZTEST(runtime, test_settings_save_erases_only_the_first_page)
 	zassert_ok(flash_area_read(area, 4096, &value, sizeof(value)));
 	zassert_equal(sentinel, value);
 	flash_area_close(area);
-}
-
-ZTEST(runtime, test_settings_save_rejects_read_only_overlap_before_erase)
-{
-	test_partition = PARTITION_ID(test_writable_alias);
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
-	wait_save(ZF_STATUS_FAILED);
-	zassert_equal(0, flash_erases);
-	zassert_equal(0, flash_written_size);
-	zassert_equal(0, reboots);
 }
 
 ZTEST(runtime, test_settings_save_rejects_invalid_geometry_before_erase)
@@ -424,7 +415,6 @@ static void before(void *fixture)
 	pause_flash = fail_flash = corrupt_flash = false;
 	test_flash_alignment = flash_written_size = test_area_size = 0;
 	misalign_area = false;
-	test_partition = 0;
 	flash_erases = flash_reads = fail_flash_read_at = 0;
 	reboots = 0;
 	wait_storage(false);
