@@ -227,7 +227,7 @@ is not represented by these fields. Count each reservation once; do not infer li
 
 Read-only; SET is rejected. Read after connection and again after reboot or re-enumeration.
 Settings reflect the current RAM cache, while GPIOs describe configured board facts. Cache values are not proof of
-a verified flash record: during a save they may be in flight, and after a failed flash write they are defaults even if an
+a verified flash record: during a save they may be in flight, and after a failed save they are defaults even if an
 older record remains in flash. Use the save result to determine its outcome; after a failed or uncertain save,
 reconnect after reboot to see what boot loaded.
 

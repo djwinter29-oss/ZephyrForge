@@ -12,6 +12,9 @@
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(zf_control, LOG_LEVEL_INF);
 
 /* Flag bits are opcode-specific: reboot and MSC use bit 0 as confirm; save uses bits 0 and 1. */
 #define FLAG_CONFIRM 0x01u
@@ -211,6 +214,9 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 
 	zf_credential_stage_reset(&stage);
 	if (err) {
+		if (!zf_settings_reset_defaults()) {
+			LOG_ERR("Cannot reset settings to defaults while flash I/O is active");
+		}
 		if (!reboot_err) {
 			pending = PENDING_REBOOT;
 		}
@@ -242,18 +248,14 @@ static void save_worker(struct k_work *work)
 	if (!zf_settings_set_sysclk(save_profile) ||
 	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | save_radios) ||
 	    (save_commit_mask && !apply_commit(&save_stage))) {
-		zf_app_unlock();
-		err = zf_settings_discard();
-		if (!err) {
-			err = -EINVAL;
-		}
+		err = -EINVAL;
 	} else {
 		zf_credential_stage_reset(&save_stage);
 		/* Management owns settings mutations until this save completes. */
 		zf_app_unlock();
 		err = zf_settings_save();
+		zf_app_lock();
 	}
-	zf_app_lock();
 	zf_credential_stage_reset(&save_stage);
 	pending = PENDING_NONE;
 	save_complete(&usb_result, err, save_commit_mask);

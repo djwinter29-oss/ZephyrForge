@@ -85,12 +85,13 @@ void zf_settings_wifi_password(char password[ZF_WIFI_PASSWORD_SIZE]);
  * @return false during save or discard, or for null or an invalid passphrase.
  */
 bool zf_settings_set_wifi_password(const char *password);
-/** @brief Copy the current private BLE Control key. */
-void zf_settings_ble_key(uint8_t key[ZF_BLE_KEY_SIZE]);
 /** @brief Set a raw Control key, including all-zero bytes; null clears it. Returns false during flash I/O. */
 bool zf_settings_set_ble_key(const uint8_t key[ZF_BLE_KEY_SIZE]);
 /** @brief Return whether a Control key is set in RAM. */
 bool zf_settings_ble_key_configured(void);
+
+/** @brief Reset the RAM copy to defaults with the application lock held. Returns false during flash I/O. */
+bool zf_settings_reset_defaults(void);
 
 /**
  * @brief Synchronously persist the current RAM settings as one record.

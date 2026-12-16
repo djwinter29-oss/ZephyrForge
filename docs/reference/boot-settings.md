@@ -53,7 +53,7 @@ stateDiagram-v2
     Changed --> Changed: further setters
     Changed --> Loaded: discard reloads flash
     Changed --> Saved: save writes and verifies flash
-    Changed --> Defaults: flash write fails
+    Changed --> Defaults: accepted save fails
 ```
 
 A setter that rejects an out-of-range value returns `false` without changing the copy.
@@ -61,10 +61,12 @@ A setter that rejects an out-of-range value returns `false` without changing the
 ### Save and reboot
 
 Each writer MUST validate every requested value before changing the RAM copy. The management save operation writes
-the current copy and attempts to schedule a reboot whether the flash save succeeds or fails. A failed write resets
-the current RAM copy to defaults. The single flash record may nevertheless still be valid (for example, if the write
-failed before erasing it), so boot validates the record and loads it if valid; otherwise boot loads complete defaults.
-If work submission fails before any cache change or flash write, the existing RAM copy remains unchanged.
+the current copy and attempts to schedule a reboot whether the save succeeds or fails. A failed accepted save resets
+the current RAM copy to defaults, including when work submission fails before flash I/O starts. The single flash
+record may nevertheless still be valid (for example, if the write failed before erasing it), so boot validates the
+record and loads it if valid; otherwise boot loads complete defaults.
+If independently invoked settings flash I/O is already active, the reset is rejected and logged rather than changing
+the cache during that operation.
 
 - **Opcode `5`:** sets the clock and radio switches and, when the commit flag is set, applies the wireless values
   staged by opcodes `6`-`8` (SSID, passphrase and Control key).
@@ -78,8 +80,8 @@ The RAM copy becomes defaults, while the next boot decides what to load by valid
 reboot scheduling fail, opcode `5` reports Failed without a reboot-pending detail. Hosts MUST reconcile device state
 and MUST NOT replay an uncertain or failed save automatically.
 
-Settings reports read the RAM cache, not flash. During a save they can show the pending values; after a failed flash
-write they show defaults, even if a valid older record remains on flash. A report alone does not confirm persistence.
+Settings reports read the RAM cache, not flash. During a save they can show the pending values; after a failed save
+they show defaults, even if a valid older record remains on flash. A report alone does not confirm persistence.
 
 ## Boot sequence
 
@@ -236,7 +238,7 @@ The settings API provides explicit boot load, direct RAM updates, save, reload-o
 operations.
 Call `zf_settings_load()` once during boot before settings consumers start.
 Later callers MUST acquire the application lock for mutable-cache getters and setters and check each setter's boolean
-result. Boot getters may be read without the lock after initialization.
+result, including `zf_settings_reset_defaults()`. Boot getters may be read without the lock after initialization.
 Call save and discard without holding the lock, in a thread where blocking is permitted. Both serialize cache access
 and release the lock for flash I/O. Discard replaces the RAM copy with the validated record, or defaults if the
 record cannot be read or validated, and returns an error for those failures or a concurrent save. Flash records are

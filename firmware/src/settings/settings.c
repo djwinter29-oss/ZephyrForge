@@ -3,6 +3,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/sys/util.h>
 #include "app/runtime.h"
@@ -145,23 +146,6 @@ static struct boot_settings boot;
 static bool flash_busy;
 static zf_settings_source_t boot_source;
 
-static void put_u16(uint8_t *out, uint16_t value)
-{
-	out[0] = (uint8_t)value;
-	out[1] = (uint8_t)(value >> 8);
-}
-
-static void put_u32(uint8_t *out, uint32_t value)
-{
-	put_u16(out, (uint16_t)value);
-	put_u16(out + 2, (uint16_t)(value >> 16));
-}
-
-static uint32_t get_u32(const uint8_t *in)
-{
-	return (uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24;
-}
-
 static bool zero(const uint8_t *data, size_t size)
 {
 	while (size--) {
@@ -185,9 +169,9 @@ static bool password_valid(const char *password, size_t capacity)
 static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_RECORD_SIZE])
 {
 	memset(record, 0, ZF_SETTINGS_RECORD_SIZE);
-	put_u32(record, RECORD_MAGIC);
-	put_u16(record + RECORD_VERSION_OFFSET, RECORD_VERSION);
-	put_u16(record + RECORD_SIZE_OFFSET, ZF_SETTINGS_RECORD_SIZE);
+	sys_put_le32(RECORD_MAGIC, record);
+	sys_put_le16(RECORD_VERSION, record + RECORD_VERSION_OFFSET);
+	sys_put_le16(ZF_SETTINGS_RECORD_SIZE, record + RECORD_SIZE_OFFSET);
 	record[RECORD_CLOCK_OFFSET] = config->sysclk;
 	record[RECORD_RADIOS_OFFSET] = config->disabled;
 	record[RECORD_SSID_LENGTH_OFFSET] = config->ssid_length;
@@ -195,7 +179,7 @@ static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_REC
 	memcpy(record + RECORD_PASSWORD_OFFSET, config->password, sizeof(config->password));
 	memcpy(record + RECORD_KEY_OFFSET, config->key, sizeof(config->key));
 	record[RECORD_FLAGS_OFFSET] = config->flags;
-	put_u32(record + RECORD_CRC_OFFSET, crc32_ieee(record, RECORD_CRC_OFFSET));
+	sys_put_le32(crc32_ieee(record, RECORD_CRC_OFFSET), record + RECORD_CRC_OFFSET);
 }
 
 static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct settings *config)
@@ -203,10 +187,9 @@ static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct setting
 	const char *password = (const char *)record + RECORD_PASSWORD_OFFSET;
 	size_t password_length;
 
-	if (get_u32(record) != RECORD_MAGIC || record[RECORD_VERSION_OFFSET] != RECORD_VERSION ||
-	    record[RECORD_VERSION_OFFSET + 1] != 0 || record[RECORD_SIZE_OFFSET] != ZF_SETTINGS_RECORD_SIZE ||
-	    record[RECORD_SIZE_OFFSET + 1] != 0 ||
-	    get_u32(record + RECORD_CRC_OFFSET) != crc32_ieee(record, RECORD_CRC_OFFSET)) {
+	if (sys_get_le32(record) != RECORD_MAGIC || sys_get_le16(record + RECORD_VERSION_OFFSET) != RECORD_VERSION ||
+	    sys_get_le16(record + RECORD_SIZE_OFFSET) != ZF_SETTINGS_RECORD_SIZE ||
+	    sys_get_le32(record + RECORD_CRC_OFFSET) != crc32_ieee(record, RECORD_CRC_OFFSET)) {
 		return false;
 	}
 	if (record[RECORD_CLOCK_OFFSET] > ZF_SYSCLK_MAX_PROFILE || record[RECORD_RESERVED_CLOCK_OFFSET] != 0 ||
@@ -346,11 +329,6 @@ bool zf_settings_set_wifi_password(const char *password)
 	return true;
 }
 
-void zf_settings_ble_key(uint8_t key[ZF_BLE_KEY_SIZE])
-{
-	memcpy(key, config.key, sizeof(config.key));
-}
-
 bool zf_settings_set_ble_key(const uint8_t key[ZF_BLE_KEY_SIZE])
 {
 	if (flash_busy) {
@@ -369,6 +347,15 @@ bool zf_settings_set_ble_key(const uint8_t key[ZF_BLE_KEY_SIZE])
 bool zf_settings_ble_key_configured(void)
 {
 	return (config.flags & KEY_PRESENT) != 0;
+}
+
+bool zf_settings_reset_defaults(void)
+{
+	if (flash_busy) {
+		return false;
+	}
+	memset(&config, 0, sizeof(config));
+	return true;
 }
 
 int zf_settings_save(void)

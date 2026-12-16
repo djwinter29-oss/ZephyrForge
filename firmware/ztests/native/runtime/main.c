@@ -299,6 +299,8 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
 	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	zassert_false(zf_settings_reset_defaults());
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zf_app_unlock();
 	zassert_equal(zf_settings_save(), -EBUSY);
 	zassert_equal(zf_settings_discard(), -EBUSY);
@@ -351,6 +353,26 @@ ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurren
 	zf_app_lock();
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
 	zf_app_unlock();
+}
+
+ZTEST(runtime, test_save_failure_does_not_reset_cache_during_other_flash_io)
+{
+	zf_app_lock();
+	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
+	zf_app_unlock();
+	pause_flash_read = true;
+	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
+			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
+	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
+	zassert_equal(control(ZF_OP_SAVE, 160, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(reboots, 1);
+	zf_app_lock();
+	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
+	zf_app_unlock();
+	k_sem_give(&flash_release);
+	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
+	zassert_ok(discard_result);
 }
 
 ZTEST(runtime, test_settings_save_erases_only_the_first_page)

@@ -491,17 +491,28 @@ ZTEST(control, test_save_queue_failure_schedules_reboot_without_a_write)
 	assert_result(usb(ZF_OP_REBOOT, 1, NULL, 0, 10), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 }
 
-ZTEST(control, test_save_queue_and_reboot_failure_leave_cache_unchanged)
+ZTEST(control, test_save_queue_and_reboot_failure_reset_cache_to_defaults)
 {
 	const uint8_t args[4] = {80, 0, 0, 3};
 	char password[ZF_WIFI_PASSWORD_SIZE];
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
 
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	zassert_true(zf_settings_set_radios(0));
+	zassert_true(zf_settings_set_ble_key((const uint8_t[ZF_BLE_KEY_SIZE]){1}));
 	zf_test_settings_work_fail(-EIO);
 	expect_board_schedule_reboot(-EIO);
 	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 	zassert_equal(0, write_calls);
-	zassert_equal(ZF_SYSCLK_160MHZ, zf_settings_sysclk());
+	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_sysclk());
+	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_radios());
+	zassert_equal(0, zf_settings_wifi_ssid_bytes(ssid));
+	zf_settings_wifi_password(password);
+	zassert_str_equal("", password);
+	zassert_false(zf_settings_ble_key_configured());
+	zassert_ok(zf_settings_discard());
+	zassert_equal(4, zf_settings_wifi_ssid_bytes(ssid));
+	zassert_mem_equal("home", ssid, 4);
 	zf_settings_wifi_password(password);
 	zassert_str_equal("saved-password", password);
 }
@@ -518,7 +529,6 @@ ZTEST(control, test_commit_new_network_and_key)
 {
 	const uint8_t args[4] = {0, 0, 0, 3};
 	uint8_t key_args[64] = {32};
-	uint8_t key[ZF_BLE_KEY_SIZE];
 	char password[ZF_WIFI_PASSWORD_SIZE];
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	const uint8_t *result;
@@ -535,12 +545,12 @@ ZTEST(control, test_commit_new_network_and_key)
 	zf_settings_load();
 	uint8_t ssid_length = zf_settings_wifi_ssid_bytes(ssid);
 	zf_settings_wifi_password(password);
-	zf_settings_ble_key(key);
 	zassert_equal(3, ssid_length);
 	zassert_mem_equal("lab", ssid, 3);
 	zassert_str_equal("lab-password", password);
-	for (size_t i = 0; i < sizeof(key); ++i) {
-		zassert_equal(0x5A, key[i]);
+	zassert_true(zf_settings_ble_key_configured());
+	for (size_t i = 0; i < ZF_BLE_KEY_SIZE; ++i) {
+		zassert_equal(0x5A, flash[109 + i]);
 	}
 }
 

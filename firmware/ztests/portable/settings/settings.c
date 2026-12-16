@@ -249,7 +249,6 @@ ZTEST(settings, test_legacy_auth_state_is_accepted_but_new_records_reserve_the_b
 ZTEST(settings, test_legacy_key_and_wifi_credentials_survive_load_and_save)
 {
 	uint8_t key[ZF_BLE_KEY_SIZE];
-	uint8_t actual_key[ZF_BLE_KEY_SIZE];
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	char password[ZF_WIFI_PASSWORD_SIZE];
 
@@ -265,9 +264,9 @@ ZTEST(settings, test_legacy_key_and_wifi_credentials_survive_load_and_save)
 	zassert_true(zf_settings_ble_key_configured());
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
 	zassert_equal(0, save_settings());
+	zassert_mem_equal(key, flash + 109, sizeof(key));
 	zf_settings_load();
-	zf_settings_ble_key(actual_key);
-	zassert_mem_equal(key, actual_key, sizeof(key));
+	zassert_true(zf_settings_ble_key_configured());
 	zassert_equal(3, zf_settings_wifi_ssid_bytes(ssid));
 	zassert_mem_equal("lab", ssid, 3);
 	zf_settings_wifi_password(password);
@@ -407,15 +406,13 @@ ZTEST(settings, test_password_accepts_boundary_lengths_and_empty)
 ZTEST(settings, test_all_zero_key_is_present_until_cleared)
 {
 	uint8_t key[ZF_BLE_KEY_SIZE] = {0};
-	uint8_t copy[ZF_BLE_KEY_SIZE];
 
 	zassert_true(zf_settings_set_ble_key(key));
 	zassert_true(zf_settings_ble_key_configured());
 	zassert_equal(0, save_settings());
+	zassert_mem_equal(key, flash + 109, sizeof(key));
 	zf_settings_load();
 	zassert_true(zf_settings_ble_key_configured());
-	zf_settings_ble_key(copy);
-	zassert_mem_equal(key, copy, sizeof(key));
 	zassert_true(zf_settings_set_ble_key(NULL));
 	zassert_false(zf_settings_ble_key_configured());
 }
