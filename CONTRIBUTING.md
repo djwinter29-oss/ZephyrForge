@@ -4,7 +4,7 @@ Start with the [architecture](docs/development/architecture.md) and the guide fo
 the [documentation index](docs/README.md). Keep changes focused. Preserve board pin/memory constraints and
 no-format storage behavior; update all affected hosts when a protocol changes.
 
-Run [Ceedling unit tests and firmware build checks](docs/development/firmware.md) and
+Run [firmware unit tests and build checks](docs/development/firmware.md) and
 [host checks](docs/development/host-tools.md) for affected code.
 Pull requests use the same reusable [GitHub validation workflows](docs/development/releases.md#github-workflows).
 Keep CI and release builds on the same pinned dependencies; do not bypass release validation.
@@ -21,20 +21,12 @@ dated validation results unchanged except for link maintenance. Internal refacto
 only when an interface or operating procedure changes. Write for the reader's task: explain why a constraint
 matters, state each limitation in its authoritative home, and avoid repeated closing disclaimers.
 
-Choose the content's home before adding a page:
+Choose the content's home from the [documentation ownership map](docs/ownership.md).
+Keep component READMEs as entry points rather than second copies of installation or API guides. Update the map
+when ownership changes, and update incoming links when moving a page.
 
-- `docs/getting-started.md`: one first-run path, not an inventory of every option.
-- `docs/hardware/`: board identity, connectors, and electrical wiring.
-- `docs/guides/`: operating tasks, including commissioning and card handling. Dashboard launch pages stay under
-  `dashboards/`; shared connection, controls, and recovery belong in [Use a dashboard](docs/guides/dashboard-use.md).
-- `docs/development/`: architecture, builds, extensions, software checks, and releases.
-- `docs/reference/`: exact protocol, API, persistence, storage, and security contracts.
-- `docs/validation/`: current coverage and test procedures; dated observations stay under `records/`.
-
-Keep component READMEs as entry points to these pages rather than second copies of installation or API guides.
-Add a new task to the documentation index, and update incoming links when moving its page.
-
-Run `python3 tools/check_docs.py` and `git diff --check` after moving or editing documents.
+Run `python3 tests/docs/check_docs.py` and `git diff --check` after moving or editing documents. For changes to the
+checker, also run `python3 -m unittest discover -s tests/docs -v`.
 
 ## Repository maintenance
 

@@ -14,7 +14,6 @@
 export const REASON = Object.freeze({
   // Readiness gates (state/selectors.mjs).
   COMMAND_BLOCKED: "command-blocked",
-  USB_ONLY: "usb-only",
   CAPABILITY_UNAVAILABLE: "capability-unavailable",
   REBOOT_STORAGE: "reboot-storage",
   SETTINGS_STORAGE: "settings-storage",
@@ -74,20 +73,14 @@ export const REASON = Object.freeze({
   // Pending-operation journal (board/commands.mjs).
   SESSION_STORAGE: "session-storage",
   JOURNAL_IDENTITY: "journal-identity",
+  JOURNAL_LEGACY_TRANSPORT: "journal-legacy-transport",
   JOURNAL_TRANSACTION: "journal-transaction",
   JOURNAL_LIFECYCLE: "journal-lifecycle",
   JOURNAL_KIND: "journal-kind",
   // Transports and timers.
   WEBHID_UNAVAILABLE: "webhid-unavailable",
-  BLUETOOTH_UNAVAILABLE: "bluetooth-unavailable",
   USB_DISCONNECTED: "usb-disconnected",
   USB_CHANGED: "usb-changed",
-  BLE_KEY_LENGTH: "ble-key-length",
-  BLE_CHALLENGE: "ble-challenge",
-  BLE_UNLOCK_REJECTED: "ble-unlock-rejected",
-  BLE_PROOF_REJECTED: "ble-proof-rejected",
-  BLE_FRAME: "ble-frame",
-  BLE_RESULT_LENGTH: "ble-result-length",
   IO_TIMEOUT: "io-timeout",
   OPERATION_CANCELLED: "operation-cancelled",
   DEVICE_DISCONNECTED: "device-disconnected",

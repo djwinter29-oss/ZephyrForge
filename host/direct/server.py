@@ -118,7 +118,7 @@ class DirectHandler(SimpleHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Permissions-Policy", "hid=(self), bluetooth=(self)")
+        self.send_header("Permissions-Policy", "hid=(self), bluetooth=()")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         cache_control = "no-store" if self.path.partition("?")[0].startswith("/api/") else "no-cache"
         self.send_header("Cache-Control", cache_control)

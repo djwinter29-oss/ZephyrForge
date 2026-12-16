@@ -13,13 +13,13 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /rel="icon"[^>]*href="favicon\.svg"/);
   assert.match(html, /src="js\/app\.mjs"/);
   assert.doesNotMatch(html, /id="connection-control"|id="connection-transport"/);
-  for (const name of ["usb", "bluetooth"]) {
+  for (const name of ["usb"]) {
     assert.match(html, new RegExp(`id="${name}-open"[\\s\\S]*?aria-haspopup="dialog"`));
     assert.match(html, new RegExp(`<dialog[^>]*id="${name}-connection-dialog"[\\s\\S]*?aria-labelledby=`));
     assert.match(html, new RegExp(`id="${name}-connection-status" role="status" aria-live="polite"`));
   }
   assert.doesNotMatch(html, /settings-tcp-auth|ble-view-only|ble-authorize|bluetooth-access-step/);
-  assert.match(html, /id="direct-ble-control-key"[^>]*type="password"/);
+  assert.doesNotMatch(html, /id="direct-ble-control-key"/);
   assert.doesNotMatch(html, /settings-storage|High-Speed|tcp-cli|TCP CLI/,
     "ZephyrForge has one SD profile and no TCP CLI");
   assert.match(html, /id="settings-save"[^>]*>Save&amp;Reboot/);
@@ -31,7 +31,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     assert.doesNotMatch(settings, /id="settings-note"/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
     assert.match(settings, /id="direct-settings-wifi"[\s\S]*?<option value="configure">Configure…<\/option>/);
-    assert.match(settings, /id="direct-settings-ble"[\s\S]*?<option value="configure">Configure…<\/option>/);
+    assert.doesNotMatch(settings.split('id="direct-settings-ble"')[1].split("</select>")[0], /configure/);
     const board = settings.split('<div class="settings-controls">')[1].split("</div>")[0];
     assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
       ["settings-clock", "direct-settings-wifi", "direct-settings-ble"]);
@@ -39,7 +39,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     assert.doesNotMatch(board, /type="checkbox"/);
     assert.doesNotMatch(settings, /id="direct-wifi-ssid"|id="direct-wifi-password"|id="direct-ble-secret"/);
     assert.match(dashboard, /<dialog[^>]*id="direct-wifi-dialog"/);
-    assert.match(dashboard, /<dialog[^>]*id="direct-ble-dialog"/);
+    assert.doesNotMatch(dashboard, /<dialog[^>]*id="direct-ble-dialog"/);
     assert.doesNotMatch(dashboard, /id="wireless-save"/);
     assert.match(dashboard, /id="direct-configuration-wireless-warning" hidden/);
     assert.match(footer, /id="status-message" role="status" aria-live="polite"/);
@@ -57,7 +57,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /Module SPI flash capacity/);
   assert.match(html, /Service load \(Core 0 \/ Core 1\)/);
   assert.match(html, /<dt>Filesystem<\/dt>/);
-  assert.match(html, /class="eyebrow">USB HID · authenticated Bluetooth LE<\/p>/);
+  assert.match(html, /class="eyebrow">USB HID<\/p>/);
   assert.doesNotMatch(html, /id="mcu"|id="memory-timing"|id="board-config"/);
   assert.doesNotMatch(html, /metric-product/);
   assert.match(html, /id="settings-title">Board configuration/);
@@ -66,7 +66,8 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     ["product-name", "serial", "identity-clock", "firmware-version", "memory-capacity"]);
   assert.match(identity, /<details[^>]*id="product-information"[\s\S]*?id="product-name"[\s\S]*?<dd id="board-model">/);
   const product = identity.split('id="product-information"')[1].split("</details>")[0];
-  assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]), ["board-model", "board-mcu"]);
+  assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]),
+    ["board-model", "board-mcu", "boot-settings-source"]);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
   assert.doesNotMatch(html, /memory-inventory-title/);
   const runtime = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];

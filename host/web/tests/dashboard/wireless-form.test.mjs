@@ -37,8 +37,6 @@ test("Wi-Fi-only boards retain temporary scans while hiding Bluetooth provisioni
   const { el } = formFixture(context, { settingsSupported: () => false, scan: async () => { ++scans; return []; } });
   assert.equal(el("wifi-settings").hidden, false);
   assert.equal(el("ble-settings").hidden, true);
-  assert.equal(el("ble-configure").disabled, true);
-  assert.equal(el("ble-generate").disabled, true);
   assert.match(el("wireless-summary").textContent, /temporary/);
   await el("wifi-configure").fire("click");
   await el("wifi-scan").fire("click");
@@ -49,7 +47,7 @@ test("Configure opens radio dialogs without changing saved or drafted radio choi
   let changes = 0;
   const { form, el } = formFixture(context, { changed: () => { changes++; } });
   form.initialize({ ssid: "saved", wifi_enabled: true, ble_enabled: false, ble_key_configured: true });
-  for (const [radio, saved, drafted] of [["wifi", "1", "0"], ["ble", "0", "1"]]) {
+  for (const [radio, saved, drafted] of [["wifi", "1", "0"]]) {
     const select = el(`settings-${radio}`);
     await el(`${radio}-configure`).fire("click");
     assert.equal(el(`${radio}-dialog`).open, true);
@@ -78,7 +76,7 @@ test("Configure respects readiness and disabled radio controls while restoring t
     ready = gate !== "ready";
     supported = gate !== "supported";
     form.update();
-    for (const radio of ["wifi", "ble"]) {
+    for (const radio of ["wifi"]) {
       const select = el(`settings-${radio}`);
       el(`${radio}-configure`).disabled = gate === "disabled";
       await el(`${radio}-configure`).fire("click");
@@ -110,47 +108,11 @@ test("open Wi-Fi dialog reports readiness failures without replacing its current
   assert.equal(el("wifi-readiness").textContent, "");
 });
 
-test("open Bluetooth dialog explains status failures and keeps its generated key copyable", async context => {
-  let ready = true;
-  const { form, el } = formFixture(context, {
-    ready: () => ready,
-    readinessMessage: () => ready ? null : "Board status unavailable; wireless actions are disabled.",
-  });
-  await el("ble-configure").fire("click");
-  await el("ble-generate").fire("click");
-  const key = el("ble-secret").value;
-  assert.ok(key);
-  const feedback = el("ble-status").textContent;
-  ready = false;
-  form.update();
-  assert.equal(el("ble-readiness").hidden, false);
-  assert.match(el("ble-readiness").textContent, /Board status unavailable/);
-  assert.equal(el("ble-status").textContent, feedback);
-  assert.equal(el("ble-generate").disabled, true);
-  assert.equal(el("ble-copy").disabled, false);
-  assert.equal(el("ble-secret").value, key);
-  ready = true;
-  form.update();
-  assert.equal(el("ble-readiness").hidden, true);
-});
-
-test("reopening Bluetooth configuration keeps local replacement-key guidance", async context => {
-  const { form, el } = formFixture(context);
-  await el("ble-configure").fire("click");
-  await el("ble-generate").fire("click");
-  const key = el("ble-secret").value;
-  await el("ble-cancel").fire("click");
-  await el("ble-configure").fire("click");
-  assert.equal(el("ble-secret").value, key);
-  assert.equal(el("ble-copy").disabled, false);
-  assert.match(el("ble-status").textContent, /new Control key is ready but not saved.*Copy it/i);
-});
-
-test("enabling a radio without saved or replacement credentials is blocked at serialization", async context => {
+test("Wi-Fi needs a tested network; Bluetooth needs no key", async context => {
   const { form, el } = formFixture(context);
   form.initialize({ ssid: "", wifi_enabled: false, ble_enabled: false,
     ble_key_configured: false, tcp_cli_enabled: false });
-  for (const [radio, reason] of [["wifi", /test.*network/i], ["ble", /generate.*key/i]]) {
+  for (const [radio, reason] of [["wifi", /test.*network/i]]) {
     el(`settings-${radio}`).value = "1";
     await el(`settings-${radio}`).fire("change");
     assert.match(form.saveBlockReason(), reason);
@@ -159,6 +121,11 @@ test("enabling a radio without saved or replacement credentials is blocked at se
     await el(`settings-${radio}`).fire("change");
     assert.equal(form.saveBlockReason(), null);
   }
+  el("settings-ble").value = "1";
+  await el("settings-ble").fire("change");
+  assert.equal(form.saveBlockReason(), null);
+  assert.equal(form.request().ble_enabled, true);
+  assert.equal(Object.hasOwn(form.request(), "ble_key"), false);
 });
 
 test("test/clear/observe sequences preserve only enables backed by saved credentials and explicit disables",
@@ -191,17 +158,12 @@ test("test/clear/observe sequences preserve only enables backed by saved credent
     }
   });
 
-test("confirmation identity tracks key and tested-pair replacements without retaining credential bytes", async context => {
+test("confirmation identity tracks tested-pair replacements without retaining credential bytes", async context => {
   let generation = 0;
   const { form, el } = formFixture(context, {
     test: async () => ({ remaining_seconds: 600, test_generation: ++generation,
       test_id: String(generation).repeat(32) }),
   });
-  const initial = form.saveIdentity();
-  await el("ble-generate").fire("click");
-  const withKey = form.saveIdentity();
-  assert.notEqual(withKey, initial);
-  assert.equal(withKey.includes(el("ble-secret").value), false);
   el("wifi-password").value = "private-passphrase";
   await el("wifi-password").fire("input");
   await el("wifi-connect").fire("click");
@@ -220,14 +182,11 @@ test("failed conflict cleanup preserves drafts and requires explicit retry befor
         cancelTest: async () => { if (refusing) throw error; },
       });
       await el("wifi-connect").fire("click");
-      await el("ble-generate").fire("click");
-      const key = el("ble-secret").value;
       form.initialize({ ssid: "saved", wifi_enabled: true, ble_enabled: false,
         ble_key_configured: true, tcp_cli_enabled: false });
       assert.equal(form.conflicted(), true);
       assert.equal(await form.discardEdits(), false);
       assert.equal(form.conflicted(), true);
-      assert.equal(el("ble-secret").value, key);
       assert.equal(el("wifi-dialog").open, true);
       assert.throws(() => form.request(), /configuration changed/);
       refusing = false;
@@ -237,7 +196,6 @@ test("failed conflict cleanup preserves drafts and requires explicit retry befor
       } else await el("wifi-cancel").fire("click");
       assert.equal(await form.discardEdits(), true);
       assert.equal(form.conflicted(), false);
-      assert.equal(el("ble-secret").value, "");
     });
   }
 });
@@ -255,10 +213,10 @@ test("only explicit radio edits can erase credentials; DOM synchronization never
   for (const radio of ["wifi", "ble"]) {
     await el(`settings-${radio}`).fire("change");
     assert.equal(form.radioEdited(radio), true);
-    assert.equal(form.credentialActions()[radio], "erase");
+    assert.equal(form.credentialActions()[radio], radio === "wifi" ? "erase" : "preserve");
   }
   assert.deepEqual(form.request(), { wifi_enabled: false, ble_enabled: false,
-    ssid: "", password: "", ble_key: "", confirm_reboot: true });
+    ssid: "", password: "", confirm_reboot: true });
   for (const radio of ["wifi", "ble"]) {
     el(`settings-${radio}`).value = "1";
     await el(`settings-${radio}`).fire("change");
@@ -277,10 +235,6 @@ test("credential requests use draft values rather than later DOM changes", async
   el("wifi-ssid").value = "dom-only";
   await el("wifi-connect").fire("click");
   assert.equal(form.request().ssid, "tested");
-  await el("ble-generate").fire("click");
-  const key = el("ble-secret").value;
-  el("ble-secret").value = "dom-only";
-  assert.equal(form.request().ble_key, key);
   assert.equal(Object.hasOwn(form.request(), "tcp_cli_enabled"), false, "ZephyrForge has no TCP CLI switch");
 });
 
@@ -303,53 +257,6 @@ test("native input then change disables a tested pair with one cleanup and prese
   assert.equal(form.request().ssid, "");
   assert.equal(form.request().password, "");
   assert.equal(Object.hasOwn(form.request(), "use_tested_wifi"), false);
-});
-
-test("clipboard feedback belongs to the current key draft and board lifecycle", async context => {
-  for (const change of ["current", "regenerate", "disable", "saved", "failed-save", "reset"]) {
-    for (const succeeds of [true, false]) {
-      await context.test(`${change}: late clipboard ${succeeds ? "success" : "failure"}`, async context => {
-        const pending = deferred();
-        const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-        const copied = [];
-        Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
-          clipboard: { writeText: text => { copied.push(text); return pending.promise; } },
-        } });
-        context.after(() => {
-          if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
-          else delete globalThis.navigator;
-        });
-        const { form, el } = formFixture(context);
-        await el("ble-generate").fire("click");
-        const copy = el("ble-copy").fire("click");
-        assert.equal(copied.length, 1);
-        if (change === "regenerate") {
-          await el("ble-generate").fire("click");
-          assert.notEqual(el("ble-secret").value, copied[0]);
-        } else if (change === "disable") {
-          el("settings-ble").value = "0";
-          await el("settings-ble").fire("change");
-        } else if (change === "saved") form.finish({ ssid: "saved", ble_key_configured: true });
-        else if (change === "failed-save") form.finish(null, "Save failed");
-        else if (change === "reset") form.reset();
-        const feedback = el("ble-status").textContent;
-        if (succeeds) pending.resolve();
-        else pending.reject(new Error("clipboard unavailable"));
-        await copy;
-        if (change === "current") {
-          assert.match(el("ble-status").textContent, succeeds ? /Key copied/ : /Could not copy key: clipboard unavailable/);
-        } else assert.equal(el("ble-status").textContent, feedback);
-        if (change === "failed-save") {
-          assert.equal(feedback, "Save failed");
-          assert.notEqual(form.saveBlockReason(), null);
-          assert.throws(() => form.request(), /Generate a replacement/);
-          el("settings-ble").value = "0";
-          await el("settings-ble").fire("change");
-          assert.equal(form.saveBlockReason(), null, "disabling releases failed-key recovery");
-        }
-      });
-    }
-  }
 });
 
 test("failed replacement Wi-Fi testing invalidates the previous stage and blocks Save until known cleanup", async context => {
@@ -431,7 +338,6 @@ test("clean wireless settings follow authoritative configuration rather than the
   form.initialize(fresh);
   assert.equal(el("wifi-ssid").value, fresh.ssid);
   assert.equal(form.dirty(), false);
-  await el("ble-generate").fire("click");
   const request = form.request();
   assert.equal(Object.hasOwn(request, "tcp_cli_enabled"), false);
   assert.equal(Object.hasOwn(request, "ssid"), false);
@@ -440,7 +346,7 @@ test("clean wireless settings follow authoritative configuration rather than the
 
 test("configuration changes conflict with drafts without overwriting them or treating live telemetry as configuration",
   async context => {
-    for (const draft of ["wifi-input", "wifi-stage", "ble-key", "radio"]) {
+    for (const draft of ["wifi-input", "wifi-stage", "radio"]) {
       await context.test(draft, async context => {
         const { form, el } = formFixture(context);
         const baseline = { ssid: "saved", ssid_hex: "7361766564", wifi_enabled: true,
@@ -451,17 +357,16 @@ test("configuration changes conflict with drafts without overwriting them or tre
           el("wifi-password").value = "password";
           await el("wifi-ssid").fire("input");
         } else if (draft === "wifi-stage") await el("wifi-connect").fire("click");
-        else if (draft === "ble-key") await el("ble-generate").fire("click");
         else {
           el("settings-ble").value = "1";
           await el("settings-ble").fire("change");
         }
-        const values = ["wifi-ssid", "wifi-password", "ble-secret", "settings-ble"]
+        const values = ["wifi-ssid", "wifi-password", "settings-ble"]
           .map(id => el(id).value);
         form.initialize({ ...baseline, ipv4: "192.0.2.2", wifi_state: "connected", scan_generation: 8 });
         assert.doesNotMatch(form.saveBlockReason() ?? "", /configuration changed/);
         form.initialize({ ...baseline, ble_key_configured: false });
-        assert.deepEqual(["wifi-ssid", "wifi-password", "ble-secret", "settings-ble"]
+        assert.deepEqual(["wifi-ssid", "wifi-password", "settings-ble"]
           .map(id => el(id).value), values);
         assert.match(form.saveBlockReason(), /configuration changed.*Discard wireless edits/);
         assert.notEqual(form.saveBlockReason(), null);
@@ -469,7 +374,6 @@ test("configuration changes conflict with drafts without overwriting them or tre
         assert.equal(await form.discardEdits(), true);
         form.initialize({ ...baseline, ble_key_configured: false });
         assert.equal(form.saveBlockReason(), null);
-        assert.equal(el("ble-secret").value, "");
       });
     }
   });
@@ -609,7 +513,7 @@ test("scanned network buttons expose raw-SSID selection and clear it for manual 
   assert.notEqual(form.saveBlockReason(), null);
 });
 
-test("keyless Bluetooth reports that a control key is needed; unavailable reports stay distinct", () => {
+test("Bluetooth status is independent of legacy keys; unavailable reports stay distinct", () => {
   const previous = globalThis.document;
   const elements = new Map();
   globalThis.document = { querySelector(selector) {
@@ -622,10 +526,10 @@ test("keyless Bluetooth reports that a control key is needed; unavailable report
   } };
   try {
     renderWirelessStatus(snapshot);
-    assert.equal(elements.get("#ble-state").textContent, "Off (no control key)");
+    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (off)");
     assert.doesNotMatch(elements.get("#wifi-state").textContent, /key/);
     renderWirelessStatus({ ...snapshot, wireless: { ...snapshot.wireless, ble_key_configured: true } });
-    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (starting)");
+    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (off)");
     renderWirelessStatus({ ...snapshot, connected: false });
     assert.equal(elements.get("#wifi-state").textContent, "--");
     renderWirelessStatus({ ...snapshot, wireless_error: "Read failed" });
@@ -667,11 +571,7 @@ test("radio choices follow credentials and expired test credentials block saving
     assert.equal(form.hasDraftEdits(), false);
     assert.equal(Object.hasOwn(form.request(), "tcp_cli_enabled"), false);
     const bleOn = () => el("settings-ble").options.find(option => option.value === "1");
-    assert.equal(bleOn().disabled, true, "Bluetooth cannot be enabled without a saved or staged key");
-    Object.defineProperty(globalThis, "crypto", { configurable: true, value: { getRandomValues: bytes => bytes.fill(1) } });
-    el("ble-generate").handlers.click();
-    assert.equal(bleOn().disabled, false);
-    assert.equal(el("settings-ble").value, "1", "generating a key enables Bluetooth");
+    assert.equal(Boolean(bleOn().disabled), false, "Bluetooth does not need a key");
     assert.equal(Object.hasOwn(form.request(), "tcp_cli_auth_required"), false);
     el("settings-ble").value = "0";
     form.update();
@@ -727,9 +627,7 @@ test("radio choices follow credentials and expired test credentials block saving
     form.update();
     supported = false;
     form.update();
-    for (const radio of ["wifi", "ble"])
-      assert.equal(el(`${radio}-configure`).disabled, true,
-        "non-wireless boards lock wireless configuration");
+    assert.equal(el("wifi-configure").disabled, true, "non-wireless boards lock wireless configuration");
   } finally {
     globalThis.document = previous;
     if (previousCrypto) Object.defineProperty(globalThis, "crypto", previousCrypto);

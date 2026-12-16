@@ -144,7 +144,7 @@ config ZF_SETTINGS_SAVE
 	  Enabled by default on Espressif targets; other boards with a storage_partition can opt in.
 
 config ZF_BLUETOOTH
-	bool "Bluetooth LE management"
+	bool "Bluetooth LE device information"
 	default y
 	depends on DT_HAS_ESPRESSIF_ESP32_BT_HCI_ENABLED
 	select BT
@@ -152,11 +152,29 @@ config ZF_BLUETOOTH
 	select BT_DEVICE_NAME_DYNAMIC
 	select BT_GATT_SERVICE_CHANGED
 	select BT_GATT_CACHING
-	select BT_SMP
-	select BT_SMP_SC_PAIR_ONLY
 	help
-	  Authenticated BLE management peripheral. Every BLE target requires LE Secure Connections encryption;
-	  unencrypted management is not supported.
+	  Public standard Bluetooth device information. Management is available only through USB.
+
+config ZF_BLE_DEVICE_NAME_PREFIX
+	string "Bluetooth local name prefix"
+	default "ZephyrForge"
+	depends on ZF_BLUETOOTH
+	help
+	  Prefix for the advertised local name. The board serial is appended to keep device names unique.
+
+config ZF_BLE_MANUFACTURER_NAME
+	string "Bluetooth manufacturer name"
+	default "ZephyrForge"
+	depends on ZF_BLUETOOTH
+	help
+	  Value exposed by the standard Device Information Manufacturer Name characteristic.
+
+config ZF_BLE_MODEL_NUMBER
+	string "Bluetooth model number"
+	default "ZephyrForge"
+	depends on ZF_BLUETOOTH
+	help
+	  Value exposed by the standard Device Information Model Number characteristic.
 
 config ZF_SDHC_RPI_PICO_PIO
 	bool "Native four-bit SD host on an RP2040/RP2350 PIO block"
@@ -303,8 +321,7 @@ config BT_DEVICE_NAME_MAX
 	default 28
 config BT_DEVICE_APPEARANCE
 	default 0
-# LE Secure Connections Just Works: the peripheral requests encryption on connect, needing no user interaction.
-# Pairing is not bondable and keys stay in RAM, so no peer keys reach flash.
+# The device-information service is public and does not pair or store peer keys.
 config BT_BONDABLE
 	default n
 config BT_RX_STACK_SIZE

@@ -26,11 +26,8 @@ export function deriveViewEligibility(state, formBusy = false) {
  */
 export function deriveDashboardViewModel(state, formBusy = false) {
   const connected = Boolean(state.connected);
-  const bluetooth = state.link === "ble";
-  const rebooting = bluetooth ? "Reboot accepted; reconnect Bluetooth after the board restarts"
-    : "Reboot accepted; waiting for USB reconnection";
-  const reconnecting = bluetooth ? "Bluetooth device reconnecting; reopening automatically"
-    : "USB device reconnecting; reopening HID automatically";
+  const rebooting = "Reboot accepted; waiting for USB reconnection";
+  const reconnecting = "USB device reconnecting; reopening HID automatically";
   const connectionError = Boolean(state.error && !connected && !state.reconnecting);
   return {
     eligibility: deriveViewEligibility(state, formBusy),
@@ -40,7 +37,7 @@ export function deriveDashboardViewModel(state, formBusy = false) {
       : connectionError ? "Attention" : "Disconnected",
     status_message: state.error ?? state.action_error ?? (state.reconnecting ? reconnecting
       : state.recovery_message ?? (state.reboot_pending ? rebooting
-        : state.runtime ? `${bluetooth ? "Bluetooth" : "USB"} status is live`
+        : state.runtime ? "USB status is live"
           : connected ? "Waiting for first status report" : "Select a ZephyrForge device")),
     status_error: Boolean(state.error || state.action_error),
   };

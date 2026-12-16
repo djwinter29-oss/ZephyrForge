@@ -16,7 +16,7 @@ Missing workspace, Python dependencies and build tools are prepared automaticall
   -h, --help    Show this help
 
 Close serial clients before flashing. Existing complete ESP images are reused; incomplete images are rebuilt.
-Environment: PYTHON (default python3), VENV_DIR (default workspace/.venv).
+Environment: PYTHON (default python3), VENV_DIR (default project-root .venv).
 The venv is created/reused and dependencies installed, including for --dry-run.
 Flashing replaces existing firmware; this script does not request a full-chip erase.
 EOF
@@ -31,21 +31,18 @@ port=""
 baud=460800
 dry_run=false
 board=esp32s3
-storage=""
+storage=sdmmc
 while (($#)); do
 	case "$1" in
 		--board|--port|--baud|--storage)
 			(($# >= 2)) && [[ -n "$2" && "$2" != -* ]] ||
 				fail "$1 requires a value"
-			if [[ "$1" == --board ]]; then
-				board="$2"
-			elif [[ "$1" == --port ]]; then
-				port="$2"
-			elif [[ "$1" == --baud ]]; then
-				baud="$2"
-			else
-				storage="$2"
-			fi
+			case "$1" in
+				--board) board="$2" ;;
+				--port) port="$2" ;;
+				--baud) baud="$2" ;;
+				--storage) storage="$2" ;;
+			esac
 			shift 2
 			;;
 		--dry-run) dry_run=true; shift ;;
@@ -56,12 +53,10 @@ done
 
 [[ "$baud" =~ ^[1-9][0-9]*$ ]] || fail "--baud must be a positive integer"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-case "$board" in
-	esp32s3) target=esp32s3_devkitc/esp32s3/procpu; build_name=firmware
-		toolchain=xtensa-espressif_esp32s3_zephyr-elf ;;
-	*) fail "--board must be esp32s3" ;;
-esac
-[[ -n "$storage" ]] || storage=sdmmc
+[[ "$board" == esp32s3 ]] || fail "--board must be esp32s3"
+target=esp32s3_devkitc/esp32s3/procpu
+build_name=firmware
+toolchain=xtensa-espressif_esp32s3_zephyr-elf
 case "$storage" in
 	sdmmc)
 		driver=SDHC_ESP32 ;;
@@ -78,7 +73,7 @@ for artifact in zephyr.bin zephyr.elf .config runners.yaml; do
 	[[ -s "$build/zephyr/$artifact" ]] || needs_build=true
 done
 is_esp_image "$build/zephyr/zephyr.bin" || needs_build=true
-source "$root/tools/firmware/env.sh"
+source "$root/tools/firmware/internal/env.sh"
 if [[ -z "$port" ]]; then
 	port="$(python - <<'PY'
 from serial.tools import list_ports

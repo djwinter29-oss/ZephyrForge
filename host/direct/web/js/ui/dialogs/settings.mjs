@@ -51,7 +51,6 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
     return session.state.hardware?.capabilities & CAP.WIRELESS
       ? Number(settingsRadios[0].value) | Number(settingsRadios[1].value) << 1 : 0;
   };
-  const bluetoothLink = () => getSession().state.link === "ble";
 
   for (const control of [settingsClock, ...settingsRadios]) {
     control.addEventListener("change", () => {
@@ -63,11 +62,10 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   settingsSave.addEventListener("click", () => {
     if (settingsSave.disabled) return;
     const session = getSession();
-    const bluetooth = bluetoothLink();
     const wirelessWarning = element("direct-configuration-wireless-warning");
     wirelessWarning.textContent = UI_TEXT.wirelessSaveWarning;
-    wirelessWarning.hidden = bluetooth || !wirelessForm.dirty();
-    const wifiEnabled = !bluetooth && session.state.hardware?.capabilities & CAP.WIRELESS
+    wirelessWarning.hidden = !wirelessForm.dirty();
+    const wifiEnabled = session.state.hardware?.capabilities & CAP.WIRELESS
       ? Boolean(selectedRadios() & RADIOS.WIFI) : null;
     const bleEnabled = wifiEnabled === null ? false : Boolean(selectedRadios() & RADIOS.BLE);
     element("configuration-dialog-profile").textContent =
@@ -84,8 +82,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
     await runBoardConfirmation(target, getSession, message => setUi({ settings_message: message }),
       UI_TEXT.settingsBoardChanged, async owner => {
         if (settingsSave.disabled) return;
-        const bluetooth = bluetoothLink();
-        const blocked = bluetooth ? null : wirelessForm.saveBlockReason();
+        const blocked = wirelessForm.saveBlockReason();
         if (blocked) {
           setUi({ settings_message: blocked });
           return;
@@ -95,16 +92,16 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
         const current = () => !isDisposed() && getSession() === owner && !signal.aborted
           && owner.connectionGeneration === generation;
         const settings = { system_clock_mhz: Number(settingsClock.value), sdcard_profile: 0,
-          radios: bluetooth ? owner.state.settings?.radios ?? 0 : selectedRadios() };
+          radios: selectedRadios() };
         try {
-          const wireless = bluetooth ? null : wirelessForm.request();
+          const wireless = wirelessForm.request();
           const saved = await owner.saveConfiguration({ settings, wireless });
           if (!current()) return;
           if (saved) wirelessForm.finish(saved);
           setUi({ settings_dirty: false, settings_message: UI_TEXT.settingsSaved });
         } catch (error) {
           if (!current()) return;
-          if (!bluetooth && wirelessForm.dirty()) wirelessForm.finish(null, describe(error));
+          if (wirelessForm.dirty()) wirelessForm.finish(null, describe(error));
           setUi({ settings_message: UI_TEXT.settingsSaveFailed(describe(error)) });
         }
       });

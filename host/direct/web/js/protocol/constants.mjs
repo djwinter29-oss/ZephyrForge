@@ -32,15 +32,12 @@ export const RADIOS = Object.freeze({ WIFI: 1, BLE: 2 });
 export const CLOCKS_MHZ = Object.freeze([0, 80, 160, 240]);
 /** ZephyrForge report IDs; Report 11 is conditional on the benchmark capability. */
 export const REPORT = Object.freeze({
-  IDENTITY: 1, CONFIG: 2, TELEMETRY: 3, STORAGE: 10, BENCHMARK: 11, WIRELESS: 12, MEMORY: 13, CONTROL: 20,
+  IDENTITY: 1, CONFIG: 2, TELEMETRY: 3, STORAGE: 10, BENCHMARK: 11, WIRELESS: 12, MEMORY: 13,
+  SETTINGS_HEALTH: 14, CONTROL: 20,
 });
 /** Published status reports and how long each sample stays authoritative without a newer one. */
 export const REPORT_LIFETIME_MS = Object.freeze({
   [REPORT.TELEMETRY]: 750, [REPORT.STORAGE]: 1500, [REPORT.BENCHMARK]: 1500,
-});
-/** BLE snapshots allow for serialized, multi-characteristic ATT read rounds rather than USB Input delivery. */
-export const BLE_REPORT_LIFETIME_MS = Object.freeze({
-  [REPORT.TELEMETRY]: 3000, [REPORT.STORAGE]: 6000, [REPORT.BENCHMARK]: 6000,
 });
 /** Control result status byte. Values above PENDING are final. */
 export const RESULT = Object.freeze({ IDLE: 0, PENDING: 1, COMPLETED: 2 });

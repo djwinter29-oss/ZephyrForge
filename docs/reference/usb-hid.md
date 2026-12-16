@@ -3,8 +3,12 @@
 [Documentation](../README.md) / Reference / USB HID
 
 - [Discover the interface](#usb-interface-and-discovery)
-- [Find a report layout](#report-ids-and-ownership)
-- [Send a command and read its result](#report-id-20-control-command--result)
+- Reports: [identity](#report-id-1-device-identity--capabilities), [configuration](#report-id-2-board-configuration),
+  [telemetry](#report-id-3-board-telemetry), [storage](#report-id-10-storage-status),
+  [benchmark](#report-id-11-storage-benchmark-status), [wireless](#report-id-12-wireless-status),
+  [memory](#report-id-13-module-memory-inventory), [settings health](#report-id-14-boot-settings-health)
+- Control: [request and opcodes](#set-request), [wireless](#wireless-command-rules), [result](#get-result),
+  [resource arbitration](#resource-arbitration)
 - [Implement polling and validation](#host-polling-and-validation)
 - [Check compatibility](#compatibility-and-versioning)
 
@@ -14,8 +18,7 @@ For board setup rather than protocol implementation, start with [getting started
 
 This document is the project's USB HID specification for firmware and clients. It defines device discovery,
 report types and byte layouts, control requests and results, wireless staging, and client validation.
-The [Bluetooth LE specification](bluetooth-le.md) defines the separate BLE transport, which reuses the report
-payloads but has its own control envelope and authentication.
+The [Bluetooth LE specification](bluetooth-le.md) defines public device information; BLE does not carry management.
 
 The **device** is the board providing the HID interface; the **host** is the client reading reports and submitting
 commands. All sizes and offsets are in bytes. Payload sizes exclude the report ID. Multibyte integers are
@@ -65,6 +68,7 @@ the interface but do not replace validation of its product ID, report version, l
 | `11` | [Storage benchmark status](#report-id-11-storage-benchmark-status), optional | Input, read-only | Device publishes / host reads | 32 |
 | `12` | [Wireless status](#report-id-12-wireless-status) | Feature, read-only | Host reads | 48 |
 | `13` | [Module memory inventory](#report-id-13-module-memory-inventory) | Feature, read-only | Host reads | 16 |
+| `14` | [Boot settings health](#report-id-14-boot-settings-health) | Feature, read-only | Host reads | 2 |
 | `20` | [Control command & result](#report-id-20-control-command--result) | Feature, read/write | Host writes/reads | 68 |
 
 Report `0` is unused; unassigned IDs have no payload or padding. Feature `20` is the only writable report.
@@ -94,13 +98,15 @@ All current report layouts use version `1`, independently of firmware semantic v
 
 1. Read Feature `1` and validate product, layout, length, capabilities and SRAM accounting.
 2. Read Feature `2` for stored settings, reset cause and configured GPIOs.
-3. Monitor Input reports `3` and `10`, tracking freshness separately.
+3. Monitor Input report `3`. When storage capability bit 3 or 4 is set, also monitor report `10`, tracking
+   freshness separately. Without storage, report `10` remains readable but is not published periodically.
 4. Read and poll Feature `12` when wireless capability bit 7 is set.
 5. Submit operations through Feature `20` and read the matching result. Monitor Feature `12` for an admitted
    Wi-Fi test or scan; control completion does not mean association or scanning has finished.
 
 Monitor Report `11` only when capability bit 5 is set; it is absent otherwise.
 Read Feature `13` only when identity extension bit 0 advertises memory inventory.
+Read Feature `14` only when identity extension bit 1 advertises boot settings health.
 
 ## Report ID 1: Device identity & capabilities
 
@@ -116,7 +122,7 @@ Read after connection. Identity and capabilities remain stable for that boot.
 | 13 | 1 | `firmware_patch` | Firmware semantic-version patch |
 | 14 | 1 | `mcu` | `1` RP2040, `2` RP2350, `3` ESP32-S3, `4` retired, reserved; never reused, `5` STM32F411, `6` STM32H753 |
 | 15 | 1 | `board_model` | `0` unspecified; `1`-`8` per [board models](#board-models) |
-| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13` |
+| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13`, bit 1 Report `14` |
 | 17 | 1 | `capabilities` | Static capabilities and selected storage transport |
 | 18 | 4 | `ram_total_bytes` | Internal SRAM covered by reservation accounting, not free memory or PSRAM |
 | 22 | 4 | `ram_reserved_bytes` | Statically linked/reserved internal SRAM |
@@ -133,7 +139,7 @@ boards use the eight-byte unique ID of their flash chip.
 STM32 boards use the first eight SHA-256 digest bytes of the complete twelve-byte hardware UID returned by Zephyr
 (UID words 2, 1, 0 in big-endian byte order). This fingerprint is opaque, not the raw silicon UID or an
 authentication secret. Unassigned MCU values remain reserved.
-Clients MUST preserve the eight reported bytes for identity matching and BLE proofs.
+Clients MUST preserve the eight reported bytes for identity matching.
 Unknown MCU or board-model values MAY be retained for diagnostics, but MUST NOT be guessed or corrected.
 Each nonzero board model requires the MCU listed under [board models](#board-models); model `0` makes no board claim.
 
@@ -163,18 +169,19 @@ Exactly one storage capability is set in SD-enabled images; both bits are clear 
 Capability bit 6 independently advertises USB mass-storage ownership control; it is clear when MSC is omitted or
 its USB disk could not register at boot, in which case USB HID management continues without mass storage.
 Custom builds clear wireless bit 7 when both radios are omitted; Report `2` masks next-boot radio flags to services
-built into the image. Identity `capabilities_extension` bit 0 advertises Report `13`; other extension bits are
+built into the image. Identity `capabilities_extension` bits 0 and 1 advertise Reports `13` and `14`; other bits are
 reserved.
 Hosts also accept older firmware without RGB or memory inventory. Unassigned extension bits MUST be transmitted
 as zero and ignored by hosts. Firmware version is diagnostic information, not a substitute for capabilities.
-Hosts MUST NOT offer LED, settings-save, MSC or wireless operations whose capability bit is clear. Older images may
-advertise MSC only through Report `2` board flag bit 6.
+Hosts MUST NOT offer LED, settings-save, MSC or wireless operations whose capability bit is clear. Older images that
+advertise MSC only through Report `2` board flag bit 6 cannot be distinguished reliably from an MSC registration
+failure and are therefore not offered MSC control by current hosts.
 
 Bits 1 and 2 identify reboot and settings-save support. Bit 4 selects the six-signal native SDMMC layout of Report `2`;
 bit 3 selects its four-signal SPI layout. When both bits are clear, the image has no SD storage; Report `2` reports
 unassigned storage/card-detect pins and no MSC support, and opcode `3` is unsupported/error `4`.
 Neither storage bit alone implies USB mass-storage support.
-Report `2` board flag bit 6 advertises MSC ownership control.
+On current firmware, Report `2` board flag bit 6 mirrors MSC availability; Report `1` capability bit 6 is authoritative.
 Opcode `5` flag bit 0 returns Unsupported/error `4`.
 When bit 5 is clear, opcode `4` is also unsupported and Report `11` is unavailable.
 Likewise, opcode `1` without bit 0, opcode `5` without bit 2 and opcodes `6`-`12` without bit 7 return
@@ -244,14 +251,14 @@ Settings describe the next boot, while GPIOs describe configured board facts.
 | 3 | Wi-Fi enabled for next boot | Saved switch | Saved switch on W boards; clear on non-W |
 | 4 | BLE enabled for next boot | Saved switch | Clear |
 | 5 | Reserved | Clear | Clear |
-| 6 | Native USB MSC with explicit ownership handoff | Set when MSC and storage are built | Set when MSC and storage are built |
+| 6 | Native USB MSC with explicit ownership handoff | Set when MSC is available | Set when MSC is available |
 | 7 | Reserved | Zero | Zero |
 
 The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44. Pico boards
 report UART0 TX GPIO0 / RX GPIO1 and LED GPIO `255`. Card detect is active-low on Espressif boards and active-high
 on the Pico boards.
 STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO, with LED `255` and active-low card detect.
-STM32 board flags 0-5 and 7 are clear; bit 6 follows storage/MSC availability.
+For STM32, bit 0 follows storage, bit 2 is set, and bit 6 follows storage/MSC availability; bits 1, 3-5 and 7 are clear.
 GPIO values are signal numbers, not physical header positions. The
 [SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
 Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
@@ -272,7 +279,7 @@ see [boot settings](boot-settings.md#system-clock) for current defaults. Images 
 another profile. The SD profile does not promise a clock rate or performance.
 Pico and STM32 images accept only stored clock `0`, even when an opt-in writer is built.
 
-A successful opcode `5` returns verified saved settings and schedules reboot. During the 1000 ms grace period,
+A successful opcode `5` returns the accepted settings and schedules reboot. During the 1000 ms grace period,
 USB remains available for the result read. Hosts MUST NOT send a second reboot command or require a configuration
 read before disconnect; reread Feature `2` after reconnection.
 
@@ -391,8 +398,7 @@ See [SD storage](sd-storage.md) for mount lifecycle and data-safety rules.
 
 When capability bit 5 is set, Input `11` checks the retained benchmark snapshot nominally every 500 ms and publishes
 on change, with a nominal 1000 ms keepalive while unchanged. Its payload is 32 bytes (33 including USB
-report ID). When disabled it is absent from the USB descriptor;
-the BLE `000b` mirror reads empty. When enabled, authenticated BLE reads the same payload without the ID.
+report ID). When disabled it is absent from the USB descriptor.
 
 | Offset | Size | Field |
 | ---: | ---: | --- |
@@ -427,7 +433,6 @@ See [benchmark execution and timing](sd-storage.md#optional-storage-benchmark) f
 ## Report ID 12: Wireless status
 
 Read-only Feature `12` reports link, test, scan and staging state. Saved switches come from Feature `2`.
-BLE exposes the same payload through its [GATT layout](bluetooth-le.md#gatt-layout).
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
@@ -479,8 +484,7 @@ enable operations based on its old staging flags or scan state.
 ## Report ID 13: Module memory inventory
 
 This read-only Feature is available when Report `1` extension bit 0 (capability bit 8) is set.
-It has a 16-byte payload, or 17 bytes including the USB report ID. Authenticated BLE reads the same payload
-without the ID from characteristic `000d`. Hosts MUST NOT probe it on firmware without the advertisement;
+It has a 16-byte payload, or 17 bytes including the USB report ID. Hosts MUST NOT probe it on firmware without the advertisement;
 an advertised report that is absent or malformed is an explicit protocol error.
 
 | Offset | Size | Field |
@@ -503,18 +507,31 @@ settings capacity. The ESP32-S3 has no on-chip flash: N16R8 module flash is exte
 The Pico boards have no PSRAM; their flash capacity comes from the JEDEC ID of the board's external QSPI flash.
 STM32 boards have no PSRAM; internal flash capacity comes from the factory size register.
 
+## Report ID 14: Boot settings health
+
+When identity extension bit 1 is set, Feature `14` reports the outcome of loading settings at this boot:
+
+| Offset | Size | Meaning |
+| ---: | ---: | --- |
+| 0 | 1 | Layout version `1` |
+| 1 | 1 | `1` erased/defaults, `2` valid saved record, `3` flash read failed/defaults, `4` invalid record/defaults |
+
+Hosts MUST reject unknown values and MUST show unavailable for firmware that does not advertise this report.
+The source is a boot-time observation, not the current flash contents after a later save. It contains no credentials.
+See [boot settings](boot-settings.md) for recovery and persistence limits.
+
 ## Report ID 20: Control command & result
 
 Feature `20` carries reboot, MSC ownership, settings-save, credential-staging, Wi-Fi test and scan commands.
 SET submits one typed operation; GET returns the latest USB result. Both payloads are exactly 68 bytes
-(69 including the report ID). BLE uses a separate [control form](bluetooth-le.md#control-characteristic).
+(69 including the report ID).
 
 - [Encode a request](#set-request)
 - [Transfer USB drive ownership](#msc-command-rules)
 - [Start or cancel a storage benchmark](#benchmark-command-rules)
 - [Stage credentials, test Wi-Fi, or scan networks](#wireless-command-rules)
 - [Decode a result](#get-result)
-- [Check contention between USB and BLE commands](#cross-interface-resource-arbitration)
+- [Check resource arbitration](#resource-arbitration)
 
 ### SET request
 
@@ -538,7 +555,7 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 | `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-1 clock MHz; byte 2 SD profile `0`; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; bytes 4-63 zero |
 | `6` | Stage Wi-Fi SSID | `0` | Byte 0 length; bytes 1-32 raw SSID, length 1-32; remaining bytes zero. Length `0` clears network/password |
 | `7` | Stage Wi-Fi password | `0` | Byte 0 length; bytes 1-63 printable ASCII; remaining bytes zero. Length `0` selects open network, otherwise 8-63 |
-| `8` | Stage Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key |
+| `8` | Stage legacy Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key. Retained for compatibility; Bluetooth does not use it |
 | `9` | Test Wi-Fi | `0` | All zero |
 | `10` | Cancel test and discard staging | `0` | All zero |
 | `11` | Start Wi-Fi scan | `0` | All zero |
@@ -551,16 +568,15 @@ Hosts SHOULD warn when Feature `12` indicates staging or expiry.
 Opcode `5` accepts clocks `0`, `80`, `160`, `240` MHz, SD profile `0`, and only the Wi-Fi/BLE switch bits.
 Bits for radios omitted from the image must be zero; setting them returns Invalid/error `3`.
 Their saved policy is preserved for a later image that includes them. Save results include only built radios,
-matching Report `2`; BLE saves must preserve that reported mask.
+matching Report `2`.
 Switch bit 2 is invalid. Bit 0 returns Unsupported/error `4` before other save-argument validation.
 A 64-character hexadecimal raw Wi-Fi PSK is not supported.
 
 ### MSC command rules
 
-Report `1` capability bit 6 advertises MSC in current firmware. Report `2` board flag bit 6 also reports whether the
-selected board image includes MSC. Hosts may use Report `2` flag bit 6 as a fallback for older firmware that did
-not advertise the capability bit; hide MSC controls when neither report advertises it.
-Opcode `3` is USB-only; BLE returns Unsupported/error `4`.
+Report `1` capability bit 6 advertises MSC availability. Current firmware mirrors it in Report `2` board flag bit 6.
+Hosts must use the capability bit rather than the legacy board-flag fallback described above.
+Opcode `3` is USB-only.
 Images built without USB mass storage also return Unsupported/error `4`, even when SD storage is present.
 
 Enable requires an initialized card with valid geometry. Return requires the user's assertion that the operating
@@ -592,12 +608,12 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 ### Wireless command rules
 
-Credential staging, test and scan are USB-only; BLE has its restricted control form.
+Credential staging, test and scan are USB-only.
 Wireless capability does not imply that either radio is currently enabled or connected.
 The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` stage values in RAM; they do not write flash or reboot.
-Opcode `5` flag bit 1 commits staged wireless values with board settings in one verified flash save.
+Opcode `5` flag bit 1 commits staged wireless values with board settings in one save; changed records are verified.
 If unexpired staged values exist and bit 1 is clear, saving is Invalid/error `3`, detail `27`.
 If bit 1 is set after expiry, saving is Invalid with detail `20`; if no staging or expiry marker exists, detail `21`.
 With only an expiry marker and bit 1 clear, a successful settings-only save clears the marker and schedules reboot.
@@ -664,7 +680,7 @@ Unused bytes MUST be zero.
 For Invalid, Busy or Failed, `result_data[0]` is the detail, zero if none; bytes 1-62 are zero.
 For Unsupported, all result data is zero.
 
-Successful opcode `5`: bytes 0-1 verified clock MHz, byte 2 SD profile `0`, byte 3 saved Wi-Fi/BLE mask,
+Successful opcode `5`: bytes 0-1 accepted clock MHz, byte 2 SD profile `0`, byte 3 saved Wi-Fi/BLE mask,
 byte 4 commit mask (bit 0 SSID, bit 1 password, bit 2 Control key), bytes 5-62 zero.
 Commit mask is zero for settings-only saves.
 
@@ -707,10 +723,11 @@ Error enum: `0` none; `1` malformed flags/unused arguments; `2` missing confirma
 | `25` | Wi-Fi test active | Busy/error `5`, wireless commit `5` or opcodes `6`-`9`, `11` |
 | `26` | Wi-Fi scan active | Busy/error `5`, wireless commit `5` or opcodes `9`, `11`, `12` |
 | `27` | Staging exists but commit flag is clear | Invalid/error `3`, opcode `5` |
-| `28` | USB staging blocks BLE save/reboot | Busy/error `5`, BLE opcodes `2`, `5` |
-| `29` | Reset already scheduled | Busy/error `5`, opcodes `2`-`5` |
-| `30` | Settings write still in progress | Busy/error `5`, opcodes `2`-`11` |
-| `31`-`255` | Reserved | - |
+| `28` | Reserved legacy BLE staging conflict | Not returned by current firmware |
+| `29` | Reset already scheduled | Busy/error `5`, reset-blocked opcodes `1`-`11` |
+| `30` | Settings write still in progress | Reserved; current USB SETs are rejected before dispatch |
+| `31` | Save completed, but reboot scheduling failed | Failed/error `6`, opcode `5` |
+| `32`-`255` | Reserved | - |
 
 Details are zero for Idle, Pending, Completed and Unsupported. Report `12` has a separate Wi-Fi detail namespace.
 Report `11` separately uses execution error `10` for an unavailable firmware filesystem mount.
@@ -747,25 +764,29 @@ Validation follows these rules:
 
 Every valid-envelope request updates the USB result slot, including invalid and unsupported operations, except
 while a settings save is pending or its completed result has not yet been read. In those two states, SET is
-rejected at the USB transfer and leaves the result slot unchanged. GET continues to return Pending while writing;
+rejected at the USB transfer and leaves the result slot unchanged, including an immediate flash-work queue failure.
+GET continues to return Pending while writing;
 after completion it returns the final save result. That result remains in the slot until a later SET is accepted.
-BLE adds its own lock/proof checks and restrictions; see [BLE validation order](bluetooth-le.md#validation-order).
+Reading the final save result releases the SET admission gate; reading Pending does not release it.
 Hosts MUST reject unknown status/error values and impossible status/error/opcode combinations, not interpret
 them as success.
 
-For opcode `5`, Completed means settings passed flash readback verification and reset was scheduled. Failed/detail
-`31` means the settings were persisted but reset scheduling failed. Hosts MUST reconcile saved settings after an
-uncertain or failed save and MUST NOT replay opcode `5` when detail `31` is returned.
+For opcode `5`, Completed means the save completed and reset was scheduled. A changed record is written and verified
+by flash readback; settings identical to the last confirmed RAM copy cause no flash access. In particular, an
+unchanged save does not repair an erased or invalid record. Failed/detail `31` means save processing completed
+but reset scheduling failed; it also does not distinguish a verified write from an unchanged save.
+Hosts MUST reconcile saved settings after an uncertain or failed save and MUST NOT replay opcode `5` when detail
+`31` is returned. See [boot settings](boot-settings.md#saving) for durability and boot-source limitations.
 For opcode `2`, Completed means reset was scheduled, not that the host observed reboot.
-While an opcode `5` write is Pending, commands blocked by that write return Busy/detail `30`. After a successful
-opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and confirmation are still
-validated first. Diagnostic reads, including opcode `12`, remain available, and the reset deadline is not extended.
+After a successful opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and
+confirmation are still validated first. Read-only reports remain available during the write and after scheduling
+reset. Opcode `12` is a SET command, so it is rejected during a pending save or unread save result; after that
+gate is released it remains available until reset. Reads and opcode `12` do not extend the reset deadline.
 Failed reset scheduling leaves normal admission available; a failed flash write may still have changed flash as
 described in [boot settings](boot-settings.md#transactional-staging).
 For opcodes `9` and `11`, Completed means a test/scan was admitted; Feature `12` owns its outcome.
 
-USB and BLE have separate result slots and transaction IDs; neither replaces the other's result.
-Hosts MUST serialize commands per transport, use nonzero IDs `1`-`255`, and match both ID and opcode.
+Hosts MUST serialize commands, use nonzero IDs `1`-`255`, and match both ID and opcode.
 The device does not enforce ID uniqueness or deduplicate requests.
 A later valid-envelope command replaces that transport's result, and disconnect does not clear the stored slot;
 reset does. A matching ID after reconnect does not establish which client submitted it.
@@ -774,11 +795,9 @@ Timeout or disconnect can leave admission/outcome uncertain. Hosts MUST NOT auto
 or submit further writes on that transport until the uncertainty is resolved by result/device-state inspection.
 GET is non-destructive and never extends or restarts an operation.
 
-### Cross-interface resource arbitration
+### Resource arbitration
 
-USB and BLE callbacks use the same control dispatcher under one application mutex.
-Credential staging and wireless state are device-wide; result slots are transport-specific.
-BLE reboot/save returns Busy/detail `28` while unexpired USB staging exists.
+USB callbacks use the control dispatcher under one application mutex.
 USB wireless commit rejects active tests/scans; staging during a test is Busy.
 These conflicts are rejected, not silently queued for later.
 
@@ -801,7 +820,7 @@ LED controls require capability bit 0 and fresh telemetry with an available driv
 transmission, not optical verification. Color is volatile, starts Off, needs no settings save and is never replayed
 automatically after an uncertain command. LED requests are independent of storage ownership and benchmark activity.
 Benchmark writes require capability bit 5, USB transport and fresh benchmark/storage state.
-MSC requires Report `2` flag bit 6, USB transport and fresh, settled ownership status.
+MSC requires Report `1` capability bit 6, USB transport and fresh, settled ownership status.
 For settings-only save, leave flag bit 1 clear; for credential commit, set it explicitly.
 Verify the saved settings and commit mask in the completion result, reconnect to the same UID, and reread
 Features `1`, `2` and `12`.

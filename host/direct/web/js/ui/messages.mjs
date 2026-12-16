@@ -14,7 +14,7 @@ export const FIELDS = Object.freeze({
   "command-arguments": "command arguments", "control-request": "control request", "control-result": "control result",
   "transport-result": "transport result", "result-detail": "result detail",
   "completed-result-data": "completed result data", "result-data": "result data",
-  "device-selection": "device selection", "boot-settings": "boot settings",
+  "device-selection": "device selection", "boot-settings": "boot settings", "settings-health": "settings health",
   "control-key": "Control key (64 hex digits)",
 });
 
@@ -75,8 +75,7 @@ export const UI_TEXT = Object.freeze({
       + "verify the host cache is flushed.",
   /** @param {boolean} enabled */
   storageConfirm: enabled => enabled ? "Enable USB drive" : "I have safely ejected",
-  wirelessSaveWarning: "Wi-Fi and Bluetooth credentials are saved with these settings. Keep a copy of "
-    + "the Control key; it cannot be read back. Flash credentials are not encrypted.",
+  wirelessSaveWarning: "Wi-Fi credentials are not encrypted in flash.",
   /** @param {number | null} clock @param {boolean | null} wifiEnabled @param {boolean} bleEnabled */
   configurationProfile(clock, wifiEnabled, bleEnabled) {
     return `System clock: ${clock ? `${clock} MHz` : "Default"}.`
@@ -95,7 +94,6 @@ export const UI_TEXT = Object.freeze({
 /** @type {Readonly<Record<string, string | ((detail: unknown) => string)>>} */
 export const MESSAGES = Object.freeze({
   [REASON.COMMAND_BLOCKED]: "Command unavailable or previous outcome uncertain",
-  [REASON.USB_ONLY]: "This operation requires USB.",
   [REASON.CAPABILITY_UNAVAILABLE]: "Unavailable capability",
   [REASON.REBOOT_STORAGE]: "Fresh storage status required",
   [REASON.SETTINGS_STORAGE]: "Fresh storage status required before saving.",
@@ -184,19 +182,14 @@ export const MESSAGES = Object.freeze({
   [REASON.LIFETIME_INVALID]: "Firmware returned an invalid staged-credential lifetime",
   [REASON.SESSION_STORAGE]: "session storage is unavailable",
   [REASON.JOURNAL_IDENTITY]: "Invalid saved operation identity",
+  [REASON.JOURNAL_LEGACY_TRANSPORT]: "An older pending operation may have used Bluetooth. Direct cannot safely "
+    + "recover its result over USB; inspect the board before clearing the local recovery hold.",
   [REASON.JOURNAL_TRANSACTION]: "Invalid saved control transaction",
   [REASON.JOURNAL_LIFECYCLE]: "Invalid saved wireless lifecycle",
   [REASON.JOURNAL_KIND]: "Unknown saved operation kind",
   [REASON.WEBHID_UNAVAILABLE]: "WebHID is unavailable; use a supported browser on localhost or HTTPS",
-  [REASON.BLUETOOTH_UNAVAILABLE]: "Web Bluetooth is unavailable in this browser.",
   [REASON.USB_DISCONNECTED]: "USB device disconnected",
   [REASON.USB_CHANGED]: "USB connection changed",
-  [REASON.BLE_KEY_LENGTH]: "Control key must be 32 bytes",
-  [REASON.BLE_CHALLENGE]: "The board did not provide a fresh BLE challenge; reconnect and retry.",
-  [REASON.BLE_UNLOCK_REJECTED]: "The board rejected the unlock proof. Check the Control key or wait 2 s.",
-  [REASON.BLE_PROOF_REJECTED]: "The board rejected or rate-limited the proof. Check the Control key or wait 2 s.",
-  [REASON.BLE_FRAME]: "Request does not fit the 9-byte BLE control frame",
-  [REASON.BLE_RESULT_LENGTH]: "Expected exactly 9 BLE result bytes",
   [REASON.IO_TIMEOUT]: "Board I/O timeout; command outcome uncertain",
   [REASON.OPERATION_CANCELLED]: "Operation cancelled",
   [REASON.DEVICE_DISCONNECTED]: "Device disconnected",

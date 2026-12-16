@@ -364,23 +364,6 @@ await run("failed terminal reboot result releases the reboot gate without automa
   check(state.reboots === requests + 1, "failed command was replayed");
 });
 
-await run("replacement Control key cannot receive stale clipboard feedback", async () => {
-  const radio = page.querySelector("#settings-ble");
-  configureRadio(radio);
-  let complete;
-  const clipboard = { writeText: () => new Promise(resolve => { complete = resolve; }) };
-  Object.defineProperty(dashboardWindow.navigator, "clipboard", { configurable: true, value: clipboard });
-  page.querySelector("#ble-generate").click();
-  page.querySelector("#ble-copy").click();
-  check(typeof complete === "function", "clipboard operation did not start");
-  page.querySelector("#ble-generate").click();
-  const message = page.querySelector("#ble-status").textContent;
-  complete();
-  await new Promise(resolve => setTimeout(resolve, 0));
-  check(page.querySelector("#ble-status").textContent === message, "stale clipboard success replaced current feedback");
-  page.querySelector("#ble-cancel").click();
-});
-
 await run("clean-host Re-sync releases a lost reboot without replaying it", async () => {
   const state = dashboardWindow.sharedBrowserState;
   const el = id => page.querySelector(`#${id}`);
@@ -473,7 +456,7 @@ await run("testing another Wi-Fi network survives candidate polls and saves once
   check(el("reboot-control").disabled && el("settings-save").disabled, "successful Save lost its reboot obligation");
 });
 
-await run("malformed status preserves a key draft and cannot manufacture unknown-reboot recovery", async () => {
+await run("malformed status preserves a radio draft and cannot manufacture unknown-reboot recovery", async () => {
   const state = dashboardWindow.sharedBrowserState;
   const el = id => page.querySelector(`#${id}`);
   const refresh = () => page.dispatchEvent(new Event("visibilitychange"));
@@ -484,10 +467,8 @@ await run("malformed status preserves a key draft and cannot manufacture unknown
   refresh();
   await waitFor(() => !el("reboot-control").disabled, "connected status did not restore commands");
   const radio = el("settings-ble");
-  configureRadio(radio);
-  el("ble-generate").click();
-  const key = el("ble-secret").value;
-  el("ble-cancel").click();
+  radio.value = "1";
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
   state.rebootUncertain = true;
   el("reboot-control").click();
   el("confirm-reboot").click();
@@ -496,17 +477,16 @@ await run("malformed status preserves a key draft and cannot manufacture unknown
   refresh();
   await waitFor(() => el("status-message").textContent.includes("Status unavailable: Invalid status"),
     "malformed status was silently rendered as disconnected");
-  check(el("ble-secret").value === key, "invalid status erased the key draft");
+  check(radio.value === "1", "invalid status erased the radio draft");
   state.malformedStatus = null;
   refresh();
   await waitFor(() => !el("status-message").textContent.includes("Invalid status"), "valid status did not recover");
-  check(el("reboot-control").disabled && !el("command-resync").hidden && el("ble-secret").value === key,
+  check(el("reboot-control").disabled && !el("command-resync").hidden && radio.value === "1",
     "invalid status manufactured a disconnect or discarded uncertainty");
   state.rebootUncertain = false;
   state.connected.connected = false;
   refresh();
   await waitFor(() => el("connection-label").textContent === "Disconnected", "real disconnect was not observed");
-  check(el("ble-secret").value === "", "real disconnect did not clear the key");
   state.connected.connected = true;
   refresh();
   await waitFor(() => !el("reboot-control").disabled, "real reconnect did not release reboot recovery");
@@ -531,16 +511,14 @@ await run("wireless polls refresh clean settings and preserve conflicting drafts
   await waitFor(() => el("settings-wifi").value === "0", "clean form kept an obsolete Wi-Fi setting");
   check(el("settings-save").disabled, "baseline synchronization created a spurious draft");
   const radio = el("settings-ble");
-  configureRadio(radio);
-  el("ble-generate").click();
-  const key = el("ble-secret").value;
-  el("ble-cancel").click();
+  radio.value = "1";
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
   state.connected.wireless.ssid = "changed";
   state.connected.wireless.ssid_hex = "6368616e676564";
   refresh();
   await waitFor(() => el("wireless-summary").textContent.includes("configuration changed"),
     "changed authoritative settings did not expose a draft conflict");
-  check(el("ble-secret").value === key && radio.value === "1", "polling overwrote the local key draft");
+  check(radio.value === "1", "polling overwrote the local radio draft");
   check(el("settings-save").disabled && el("wireless-summary").textContent.includes("Discard wireless edits"),
     "conflicting draft can be saved without explicit recovery");
 });
@@ -608,31 +586,28 @@ await run("foreign staged credentials require cleanup and never join an unrelate
   refresh();
   await waitFor(() => !el("settings-wifi").disabled, "wireless baseline did not initialize");
   const ble = el("settings-ble");
-  configureRadio(ble);
-  el("ble-generate").click();
-  const key = el("ble-secret").value;
-  el("ble-cancel").click();
+  ble.value = "1";
+  ble.dispatchEvent(new Event("change", { bubbles: true }));
   Object.assign(state.connected.wireless, { ssid: "foreign", ssid_hex: "666f726569676e",
     ssid_staged: true, password_staged: true, pair_tested: true, test_generation: 9 });
   refresh();
   await waitFor(() => el("wireless-summary").textContent.includes("another client staged"),
     "foreign staging was not distinguished from saved configuration");
-  check(el("settings-save").disabled && el("ble-secret").value === key,
-    "foreign staging enabled Save or discarded the local key");
+  check(el("settings-save").disabled && ble.value === "1",
+    "foreign staging enabled Save or discarded the local radio draft");
   const wifi = el("settings-wifi");
   configureRadio(wifi);
   check(el("wifi-ssid").value !== "foreign", "foreign SSID became the saved baseline");
   el("wifi-cancel").click();
   await waitFor(() => !el("wifi-dialog").open, "foreign staging cleanup did not complete");
   refresh();
-  await waitFor(() => !el("settings-save").disabled, "cleanup did not release the unrelated key save");
+  await waitFor(() => !el("settings-save").disabled, "cleanup did not release the unrelated radio save");
+  const saves = state.settingsRequests.length;
   el("settings-save").click();
   el("confirm-configuration").click();
-  await waitFor(() => el("settings-note").textContent.includes("Settings saved"), "key-only save failed");
-  const request = state.wirelessRequests.at(-1);
-  check(request.ble_key === key, "cleanup discarded the locally generated key");
-  check(["ssid", "ssid_hex", "password", "test_id", "test_generation"].every(field => !(field in request)),
-    "unrelated key Save included temporary Wi-Fi credentials");
+  await waitFor(() => el("settings-note").textContent.includes("Settings saved"), "radio-only save failed");
+  check(state.settingsRequests.length === saves + 1 && (state.settingsRequests.at(-1).radios & 2),
+    "cleanup discarded the Bluetooth radio change");
 });
 
 const radioBaseline = async (missing = false) => {
@@ -674,7 +649,7 @@ await run("clock drafts preserve remotely updated radios and credentials", async
     check(el(`settings-${field}`).value === "80", "local edit was overwritten");
     check(!el("settings-save").disabled, "remote update manufactured a conflicting credential draft");
     el("settings-save").click();
-    check(el("configuration-dialog-wireless").textContent.includes("Control key: unchanged"),
+    check(el("configuration-dialog-wireless").textContent.includes("Wi-Fi credentials: unchanged"),
       "confirmation did not explain credential preservation");
     el("confirm-configuration").click();
     await waitFor(() => el("settings-note").textContent.includes("Settings saved"), "unrelated settings save failed");

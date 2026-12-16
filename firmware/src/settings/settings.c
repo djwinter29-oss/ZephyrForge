@@ -34,6 +34,7 @@ static struct settings saved;
 static struct boot_settings boot;
 static bool saving;
 static zf_settings_source_t source;
+static zf_settings_source_t boot_source;
 #if IS_ENABLED(CONFIG_ZF_SETTINGS_SAVE)
 static uint8_t save_record[ZF_SETTINGS_RECORD_SIZE];
 static zf_settings_save_done_t save_done;
@@ -160,9 +161,15 @@ void zf_settings_load(void)
 	} else if (decode(record, &loaded)) {
 		source = ZF_SETTINGS_SAVED;
 	} else {
+		bool erased = true;
+
+		for (size_t i = 0; i < sizeof(record); ++i) {
+			erased &= record[i] == 0xffu;
+		}
 		memset(&loaded, 0, sizeof(loaded));
-		source = ZF_SETTINGS_DEFAULTS;
+		source = erased ? ZF_SETTINGS_DEFAULTS : ZF_SETTINGS_INVALID;
 	}
+	boot_source = source;
 	saved = loaded;
 	staged = loaded;
 	boot.sysclk = loaded.sysclk;
@@ -179,6 +186,11 @@ void zf_settings_load(void)
 zf_settings_source_t zf_settings_source(void)
 {
 	return source;
+}
+
+zf_settings_source_t zf_settings_boot_source(void)
+{
+	return boot_source;
 }
 
 zf_sysclk_profile_t zf_settings_sysclk(void)

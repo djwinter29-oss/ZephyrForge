@@ -21,10 +21,8 @@ import { bindIdentityDetails } from "./sections/identity-details.mjs";
 import { boardTargetDescription } from "./dialogs/board-confirmation.mjs";
 
 /**
- * @typedef {{secure: boolean, hid: boolean, ble: boolean, now: () => number,
- *   clipboard: Pick<Clipboard, "writeText"> | null}} DashboardEnvironment
+ * @typedef {{secure: boolean, hid: boolean, now: () => number}} DashboardEnvironment
  * @typedef {{session: import("../board/session.mjs").BoardSession,
- *   selectTransport: (kind: "usb" | "ble") => import("../board/session.mjs").BoardSession,
  *   timers: ReturnType<typeof import("../timers.mjs").createTimerScope>,
  *   environment: DashboardEnvironment}} DashboardOptions
  */
@@ -33,19 +31,17 @@ import { boardTargetDescription } from "./dialogs/board-confirmation.mjs";
  * @brief Wire the dashboard DOM to a board session: subscribe to its domain store, send user intents to it, render.
  * @param {DashboardOptions} options Injected session, timers, intents and browser facts.
  */
-export function mountDashboard({ session, selectTransport, timers, environment }) {
+export function mountDashboard({ session, timers, environment }) {
   /** @param {string} id */
   const element = id => queryElement(`#${id}`);
   /** @param {string} id */
   const button = id => queryElement(`button#${id}`);
-  let client = session;
+  const client = session;
   let disposed = false;
   const ui = createUiStore();
   /** @param {Partial<import("../state/reducer.mjs").UiState>} changes */
   const setUi = changes => ui.dispatch({ type: "patch", changes });
   const renderStatus = createDashboardView();
-  const usbDialog = queryElement("dialog#usb-connection-dialog");
-  const bluetoothDialog = queryElement("dialog#bluetooth-connection-dialog");
   const recoveryDialog = queryElement("dialog#recovery-abandon-dialog");
   bindIdentityDetails(["product-information", "module-memory"].map(id => queryElement(`details#${id}`)));
   let wasConnected = client.state.connected;
@@ -56,14 +52,12 @@ export function mountDashboard({ session, selectTransport, timers, environment }
     refreshQueued = true;
     queueMicrotask(refresh);
   };
-  const bluetoothLink = () => client.state.link === "ble";
   /** @type {ReturnType<typeof bindWirelessForm>} */
   const wirelessForm = bindWirelessForm({
     supported: () => Boolean(client.state.hardware?.capabilities & CAP.WIRELESS),
-    settingsReady: () => !bluetoothLink() && canRun(client.state, "settings").allowed,
+    settingsReady: () => canRun(client.state, "settings").allowed,
     timerScope: timers,
     now: environment.now,
-    clipboard: environment.clipboard,
     ready: () => canRun(client.state, "wireless").allowed,
     scan: signal => client.scanWireless(signal),
     test: (settings, onProgress, signal) => client.testWireless(settings, onProgress, signal),
@@ -71,15 +65,7 @@ export function mountDashboard({ session, selectTransport, timers, environment }
     changed: () => setUi({ wireless_form_busy: wirelessForm.operationBusy() }),
   });
   ui.subscribe(scheduleRefresh);
-  let watched = null;
-  let unwatch = () => {};
-  /** Follow the session's domain store; a transport switch may hand over a session with a different store. */
-  const watch = () => {
-    if (watched === client.store) return;
-    unwatch();
-    watched = client.store;
-    unwatch = watched.subscribe(scheduleRefresh);
-  };
+  const unwatch = client.store.subscribe(scheduleRefresh);
   const operationDialogs = mountBoardOperationDialogs({
     getSession: () => client,
     run: operation => run(operation),
@@ -89,12 +75,6 @@ export function mountDashboard({ session, selectTransport, timers, environment }
     getSession: () => client,
     hasUnsavedChanges: () => ui.getState().settings_dirty || wirelessForm.dirty(),
     reportError: message => setUi({ action_error: message }),
-    setSession(session) {
-      client = session;
-      watch();
-      scheduleRefresh();
-    },
-    selectTransport,
     run: operation => run(operation),
   });
   const settingsDialogs = mountSettingsDialogs({
@@ -106,7 +86,6 @@ export function mountDashboard({ session, selectTransport, timers, environment }
     isDisposed: () => disposed,
   });
   const allDialogs = [...connectionDialogs, ...settingsDialogs.dialogs, ...operationDialogs.dialogs, recoveryDialog];
-  watch();
   /** Reset dashboard-only state after a disconnect, then render once. Performs no device I/O. */
   function refresh() {
     refreshQueued = false;
@@ -138,13 +117,13 @@ export function mountDashboard({ session, selectTransport, timers, environment }
     const wirelessReady = canRun(board, "wireless", viewModel.eligibility).allowed;
     renderStatus({ ...state, ...viewModel }, viewModel);
     renderControls(state, { eligibility: viewModel.eligibility, formBusy: view.wireless_form_busy,
-      settingsMessage: view.settings_message, bleName: client.deviceName, settingsDirty: view.settings_dirty,
+      settingsMessage: view.settings_message, settingsDirty: view.settings_dirty,
       wirelessDirty: wirelessForm.dirty(),
       wirelessSaveBlockReason: wirelessForm.saveBlockReason() }, environment);
     const abandon = button("recovery-abandon");
     abandon.hidden = !board.outcome_uncertain;
     abandon.disabled = Boolean(board.busy || board.wireless_busy);
-    wirelessForm.update(board, { wireless: wirelessReady, settings: !bluetoothLink() && settingsReady });
+    wirelessForm.update(board, { wireless: wirelessReady, settings: settingsReady });
   }
 
   async function run(operation) {

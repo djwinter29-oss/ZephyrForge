@@ -17,8 +17,7 @@ below unless a dashboard-specific difference is noted.
    boards; use **Rescan** and the board selector when needed.
 4. Confirm the model, serial, firmware version, and fresh telemetry before using controls.
 
-For Bluetooth, follow [wireless setup](wireless.md#bluetooth-le). For startup failures, check the
-[UART log](console.md#uart).
+For startup failures, check the [UART log](console.md#uart).
 
 ### Linux USB permissions
 
@@ -43,7 +42,9 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |
 
-Hover or focus Product for board/MCU details, or Module memory for SRAM/PSRAM reservations and flash capacity.
+Hover or focus Product for board/MCU details and boot settings health, or Module memory for SRAM/PSRAM reservations
+and flash capacity. An invalid settings record or flash read failure means the board started with defaults;
+inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap
 usage. Flash capacity is physical capacity, not free space.
 
@@ -66,15 +67,14 @@ become available merely because the physical board has that peripheral.
   [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
-- **Provision wireless:** USB only. Follow [Wi-Fi and Control-key provisioning](wireless.md);
-  BLE cannot stage credentials or change radio switches.
+- **Provision wireless:** follow [wireless setup](wireless.md).
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
 - **Set RGB color:** the Device information dropdown sends a volatile, low-intensity color request on supported
   boards. It needs a working reported driver and does not save a setting.
 - **Network diagnostics:** use an external client for optional [SSH diagnostics](console.md#ssh).
 
 Save confirmation identifies the board and summarizes boot/radio changes and whether credentials are unchanged,
-replaced, or erased. It may name the tested network but never displays passwords or Control keys. Return an
+replaced, or erased. It may name the tested network but never displays passwords. Return an
 exported card to firmware before saving or rebooting.
 
 Unsaved settings and wireless edits trigger a warning before being discarded. A board change invalidates pending
@@ -98,3 +98,5 @@ If controls remain blocked after reconnection, reload the page to reconcile with
 **Direct:** keep the originating tab open until recovery is resolved; its pending recovery does not carry to a new
 tab. **Abandon unresolved recovery…** clears only the local record after confirmation, not the board's state.
 Navigating away releases the board; returning through browser history starts disconnected with drafts cleared.
+Pending records from older Direct versions may have used Bluetooth, so Direct cannot safely match their results
+over USB. Inspect the board before explicitly clearing such a recovery hold.

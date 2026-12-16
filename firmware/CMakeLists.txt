@@ -111,13 +111,13 @@ endif()
 if(DEFINED zf_sysclk_max_profile)
   target_compile_definitions(app PRIVATE ZF_SYSCLK_MAX_PROFILE=${zf_sysclk_max_profile})
 endif()
-if(CONFIG_ZF_BLUETOOTH OR CONFIG_SOC_FAMILY_STM32)
+if(CONFIG_SOC_FAMILY_STM32)
   target_sources(app PRIVATE src/transport/sha256.c)
 endif()
 
 target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_driver.c
   src/wifi/wifi_policy.c src/wifi/wifi_scan_table.c)
-target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c src/transport/ble_auth.c)
+target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c)
 target_compile_definitions(app PRIVATE ZF_MCU=${zf_mcu} ZF_BOARD_MODEL=${zf_board})
 
 target_sources_ifdef(CONFIG_ZF_STORAGE app PRIVATE src/storage/storage_service.c src/storage/storage_media.c

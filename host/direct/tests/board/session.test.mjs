@@ -19,33 +19,31 @@ test("a disposed client ignores HID events and stops its expiry timer", async ()
   assert.equal(client.polling.receipts.get(3), receipt, "input reports no longer reach a disposed client");
 });
 
-test("the same board session consumes either peer transport without HID-shaped device APIs", async () => {
-  for (const kind of ["usb", "ble"]) {
-    const sent = [];
-    const transport = Object.assign(new EventTarget(), {
-      kind, available: true, autoReconnect: false, pollInterval: null, device: null,
-      async connect(_options, signal) { signal.throwIfAborted(); this.device = {}; return true; },
-      async disconnect() { this.device = null; },
-      async dispose() { await this.disconnect(); },
-      async writeReport(id, data, signal) { signal.throwIfAborted(); sent.push([id, [...data]]); },
-      async readReport(id, signal) {
-        signal.throwIfAborted();
-        if (id === 1) return identity();
-        if (id === 2) return config();
-        return result(sent.at(-1)[1][1], sent.at(-1)[1][2]);
-      },
-    });
-    const session = new BoardSession(transport,
-      { pendingStore: fakeConnection().pendingStore, wirelessPolling: false });
-    await session.connect();
-    transport.dispatchEvent(Object.assign(new Event("report"), { reportId: 3, data: telemetry() }));
-    transport.dispatchEvent(Object.assign(new Event("report"), { reportId: 10, data: storage() }));
-    await session.reboot(true);
-    assert.equal(session.state.link, kind);
-    assert.equal(session.state.freshness[3], "fresh");
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0][1][2], OP.REBOOT);
-    await session.disconnect();
-    session.dispose();
-  }
+test("the board session consumes a byte pipe without HID-shaped device APIs", async () => {
+  const sent = [];
+  const transport = Object.assign(new EventTarget(), {
+    kind: "usb", available: true, autoReconnect: false, pollInterval: null, device: null,
+    async connect(_options, signal) { signal.throwIfAborted(); this.device = {}; return true; },
+    async disconnect() { this.device = null; },
+    async dispose() { await this.disconnect(); },
+    async writeReport(id, data, signal) { signal.throwIfAborted(); sent.push([id, [...data]]); },
+    async readReport(id, signal) {
+      signal.throwIfAborted();
+      if (id === 1) return identity();
+      if (id === 2) return config();
+      return result(sent.at(-1)[1][1], sent.at(-1)[1][2]);
+    },
+  });
+  const session = new BoardSession(transport,
+    { pendingStore: fakeConnection().pendingStore, wirelessPolling: false });
+  await session.connect();
+  transport.dispatchEvent(Object.assign(new Event("report"), { reportId: 3, data: telemetry() }));
+  transport.dispatchEvent(Object.assign(new Event("report"), { reportId: 10, data: storage() }));
+  await session.reboot(true);
+  assert.equal(session.state.link, "usb");
+  assert.equal(session.state.freshness[3], "fresh");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1][2], OP.REBOOT);
+  await session.disconnect();
+  session.dispose();
 });

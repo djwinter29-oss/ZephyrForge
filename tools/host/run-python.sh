@@ -4,13 +4,13 @@
 set -euo pipefail
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
 	printf 'Usage: bash tools/host/run-python.sh [web|status|reboot] [OPTIONS]\n'
-	printf 'Refreshes the editable host/python install in build/zephyrforge, then runs zephyrforge (default: web).\n'
+	printf 'Refreshes the editable host/python install in .venv, then runs zephyrforge (default: web).\n'
 	printf 'Examples: run-python.sh web | run-python.sh web --serial SERIAL | run-python.sh status --device-path HID_PATH\n'
-	printf 'Environment: PYTHON (base interpreter, default python3), VENV_DIR (default build/zephyrforge).\n'
+	printf 'Environment: PYTHON (base interpreter, default python3), VENV_DIR (default project-root .venv).\n'
 	exit 0
 fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-venv="${VENV_DIR:-$root/build/zephyrforge}"
+venv="${VENV_DIR:-$root/.venv}"
 base="${PYTHON:-python3}"
 
 if ! command -v "$base" >/dev/null 2>&1; then
@@ -25,6 +25,10 @@ fi
 bin="$venv/bin"
 [[ -d "$venv/Scripts" ]] && bin="$venv/Scripts"
 if [[ ! -x "$bin/python" && ! -x "$bin/python.exe" ]]; then
+	if [[ -e "$venv" ]]; then
+		printf 'Error: %s exists but is not a usable Python venv; select another VENV_DIR.\n' "$venv" >&2
+		exit 1
+	fi
 	if command -v uv >/dev/null 2>&1; then
 		uv venv --seed --python "$base" "$venv"
 	else

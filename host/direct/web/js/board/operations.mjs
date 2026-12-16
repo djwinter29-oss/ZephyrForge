@@ -134,7 +134,7 @@ export class Operations {
    */
   async saveConfiguration({ settings, wireless }) {
     const s = this.session;
-    if (wireless && s.state.link === "usb") {
+    if (wireless) {
       return s.saveWireless({ ...wireless, wifi_enabled: Boolean(settings.radios & RADIOS.WIFI),
         ble_enabled: Boolean(settings.radios & RADIOS.BLE), board: settings });
     }

@@ -14,7 +14,8 @@ devices without this management API. For dashboard operation, use the
 
 ## Routes
 
-Both hosts serve the same routes and use snake_case JSON, bind to loopback, and require local request origins.
+Both hosts serve the same routes and use snake_case JSON and bind to loopback. For non-GET API requests, an `Origin`
+header, if present, must match the request's origin; requests without that header are accepted by this check.
 Status response fields and some representations differ by host; those differences are specified below.
 Board-scoped routes take `?board=ID` from `/api/boards`. Commands are serialized per board; an uncertain result
 blocks further writes until [explicit reconciliation](#errors-and-recovery).
@@ -30,7 +31,7 @@ blocks further writes until [explicit reconciliation](#errors-and-recovery).
 | `POST /api/msc` | Explicitly enable USB storage or return it after confirmed OS eject |
 | `POST /api/benchmark` | Explicitly start or cancel the temporary-file storage benchmark |
 | `POST /api/control/resync` | Explicitly reconcile an uncertain command outcome |
-| `POST /api/wireless` | Save Wi-Fi credentials, Control key and radio switches |
+| `POST /api/wireless` | Save Wi-Fi credentials and radio switches; legacy key fields remain compatible |
 | `POST /api/wireless/scan` | Scan for Wi-Fi networks |
 | `POST /api/wireless/test` | Test candidate credentials |
 | `POST /api/wireless/cancel` | Cancel a test and clear temporary credentials |
@@ -106,6 +107,7 @@ reference lists commonly consumed Python fields and their JSON types:
 | `hardware` | `ram_total_bytes`, `ram_reserved_bytes` | integer when supported; absent when unsupported |
 | `hardware` | `psram_total_bytes`, `psram_reserved_bytes` | integer or `null`; supported identities only |
 | `hardware` | `flash_total_bytes` | integer or `null`; supported identities only |
+| `hardware` | `boot_settings_source` | `erased`, `saved`, `read_error`, `invalid`, or `null` when unavailable |
 | `board_configuration` | `system_clock_mhz`, `sdcard_profile`, `radios`, `monitor_uart_index` | integer |
 | `board_configuration` | `monitor_uart_tx_gpio`, `monitor_uart_rx_gpio`, `led_gpio`, `card_detect_gpio` | integer |
 | `board_configuration` | `storage_gpios` | array of integers |
@@ -163,7 +165,8 @@ HTTP 409 because forced saves are unavailable.
 ```
 
 Success returns `{"settings":{"system_clock_mhz":240,"sdcard_profile":0,"radios":3}}`; the compatibility field
-`tcp_cli_enabled` may also be present. The firmware schedules a reboot after verifying the save.
+`tcp_cli_enabled` may also be present. The firmware schedules a reboot after the save completes.
+See [boot settings](boot-settings.md#saving) for changed and unchanged save behavior.
 
 ## Wireless
 
@@ -171,7 +174,8 @@ Success returns `{"settings":{"system_clock_mhz":240,"sdcard_profile":0,"radios"
 boolean `wifi_enabled` and `ble_enabled`, and a `board` object with the three required [settings fields](#settings). The
 booleans must match the corresponding bits in `board.radios`. Credentials are optional: send `ssid` or `ssid_hex`,
 `password`, and/or `ble_key` only for values to replace or clear. Omitted credentials are preserved by the endpoint;
-send both `ssid:""` and `password:""` to clear saved Wi-Fi credentials, or `ble_key:""` to clear the Control key.
+send both `ssid:""` and `password:""` to clear saved Wi-Fi credentials, or `ble_key:""` to clear a legacy Control key.
+The key field is retained for compatibility and is not used by current Bluetooth firmware.
 The dashboard applies a separate [credential-deletion policy](../guides/wireless.md#save-settings).
 `tcp_cli_enabled:false` is optional.
 
@@ -234,7 +238,7 @@ Follow the [SD handoff procedure](../guides/sd-card.md#export-or-return-a-card) 
 | Cancel | `{"start":false,"size_mib":0}`; cancellation requires zero size. |
 | Validation | Fields are strictly typed; extra fields or invalid values are HTTP 400. |
 | Response | HTTP 200 with `{"accepted":true}` means admitted, not completed. Poll `self_test` and `self_test_stale` for [Report 11](usb-hid.md#report-id-11-storage-benchmark-status). |
-| Errors and limits | Unavailable, stale, or busy admission is HTTP 409; transport errors are HTTP 503 and may need explicit resync. `self_test` is null when absent or stale; zero-duration throughput is null. Controls require capability bit 5 and detected storage; BLE is read-only. |
+| Errors and limits | Unavailable, stale, or busy admission is HTTP 409; transport errors are HTTP 503 and may need explicit resync. `self_test` is null when absent or stale; zero-duration throughput is null. Controls require capability bit 5 and detected storage. |
 
 Do not replay an uncertain start or cancel request. Read the
 [benchmark precautions](../guides/sd-card.md#run-a-benchmark) before starting.

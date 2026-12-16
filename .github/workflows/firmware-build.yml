@@ -78,6 +78,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Zephyr host prerequisites
+        run: |
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          apt_options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y \
+            python3 python3-venv git cmake ninja-build gperf device-tree-compiler make gcc g++ xz-utils wget
+
       - name: Use source commit timestamp for build dates
         run: echo "SOURCE_DATE_EPOCH=$(git -C zephyrforge show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
 
@@ -85,6 +93,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash zephyrforge/tools/firmware/build.sh --board "$BOARD" --storage "$STORAGE"
+
+      - name: Configure manual Pico W examples
+        if: matrix.board == 'pico_w' && matrix.storage == 'sd-spi'
+        run: |
+          sdk="$(sed -n 's/^ZEPHYR_SDK_INSTALL_DIR:[^=]*=//p' "$FIRMWARE_BUILD/CMakeCache.txt")"
+          test -n "$sdk"
+          printf 'CONFIG_WHD_WIFI_COUNTRY="WHD_COUNTRY_UNITED_STATES"\n' > "$RUNNER_TEMP/pico-country.conf"
+          for profile in sdmmc sd_spi; do
+            zephyrforge/.venv/bin/python -m west build --cmake-only -b rpi_pico/rp2040/w zephyrforge/firmware \
+              -d "$RUNNER_TEMP/pico-w-$profile" -- \
+              -DZEPHYR_SDK_INSTALL_DIR="$sdk" \
+              -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
+              -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay"
+          done
 
       - name: Check settings writer selection
         run: |
@@ -133,7 +155,7 @@ jobs:
              title: "ESP32-S3 without LED and telemetry sensors"}
           - {args: "--board esp32s3 --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
           - {args: "--board esp32s3 --with ssh-shell --with uart-shell
-                    --ssh-authorized-key zephyrforge/firmware/tests/native/ssh-shell/authorized.pem",
+                    --ssh-authorized-key zephyrforge/firmware/ztests/native/ssh-shell/authorized.pem",
              title: "ESP32-S3 with SSH and UART diagnostics (test public key)"}
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led
                     --without cpu-load --without temperature --without settings-save",
@@ -155,6 +177,14 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      - name: Install Zephyr host prerequisites
+        run: |
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          apt_options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y \
+            python3 python3-venv git cmake ninja-build gperf device-tree-compiler make gcc g++ xz-utils wget
 
       - name: Use source commit timestamp for build dates
         run: echo "SOURCE_DATE_EPOCH=$(git -C zephyrforge show -s --format=%ct HEAD)" >> "$GITHUB_ENV"

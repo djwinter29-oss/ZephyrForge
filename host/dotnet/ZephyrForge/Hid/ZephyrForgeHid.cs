@@ -102,9 +102,13 @@ internal sealed class ZephyrForgeHid : IHidClient
     private HardwareInfoResponse ReadHardwareInfo()
     {
         var hardware = HidProtocol.ParseIdentityReport(readFeature(HidProtocol.IdentityReportId, HidProtocol.IdentityFeatureSize));
-        return hardware.MemoryReportSupported
-            ? HidProtocol.ParseMemoryInventory(readFeature(HidProtocol.MemoryReportId, HidProtocol.MemoryPayloadSize + 1), hardware)
-            : hardware;
+        if (hardware.MemoryReportSupported)
+            hardware = HidProtocol.ParseMemoryInventory(
+                readFeature(HidProtocol.MemoryReportId, HidProtocol.MemoryPayloadSize + 1), hardware);
+        if (hardware.SettingsHealthSupported)
+            hardware = HidProtocol.ParseSettingsHealth(
+                readFeature(HidProtocol.SettingsHealthReportId, HidProtocol.SettingsHealthPayloadSize + 1), hardware);
+        return hardware;
     }
 
     public BoardConfigurationResponse ReadConfiguration()
@@ -174,8 +178,7 @@ internal sealed class ZephyrForgeHid : IHidClient
 
     public void SetMsc(bool enabled, bool confirmEjected)
     {
-        if ((Configuration().BoardFlags & HidProtocol.BoardFlagMsc) == 0)
-            throw new BoardStateException("USB mass storage is unavailable on this firmware");
+        EnsureCapability(HidProtocol.CapabilityMsc, "USB mass storage");
         if (!enabled && !confirmEjected)
             throw new ArgumentException("Safely eject the USB drive before confirming return to firmware");
         var arguments = new byte[64];

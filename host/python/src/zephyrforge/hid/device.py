@@ -27,6 +27,7 @@ from ..reports.models import (
 )
 from ..reports import (
     CAP_LED,
+    CAP_MSC,
     CAP_WIRELESS,
     ControlOpcode,
     ProtocolError,
@@ -56,8 +57,10 @@ from ..reports import (
     parse_control_result_report,
     parse_status_report,
 )
-from ..reports.common import MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID
-from ..reports.identity import parse_memory_inventory_report
+from ..reports.common import (
+    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID, SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE,
+)
+from ..reports.identity import parse_memory_inventory_report, parse_settings_health_report
 from ..reports.common import SELF_TEST_REPORT_ID, BoardConflict, is_object_dict, validate_settings
 from ..reports.common import CAP_SELF_TEST
 from ..reports.storage import parse_benchmark_report
@@ -221,6 +224,9 @@ class ZephyrForgeHid:
             identity["psram_total_bytes"] = inventory["psram_total_bytes"]
             identity["psram_reserved_bytes"] = inventory["psram_reserved_bytes"]
             identity["flash_total_bytes"] = inventory["flash_total_bytes"]
+        if identity["supported"] is True and identity["settings_health_supported"]:
+            health = self._device.get_feature_report(SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE + 1)
+            identity["boot_settings_source"] = _parse_report(parse_settings_health_report, health)
         self.identity = identity
         if self._expected_serial_number and identity.get("supported"):
             serial_number = identity.get("serial_number")
@@ -312,9 +318,7 @@ class ZephyrForgeHid:
         self._require_open()
         if type(enabled) is not bool or type(confirm_ejected) is not bool:
             raise ValueError("MSC ownership and confirmation must be boolean")
-        configuration = self.configuration or self.read_configuration()
-        if not configuration["board_flags"] & 0x40:
-            raise BoardConflict("USB mass storage is unavailable on this firmware")
+        self._require(CAP_MSC, "USB mass storage is unavailable on this firmware")
         if not enabled and not confirm_ejected:
             raise ValueError("Safely eject the USB drive before confirming return to firmware")
         command = build_control_command_report(

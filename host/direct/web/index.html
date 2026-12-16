@@ -35,7 +35,7 @@ Copyright (c) 2026 Ji Dong
   <main>
     <section class="page-heading">
       <div>
-        <p class="eyebrow">USB HID · authenticated Bluetooth LE</p>
+        <p class="eyebrow">USB HID</p>
         <h1>Dashboard</h1>
       </div>
     </section>
@@ -59,8 +59,6 @@ Copyright (c) 2026 Ji Dong
           </label>
           <button class="button button-secondary" id="usb-open" type="button"
             aria-haspopup="dialog">USB</button>
-          <button class="button button-secondary" id="bluetooth-open" type="button"
-            aria-haspopup="dialog">Bluetooth</button>
         </div>
       </div>
       <div class="identity" role="group" aria-label="Hardware identity">
@@ -71,6 +69,7 @@ Copyright (c) 2026 Ji Dong
           <dl>
             <div><dt>Board</dt><dd id="board-model">--</dd></div>
             <div><dt>MCU</dt><dd id="board-mcu">--</dd></div>
+            <div><dt>Boot settings</dt><dd id="boot-settings-source">--</dd></div>
           </dl>
         </div>
       </details>
@@ -121,7 +120,6 @@ Copyright (c) 2026 Ji Dong
           <select id="direct-settings-ble" disabled>
             <option value="1">Enabled</option>
             <option value="0">Disabled</option>
-            <option value="configure">Configure…</option>
           </select>
         </label>
       </div>
@@ -231,8 +229,7 @@ Copyright (c) 2026 Ji Dong
       </p>
       <p class="configuration-warning" id="configuration-board-target"></p>
       <p class="configuration-warning" id="direct-configuration-wireless-warning" hidden>
-        Wi-Fi and Bluetooth credentials are saved with these settings. Keep a copy of the Control key; it cannot be read
-        back. Flash credentials are not encrypted.
+        Wi-Fi credentials saved in flash are not encrypted.
       </p>
       <div class="dialog-actions">
         <button class="button button-cancel" id="cancel-configuration" type="button" autofocus>Cancel</button>
@@ -292,19 +289,6 @@ Copyright (c) 2026 Ji Dong
       <button class="button button-secondary" id="usb-connection-close" type="button">Close</button>
     </div>
   </dialog>
-  <dialog class="confirmation-dialog wireless-dialog" id="bluetooth-connection-dialog"
-    aria-labelledby="bluetooth-connection-title">
-    <h2 id="bluetooth-connection-title">Connect through Bluetooth</h2>
-    <p>Scan uses this computer's Bluetooth adapter and opens the browser's nearby-device picker. Bluetooth runs only on
-      boards with a saved control key; enter that key to connect.</p>
-    <label for="direct-ble-control-key">Control key
-      <input id="direct-ble-control-key" type="password" maxlength="64" autocomplete="off" spellcheck="false"></label>
-    <p id="bluetooth-connection-status" role="status" aria-live="polite"></p>
-    <div class="dialog-actions">
-      <button class="button" id="bluetooth-scan" type="button">Scan for boards</button>
-      <button class="button button-secondary" id="bluetooth-connection-close" type="button">Close</button>
-    </div>
-  </dialog>
   <dialog class="confirmation-dialog wireless-dialog" id="direct-wifi-dialog"
     aria-labelledby="direct-wifi-dialog-title">
     <h2 id="direct-wifi-dialog-title">Connect to Wi-Fi</h2>
@@ -322,20 +306,6 @@ Copyright (c) 2026 Ji Dong
       <button class="button" id="direct-wifi-connect" type="button">Test connection</button>
       <button class="button button-secondary" id="direct-wifi-cancel" type="button">Cancel</button>
     </div>
-  </dialog>
-  <dialog class="confirmation-dialog wireless-dialog" id="direct-ble-dialog"
-    aria-labelledby="direct-ble-dialog-title">
-    <h2 id="direct-ble-dialog-title">Bluetooth access</h2>
-    <p>Generate a new key and save it with Board configuration. The key authenticates control commands; it does not
-      encrypt the Bluetooth connection. The board cannot show a saved key again.</p>
-    <label for="direct-ble-secret">New control key
-      <input id="direct-ble-secret" type="password" readonly autocomplete="off"></label>
-    <div class="dialog-actions">
-      <button class="button button-secondary" id="direct-ble-generate" type="button">Generate key</button>
-      <button class="button button-secondary" id="direct-ble-copy" type="button" disabled>Copy key</button>
-      <button class="button button-secondary" id="direct-ble-cancel" type="button">Close</button>
-    </div>
-    <p id="direct-ble-status" role="status" aria-live="polite"></p>
   </dialog>
 </body>
 </html>

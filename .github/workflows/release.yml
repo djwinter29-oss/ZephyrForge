@@ -44,7 +44,7 @@ jobs:
           else
             test "$RELEASE_REF_TYPE" = tag
           fi
-          version=$(bash tools/firmware/release-version.sh "$RELEASE_TAG")
+          version=$(bash tools/release/release-version.sh "$RELEASE_TAG")
           if [ "$EVENT_NAME" = push ]; then
             source_sha=$(git rev-parse "$RELEASE_TAG^{commit}")
             if [ "$source_sha" != "$GITHUB_SHA" ]; then
@@ -99,7 +99,7 @@ jobs:
       - name: Verify installed wheel and bundled dashboard
         env:
           VERSION: ${{ needs.validate-tag.outputs.version }}
-        run: bash tools/release/check-wheel.sh
+        run: bash host/python/tests/check-wheel.sh
 
       - name: Attach Python wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

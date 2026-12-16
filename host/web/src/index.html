@@ -67,6 +67,7 @@ Copyright (c) 2026 Ji Dong
             <dl>
               <div><dt>Board</dt><dd id="board-model">--</dd></div>
               <div><dt>MCU</dt><dd id="board-mcu">--</dd></div>
+              <div><dt>Boot settings</dt><dd id="boot-settings-source">--</dd></div>
             </dl>
           </div>
         </details>
@@ -222,8 +223,6 @@ Copyright (c) 2026 Ji Dong
               <option value="0">Disabled</option>
             </select>
           </label>
-          <button class="button button-secondary" id="ble-configure" type="button"
-            aria-describedby="wireless-summary" disabled>Configure Bluetooth</button>
         </div>
       </div>
       <p id="wireless-summary" role="status" aria-live="polite"></p>
@@ -254,8 +253,7 @@ Copyright (c) 2026 Ji Dong
         Stop external traffic first.
       </p>
       <p class="configuration-warning" id="configuration-wireless-warning" hidden>
-        Wi-Fi and Bluetooth credentials are saved with these settings. Keep a copy of the Control key; it cannot be read
-        back. Flash credentials are not encrypted.
+        Wi-Fi credentials saved in flash are not encrypted.
       </p>
       <p class="configuration-warning" id="configuration-draft-warning" hidden>
         Untested Wi-Fi details are local only and will not be sent. They will be lost when the board reboots.
@@ -299,7 +297,7 @@ Copyright (c) 2026 Ji Dong
     aria-describedby="board-switch-warning board-switch-current board-switch-next board-switch-error">
     <h2 id="board-switch-title">Discard unsaved changes and switch boards?</h2>
     <p class="configuration-warning" id="board-switch-warning">
-      Unsaved configuration and wireless edits, including any newly generated Control key, will be discarded.
+      Unsaved configuration and wireless edits will be discarded.
     </p>
     <p id="board-switch-current"></p>
     <p id="board-switch-next"></p>
@@ -331,24 +329,6 @@ Copyright (c) 2026 Ji Dong
         aria-describedby="recovery-help" hidden>Re-sync</button>
       <button class="button button-secondary" id="wifi-cancel" type="button" aria-describedby="wifi-status">Cancel</button>
     </div>
-  </dialog>
-  <dialog class="confirmation-dialog wireless-dialog" id="ble-dialog" aria-labelledby="ble-dialog-title"
-    aria-describedby="ble-readiness">
-    <h2 id="ble-dialog-title">Bluetooth control key</h2>
-    <p class="configuration-warning" id="ble-readiness" role="status" aria-live="polite" hidden></p>
-    <p>Generate a new key, copy it to a safe location, and save it with Boot configuration.
-      The key authenticates control commands; it does not
-      encrypt the Bluetooth connection. The board cannot show a saved key again.</p>
-    <label for="ble-secret">New control key
-      <input id="ble-secret" type="password" readonly autocomplete="off"></label>
-    <div class="dialog-actions">
-      <button class="button button-secondary" id="ble-generate" type="button" aria-describedby="ble-status">
-        Generate key</button>
-      <button class="button button-secondary" id="ble-copy" type="button" aria-describedby="ble-status" disabled>
-        Copy key</button>
-      <button class="button button-secondary" id="ble-cancel" type="button">Close</button>
-    </div>
-    <p id="ble-status" role="status" aria-live="polite"></p>
   </dialog>
 </body>
 </html>

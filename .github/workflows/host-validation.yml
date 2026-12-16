@@ -33,34 +33,33 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Install Python host package and test tools
-        run: python -m pip install --disable-pip-version-check --no-input --editable host/python -r host/python/tests/requirements.txt
+        run: |
+          python tools/devenv/setup.py
+          python -c 'import os, pathlib; print(pathlib.Path(os.environ["GITHUB_WORKSPACE"]) /
+          ".venv" / ("Scripts" if os.name == "nt" else "bin"))' >> "$GITHUB_PATH"
 
       - name: Run Python host tests
         run: python -m unittest discover -s host/python/tests -v
 
       - name: Check firmware hardware-runner safety without hardware
-        run: python -m unittest discover -s firmware/tests/hardware -v
+        run: python -m unittest discover -s tests/hardware -v
 
-      - name: Check firmware tooling without hardware
+      - name: Run firmware LED startup test
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
-        run: |
-          python -m pip install --disable-pip-version-check --no-input -r tests/tools/requirements.txt
-          python -m unittest discover -s tests/tools -v
+        run: python -m unittest discover -s tests/firmware -v
 
       - name: Type-check Python host
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
         working-directory: host/python
         run: |
           pyright
-          pyright ../../firmware/tests/hardware/run.py
+          pyright ../../tests/hardware/run.py
 
       - name: Verify installed Python wheel
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
         run: |
           SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 bash tools/release/build-wheel.sh
-          python -m venv build/wheel-check
-          build/wheel-check/bin/python -m pip install dist/*.whl
-          build/wheel-check/bin/python -I tools/check_python_wheel.py
+          VERSION=0.0.0 bash host/python/tests/check-wheel.sh
 
       - name: Setup Node.js
         if: matrix.python == '3.12'
@@ -120,8 +119,9 @@ jobs:
 
       - name: Install browser test dependencies
         run: |
-          python -m pip install --disable-pip-version-check --no-input --editable host/python \
-            -r host/direct/tests/browser/requirements.txt -r host/web/tests/browser/requirements.txt
+          python tools/devenv/setup.py
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+          . .venv/bin/activate
           python -m playwright install --with-deps chromium
 
       - name: Run Direct browser checks
@@ -130,34 +130,8 @@ jobs:
       - name: Run shared dashboard browser checks
         run: python host/web/tests/browser/run.py
 
-  firmware-unit:
-    name: Firmware unit tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Ruby
-        uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
-        with:
-          ruby-version: "3.3"
-
-      - name: Install Ceedling
-        run: gem install ceedling --version 1.2.3
-
-      - name: Run Ceedling
-        run: |
-          ceedling test:all
-          ceedling --mixin '={project: {build_root: build/ceedling-sd-spi}, defines: {test: [CONFIG_SPI_SDHC=1, CONFIG_ZF_STORAGE_BENCHMARK=1]}}' test:test_report_builder test:test_control
-          ceedling --mixin '={project: {build_root: build/ceedling-no-msc}, defines: {test: [CONFIG_ZF_USB_MSC=0]}}' test:test_report_builder test:test_control
-          ceedling --mixin '={project: {build_root: build/ceedling-benchmark-12000}, defines: {test: [ZF_BENCHMARK_CHUNK_SIZE=12000]}}' test:test_benchmark_engine
-          ceedling --mixin '={project: {build_root: build/ceedling-benchmark-32764}, defines: {test: [ZF_BENCHMARK_CHUNK_SIZE=32764]}}' test:test_benchmark_engine
-
   wifi-native:
-    name: Firmware runtime and lifecycle tests
+    name: Firmware unit and native tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -174,57 +148,65 @@ jobs:
 
       - name: Install Zephyr host prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y cmake ninja-build gperf device-tree-compiler
+          test -r /etc/apt/sources.list.d/ubuntu.sources
+          apt_options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y \
+            cmake ninja-build gperf device-tree-compiler
 
       - name: Initialize Zephyr workspace
         run: |
-          python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary=:all: \
-            -r zephyrforge/tools/firmware/bootstrap.lock
-          python -m pip install --disable-pip-version-check --no-input --require-hashes --no-build-isolation \
-            -r zephyrforge/tools/firmware/requirements.lock
+          python zephyrforge/tools/devenv/setup.py
+          echo "$GITHUB_WORKSPACE/zephyrforge/.venv/bin" >> "$GITHUB_PATH"
+          . zephyrforge/.venv/bin/activate
           west init -l zephyrforge
           west update --narrow -o=--depth=1
+          python zephyrforge/tools/devenv/setup.py --workspace "$PWD"
 
-      - name: Run native firmware runtime and lifecycle tests
+      - name: Run firmware unit and native tests
         run: |
           export ZEPHYR_BASE="$PWD/zephyr"
-          bash zephyrforge/tools/firmware/apply-zephyr-patches.sh "$ZEPHYR_BASE"
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/runtime \
+          bash zephyrforge/tools/firmware/internal/apply-zephyr-patches.sh "$ZEPHYR_BASE"
+          ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
+            -T zephyrforge/firmware/ztests/portable -T zephyrforge/firmware/ztests/boards \
+            -T zephyrforge/firmware/ztests/report -T zephyrforge/firmware/ztests/control \
+            -p native_sim/native/64 --inline-logs \
+            -O build/twister-portable
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/runtime \
             -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-runtime/zephyr/zephyr.exe --flash_in_ram
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/usb-publication \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-publication \
             -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-publication/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/ble-gatt \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/ble-gatt \
             -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ble-gatt/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/ssh-shell \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/ssh-shell \
             -d build/native-ssh-shell -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ssh-shell/zephyr/zephyr.exe --flash_in_ram
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/filesystem-benchmark \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/filesystem-benchmark \
             -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-filesystem-benchmark/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/usb-msc \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-msc \
             -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-msc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/wifi \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi \
             -d build/native-wifi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/wifi-esp32 \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
             -d build/native-wifi-esp32 -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-esp32/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/wifi-recovery \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-recovery \
             -d build/native-wifi-recovery -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-recovery/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-board \
             -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-board-spi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-board \
             -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
             -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
           build/native-stm32-board-sdmmc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/native/stm32-disk \
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-disk \
             -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-disk/zephyr/zephyr.exe
 
@@ -244,4 +226,6 @@ jobs:
           python-version: "3.12"
 
       - name: Check documentation
-        run: python tools/check_docs.py
+        run: |
+          python tests/docs/check_docs.py
+          python -m unittest discover -s tests/docs -v

@@ -49,7 +49,7 @@ export function memoryInventory() {
   return report;
 }
 
-export function fakeConnection({ capabilities, moduleMemory, ...options } = {}) {
+export function fakeConnection({ capabilities, moduleMemory, settingsHealth, ...options } = {}) {
   const reads = [];
   const sent = [];
   const saved = new Map();
@@ -68,9 +68,11 @@ export function fakeConnection({ capabilities, moduleMemory, ...options } = {}) 
       if (id === 1) {
         const report = identity(capabilities);
         if (moduleMemory) report[16] = 1;
+        if (settingsHealth) report[16] |= 2;
         return report;
       }
       if (id === 13) return moduleMemory;
+      if (id === 14) return settingsHealth;
       if (id === 2) return config();
       if (id === 12) { const status = new Uint8Array(48); status[0] = 1; return status; }
       const request = sent.at(-1);

@@ -117,14 +117,10 @@ export function createSettingsWorkflow({
         : credentials.wifi === "replace"
           ? `replace with tested network “${wireless.testedNetworkName() ?? ""}”`
           : "erase saved credentials";
-      const bleAction = credentials.ble === "preserve" ? "unchanged"
-        : credentials.ble === "replace" ? "replace with the new key" : "erase saved key";
       element("configuration-dialog-wireless").textContent =
-        `${radioChanges} Wi-Fi credentials: ${wifiAction}; Control key: ${bleAction}.`;
+        `${radioChanges} Wi-Fi credentials: ${wifiAction}.`;
       const warnings = [];
-      if (credentials.ble === "replace")
-        warnings.push("Copy the new Control key before saving; the board cannot show it again.");
-      if (credentials.wifi === "replace" || credentials.ble === "replace")
+      if (credentials.wifi === "replace")
         warnings.push("Credentials stored in flash are not encrypted.");
       wirelessWarning.textContent = warnings.join(" ");
       wirelessWarning.hidden = !warnings.length;

@@ -42,7 +42,7 @@ typedef struct {
 	uint8_t reset_cause; /**< Boot-sampled reset reason in the management wire enum. */
 	bool card_detect_available; /**< A physical card-present GPIO is allocated. */
 	uint8_t card_detect_gpio; /**< Board card-present input, valid when allocated. */
-	bool msc_supported; /**< Native USB mass-storage class is enabled. */
+	bool msc_supported; /**< USB mass-storage ownership control is available. */
 	bool led_available; /**< Addressable RGB LED is allocated in hardware configuration. */
 	uint8_t led_gpio; /**< LED data pin, valid when allocated. */
 	uint8_t storage_gpios[6]; /**< Native CLK/CMD/DAT0-DAT3 or SPI SCK/MOSI/MISO/CS/255/255. */
@@ -116,6 +116,8 @@ typedef struct {
 void zf_report_encode_identity(const zf_identity_t *identity, uint8_t out[ZF_IDENTITY_SIZE]);
 /** Encode the boot memory inventory; unavailable components have zero wire values. */
 void zf_report_encode_memory(const zf_memory_inventory_t *memory, uint8_t out[ZF_MEMORY_SIZE]);
+/** Encode the boot settings source using the ZF_SETTINGS_HEALTH_* values. */
+void zf_report_encode_settings_health(uint8_t source, uint8_t out[ZF_SETTINGS_HEALTH_SIZE]);
 /** Encode Feature 2 from a saved-configuration snapshot. */
 void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SIZE]);
 /** Encode Feature 3 from a telemetry snapshot. */

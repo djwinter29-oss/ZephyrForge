@@ -7,8 +7,8 @@
  * descriptor-declared request facts (protocol/opcodes.mjs), never credentials; anything else fails closed.
  */
 import { buildControlRequest, decodeControlResult } from "../protocol/codec.mjs";
-import { CAP, CONFIG_FLAGS, OP, REPORT, RESULT } from "../protocol/constants.mjs";
-import { allowedOnLink, hasExactKeys, inRange, OPCODES } from "../protocol/opcodes.mjs";
+import { CAP, OP, REPORT, RESULT } from "../protocol/constants.mjs";
+import { hasExactKeys, inRange, OPCODES } from "../protocol/opcodes.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
 import { commandBlocked, commandPending } from "../state/selectors.mjs";
 import { withTimeout } from "../timers.mjs";
@@ -34,7 +34,7 @@ const UNCONFIRMED = { [OP.SCAN_ENTRY]: REASON.SCAN_MISMATCH };
 
 /**
  * @typedef {object} CommandSession
- * @property {import("../state/reducer.mjs").DashboardState & {link: "usb" | "ble"}} state
+ * @property {import("../state/reducer.mjs").DashboardState} state
  * @property {{generation: number, reconnectUid: string | null}} connection
  * @property {{expireReports: () => void, invalidate: (ids?: number[]) => void}} polling
  * @property {{wirelessOperation: symbol | null}} operations
@@ -55,11 +55,11 @@ export const createCommandFailure = (result, includeDetail = true) => new BoardE
   ...includeDetail ? { detail: result.detail } : {} });
 
 /**
- * @brief Validate one version-2 journal record exactly; @return the record, or throw.
+ * @brief Validate one version-3 USB journal record exactly; @return the record, or throw.
  * @param {import("../state/reducer.mjs").PendingOperation} record
  */
 export function validatePendingOperation(record) {
-  if (!record || record.version !== 2 || !isUid(record.uid)) throw new BoardError(REASON.JOURNAL_IDENTITY);
+  if (!record || record.version !== 3 || !isUid(record.uid)) throw new BoardError(REASON.JOURNAL_IDENTITY);
   if (record.kind === "control") {
     const request = record.request;
     const descriptor = OPCODES[request?.opcode];
@@ -92,7 +92,10 @@ export function defaultPendingStore() {
 export function loadPendingOperation(store) {
   if (!store) throw new BoardError(REASON.SESSION_STORAGE);
   const raw = store.getItem(PENDING_OPERATION_KEY);
-  return raw ? validatePendingOperation(JSON.parse(raw)) : null;
+  if (!raw) return null;
+  const record = JSON.parse(raw);
+  if (record?.version === 2) throw new BoardError(REASON.JOURNAL_LEGACY_TRANSPORT);
+  return validatePendingOperation(record);
 }
 
 /**
@@ -148,10 +151,10 @@ export class Commands {
     const uid = s.state.hardware?.serial_number ?? s.connection.reconnectUid;
     if (request) {
       if (!isUid(uid)) throw new BoardError(REASON.JOURNAL_IDENTITY);
-      savePendingOperation(this.pendingStore, { version: 2, kind: "control", uid, request });
+      savePendingOperation(this.pendingStore, { version: 3, kind: "control", uid, request });
     } else if (wireless) {
       if (!isUid(uid)) throw new BoardError(REASON.JOURNAL_IDENTITY);
-      savePendingOperation(this.pendingStore, { version: 2, kind: "wireless-lifecycle", uid, ...wireless });
+      savePendingOperation(this.pendingStore, { version: 3, kind: "wireless-lifecycle", uid, ...wireless });
     } else savePendingOperation(this.pendingStore, null);
   }
 
@@ -197,7 +200,6 @@ export class Commands {
    */
   async command(opcode, options = {}) {
     const s = this.session;
-    if (!allowedOnLink(s.state.link, opcode, options.flags ?? 0)) throw new BoardError(REASON.USB_ONLY);
     if (this.queue) throw new BoardError(REASON.QUEUE_BUSY);
     const args = options.args ? Array.from(options.args) : undefined;
     const signal = options.signal ? AbortSignal.any([s.connectionSignal, options.signal]) : s.connectionSignal;
@@ -226,8 +228,7 @@ export class Commands {
     if (!hardware) throw new BoardError(REASON.COMMAND_BLOCKED);
     const descriptor = OPCODES[opcode];
     const bit = descriptor?.capability ?? 0;
-    const legacyMsc = opcode === OP.MSC && ((s.state.settings?.board_flags ?? 0) & CONFIG_FLAGS.MSC);
-    if (bit && !(hardware.capabilities & bit) && !legacyMsc) {
+    if (bit && !(hardware.capabilities & bit)) {
       throw new BoardError(REASON.CAPABILITY_UNAVAILABLE);
     }
     const transaction = this.transaction % 255 + 1;
@@ -298,7 +299,7 @@ export class Commands {
       if (signal.aborted || device !== s.device || generation !== s.connection.generation) {
         throw new BoardError(REASON.OUTCOME_UNCERTAIN);
       }
-      const result = decodeControlResult(report, { ble: s.state.link === "ble" });
+      const result = decodeControlResult(report);
       if (result.transaction_id === request.transaction_id && result.opcode === request.opcode
         && result.status > RESULT.PENDING) return result;
       await s.sleep(50, signal);

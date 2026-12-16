@@ -4,7 +4,7 @@
 
 ZephyrForge offers optional UART diagnostics and an authenticated SSH shell on Wi-Fi-capable images with a
 dedicated SSH key partition. Both are disabled by default. USB HID remains mandatory dashboard management;
-SSH does not replace USB HID or BLE authorization.
+SSH is for diagnostics, not dashboard management.
 
 The plaintext TCP shell and its browser relays have been removed. Use an ordinary SSH client, not the dashboard,
 for network diagnostics.

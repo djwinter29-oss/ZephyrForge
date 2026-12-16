@@ -14,6 +14,7 @@ from zephyrforge.reports import (
     build_control_command_report,
     parse_status_report,
 )
+from zephyrforge.reports.common import BoardConflict
 from zephyrforge_tests.support.hid_fixtures import (
     configuration,
     control_result,
@@ -46,6 +47,20 @@ class HidEnumerationTests(unittest.TestCase):
 
 
 class HidDeviceTests(unittest.TestCase):
+    def test_settings_health_is_read_only_when_advertised(self):
+        client = self.connection()
+        client._expected_serial_number = None
+        report = bytearray(identity_report())
+        report[17] = 2
+        client._device.feature_reports = {1: [report], 14: [bytes((14, 1, 3))]}
+        self.assertEqual("read_error", client.read_info()["boot_settings_source"])
+        client._device.feature_reports = {1: [identity_report()]}
+        self.assertIsNone(client.read_info()["boot_settings_source"])
+        self.assertEqual((1, 27), client._device.last_get)
+        client._device.feature_reports = {1: [report], 14: [bytes((14, 1, 5))]}
+        with self.assertRaises(ProtocolError):
+            client.read_info()
+
     def test_identity_reads_only_advertised_memory_inventory_and_rejects_bad_reports(self):
         client = self.connection()
         client._expected_serial_number = None
@@ -292,6 +307,7 @@ class HidDeviceTests(unittest.TestCase):
 
     def test_msc_validates_confirmation_and_sends_exact_hid_requests(self):
         client = self.connection()
+        client.identity["capabilities"] |= 0x40
         client.configuration = None
         config = bytearray(configuration())
         config[14] = 0x45
@@ -307,6 +323,13 @@ class HidDeviceTests(unittest.TestCase):
         client._device.feature_reports[20] = [control_result(opcode=3, transaction=2)]
         client.set_msc(False, True)
         self.assertEqual(client._device.sent[1], bytes([20, 1, 2, 3, 1]) + bytes(64))
+
+    def test_msc_rejects_board_flag_without_runtime_capability(self):
+        client = self.connection()
+        client.configuration = {"board_flags": 0x40}
+        with self.assertRaises(BoardConflict):
+            client.set_msc(True)
+        self.assertEqual(client._device.sent, [])
 
     def connection(self, reports=None):
         return make_hid_client(reports)

@@ -29,6 +29,7 @@ static const report_descriptor_t reports[] = {
 	{ZF_REPORT_IDENTITY, ZF_IDENTITY_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
 	{ZF_REPORT_CONFIG, ZF_CONFIG_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
 	{ZF_REPORT_MEMORY, ZF_MEMORY_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
+	{ZF_REPORT_SETTINGS_HEALTH, ZF_SETTINGS_HEALTH_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
 	{ZF_REPORT_TELEMETRY, ZF_TELEMETRY_SIZE, ZF_MANAGEMENT_REPORT_INPUT},
 	{ZF_REPORT_STORAGE, ZF_STORAGE_SIZE, ZF_MANAGEMENT_REPORT_INPUT},
 #if IS_ENABLED(CONFIG_ZF_STORAGE_BENCHMARK)
@@ -96,6 +97,7 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		zf_config_t config = {0};
 
 		zf_board_config_snapshot(&config);
+		config.msc_supported = zf_storage_msc_available();
 		zf_app_lock();
 		config.stored_clock_mhz = zf_sysclk_profile_mhz(zf_settings_sysclk());
 		/* Boards without radios still load the default switches; they are never advertised. */
@@ -110,6 +112,15 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		zf_board_memory_snapshot(&memory);
 		zf_report_encode_memory(&memory, out);
 		return ZF_MEMORY_SIZE;
+	}
+	case ZF_REPORT_SETTINGS_HEALTH: {
+		zf_settings_source_t source;
+
+		zf_app_lock();
+		source = zf_settings_boot_source();
+		zf_app_unlock();
+		zf_report_encode_settings_health((uint8_t)source, out);
+		return ZF_SETTINGS_HEALTH_SIZE;
 	}
 	case ZF_REPORT_TELEMETRY: {
 		uint8_t colour;

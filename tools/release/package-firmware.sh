@@ -138,13 +138,13 @@ devicetree_hash="$(build_value DEVICETREE_SHA256)"
 python_lock_hash="$(build_value PYTHON_TOOLING_LOCK_SHA256)"
 patch_set_hash="$(build_value PATCH_SET_SHA256)"
 dependency_inputs_hash="$(build_value DEPENDENCY_INPUTS_SHA256)"
-requirements_hash="$(build_value REQUIREMENTS_LOCK_SHA256)"
-release_inputs_verified="$(build_value RELEASE_INPUTS_VERIFIED)"
+requirements_hash="$(build_value PYTHON_REQUIREMENTS_SHA256)"
+release_inputs_verified="$(build_value SOURCE_SDK_INPUTS_VERIFIED)"
 compiler="$(build_value COMPILER)"
 compiler_version="$(build_value COMPILER_VERSION)"
 west_version="$(build_value WEST_VERSION)"
 sdk_version="$(build_value SDK_VERSION)"
-version_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../firmware" && pwd)/release-version.sh"
+version_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-version.sh"
 if ! bash "$version_helper" "v$firmware_version" >/dev/null 2>&1; then
   printf 'Error: unsupported firmware version in build identity snapshot: %s.\n' "$build_identity" >&2
   exit 1
@@ -168,7 +168,7 @@ if [[ "${ZEPHYRFORGE_RELEASE_BUILD:-0}" == 1 ||
   if [[ "$source_dirty" != false || "$release_inputs_verified" != true ||
     "$(git -C zephyrforge rev-parse HEAD)" != "$source_commit" ||
     -n "$(git -C zephyrforge status --porcelain)" ]]; then
-    printf 'Error: release packages require clean matching source and verified release inputs.\n' >&2
+    printf 'Error: release packages require clean matching source and verified source and SDK inputs.\n' >&2
     exit 1
   fi
 fi
@@ -192,7 +192,7 @@ for input in \
   "$FIRMWARE_BUILD/zephyr/zephyr.dts:$devicetree_hash" \
   "$FIRMWARE_BUILD/python-tooling.lock:$python_lock_hash" \
   "$FIRMWARE_BUILD/dependency-inputs.json:$dependency_inputs_hash" \
-  "zephyrforge/tools/firmware/requirements.lock:$requirements_hash"; do
+  "zephyrforge/tools/devenv/requirements.txt:$requirements_hash"; do
   path="${input%:*}"
   expected="${input##*:}"
   if [[ ! -s "$path" || "$(sha256sum "$path" | awk '{print $1}')" != "$expected" ]]; then
@@ -220,7 +220,7 @@ cp "$FIRMWARE_BUILD/west-manifest.yml" "$FIRMWARE_BUILD/python-tooling.lock" "$s
 cp "$FIRMWARE_BUILD/zephyr/.config" "$staging/build-inputs/zephyr.config"
 cp "$FIRMWARE_BUILD/zephyr/zephyr.dts" "$staging/build-inputs/zephyr.dts"
 cp "$build_identity" "$staging/build-inputs/BUILD-RECEIPT.txt"
-cp "$FIRMWARE_BUILD/dependency-inputs.json" zephyrforge/tools/firmware/requirements.lock "$staging/build-inputs/"
+cp "$FIRMWARE_BUILD/dependency-inputs.json" zephyrforge/tools/devenv/requirements.txt "$staging/build-inputs/"
 inventory_args=(--inputs "$FIRMWARE_BUILD/dependency-inputs.json" --workspace "$PWD"
   --board "$board" --storage "$STORAGE" --config "$config"
   --sdk "$(dirname "$(dirname "$(dirname "$(dirname "$compiler")")")")"
@@ -229,7 +229,7 @@ inventory_args=(--inputs "$FIRMWARE_BUILD/dependency-inputs.json" --workspace "$
 if "$release_build"; then
   inventory_args+=(--strict)
 fi
-python3 "$(dirname "${BASH_SOURCE[0]}")/component-inventory.py" "${inventory_args[@]}"
+python3 "$(dirname "${BASH_SOURCE[0]}")/internal/component-inventory.py" "${inventory_args[@]}"
 for component in "${components[@]}"; do
   find "$component" -name .git -prune -o -type f \
     \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \
@@ -252,8 +252,9 @@ sed -n '1,/\*\//p' modules/fs/fatfs/ff.c > "$staging/licenses/fatfs-LICENSE"
     "$devicetree_hash" "$python_lock_hash"
   printf 'Zephyr patch set SHA-256: %s\nCompiler: %s\nwest: %s\nZephyr SDK: %s\n' \
     "$patch_set_hash" "$compiler_version" "$west_version" "$sdk_version"
-  printf 'Dependency inputs SHA-256: %s\nRequirements lock SHA-256: %s\nRelease inputs verified: %s\n' \
+  printf 'Dependency inputs SHA-256: %s\nPython requirements SHA-256: %s\nSource and SDK inputs verified: %s\n' \
     "$dependency_inputs_hash" "$requirements_hash" "$release_inputs_verified"
+  printf 'Python packages are unpinned and not authenticated by these checks.\n'
   if [[ "$board" == esp32s3 ]]; then
     printf 'Board: esp32s3_devkitc/esp32s3/procpu\nModule: ESP32-S3-WROOM-1-N16R8\n'
   else

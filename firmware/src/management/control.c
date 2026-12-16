@@ -27,9 +27,8 @@ typedef struct {
 	uint8_t data[63]; /**< Outcome detail and payload; data[0] is the wire detail byte. */
 } result_t;
 
-/** Normalized control request from either transport before execution. */
+/** Normalized USB control request before execution. */
 typedef struct {
-	bool ble; /**< True for the BLE transport: envelope-restricted opcodes and a zero-flags save. */
 	uint8_t transaction_id; /**< Nonzero request transaction echoed into the result. */
 	uint8_t opcode; /**< Wire opcode, already range-checked by the dispatcher. */
 	uint8_t flags; /**< Wire flags byte: confirm, forced-save and commit bits. */
@@ -37,13 +36,11 @@ typedef struct {
 } request_t;
 
 static result_t usb_result;
-static result_t ble_result;
 static zf_credential_stage_t stage;
 /** Reset-class work that blocks later state-changing commands. */
 typedef enum {
 	PENDING_NONE, /**< No save or reboot outstanding. */
 	PENDING_SAVE_USB, /**< USB-requested settings write in flight; its result goes to the USB slot. */
-	PENDING_SAVE_BLE, /**< BLE-requested settings write in flight; its result goes to the BLE slot. */
 	PENDING_REBOOT, /**< Reboot scheduled; only reads remain useful. */
 } pending_t;
 
@@ -71,30 +68,27 @@ typedef struct {
 	uint8_t radio; /**< ZF_WIRELESS_* radio that must be built, or zero. */
 	uint8_t flags; /**< Flag bits accepted before the handler runs; others are Malformed. */
 	uint8_t args_used; /**< Leading argument bytes the handler reads; the rest must be zero. */
-	bool ble_allowed; /**< Opcode is accepted over BLE. */
-	bool proof_required; /**< BLE requests need a Control-key proof. */
 } opcode_policy_t;
 
 /* Save and staging frame their own fields so their established error precedence is preserved. */
 static const opcode_policy_t opcode_policy[ZF_OP_SCAN_ENTRY + 1] = {
-	[ZF_OP_LED] = {led, ZF_CAP_LED, 0, 0, 1, true, false},
-	[ZF_OP_REBOOT] = {reboot, ZF_CAP_REBOOT, 0, FLAG_CONFIRM, 0, true, true},
-	[ZF_OP_MSC] = {msc, ZF_CAP_MSC, 0, FLAG_CONFIRM, 1, false, true},
-	[ZF_OP_BENCHMARK] = {benchmark, ZF_CAP_BENCHMARK, 0, 0, 5, false, true},
-	[ZF_OP_SAVE] = {save, ZF_CAP_SETTINGS, 0, 0xFFu, ARGS_SIZE, true, true},
-	[ZF_OP_STAGE_SSID] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, ARGS_SIZE, false, true},
-	[ZF_OP_STAGE_PASSWORD] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, ARGS_SIZE, false, true},
-	[ZF_OP_STAGE_KEY] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_BLE, 0, ARGS_SIZE, false, true},
-	[ZF_OP_TEST_WIFI] = {test_wifi, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0, false, true},
-	[ZF_OP_CANCEL_TEST] = {cancel_wifi_test, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0, false, true},
-	[ZF_OP_SCAN] = {start_wifi_scan, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0, false, true},
-	[ZF_OP_SCAN_ENTRY] = {scan_entry, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 3, false, true},
+	[ZF_OP_LED] = {led, ZF_CAP_LED, 0, 0, 1},
+	[ZF_OP_REBOOT] = {reboot, ZF_CAP_REBOOT, 0, FLAG_CONFIRM, 0},
+	[ZF_OP_MSC] = {msc, ZF_CAP_MSC, 0, FLAG_CONFIRM, 1},
+	[ZF_OP_BENCHMARK] = {benchmark, ZF_CAP_BENCHMARK, 0, 0, 5},
+	[ZF_OP_SAVE] = {save, ZF_CAP_SETTINGS, 0, 0xFFu, ARGS_SIZE},
+	[ZF_OP_STAGE_SSID] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, ARGS_SIZE},
+	[ZF_OP_STAGE_PASSWORD] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, ARGS_SIZE},
+	[ZF_OP_STAGE_KEY] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_BLE, 0, ARGS_SIZE},
+	[ZF_OP_TEST_WIFI] = {test_wifi, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0},
+	[ZF_OP_CANCEL_TEST] = {cancel_wifi_test, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0},
+	[ZF_OP_SCAN] = {start_wifi_scan, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0},
+	[ZF_OP_SCAN_ENTRY] = {scan_entry, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 3},
 };
 
 void zf_control_init(void)
 {
 	memset(&usb_result, 0, sizeof(usb_result));
-	memset(&ble_result, 0, sizeof(ble_result));
 	zf_credential_stage_reset(&stage);
 	test_pending = false;
 	pending = PENDING_NONE;
@@ -143,14 +137,13 @@ static bool reject_if_wifi_busy(result_t *result, bool scan_conflicts)
 	return false;
 }
 
-/** Keep transport and feature admission in one descriptor table. */
+/** Keep feature admission in one descriptor table. */
 static bool capable(const request_t *request)
 {
 	const opcode_policy_t *policy = &opcode_policy[request->opcode];
 
 	return policy->capability != 0 && (ZF_CAPABILITIES & policy->capability) != 0 &&
-	       (policy->radio == 0 || (ZF_RADIO_MASK & policy->radio) != 0) &&
-	       (!request->ble || policy->ble_allowed);
+	       (policy->radio == 0 || (ZF_RADIO_MASK & policy->radio) != 0);
 }
 
 /** Map a platform admission result: zero Completed, -EBUSY Busy, any other error Failed. */
@@ -183,8 +176,6 @@ static void reboot(const request_t *request, result_t *result, int64_t now_ms)
 		return;
 	} else if (zf_storage_in_use()) {
 		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_CONFLICT);
-	} else if (request->ble && zf_credential_stage_active(&stage)) {
-		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_USB_STAGED);
 	} else if (zf_board_schedule_reboot() != 0) {
 		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 	} else {
@@ -230,13 +221,10 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 
 static void save_written(int err)
 {
-	bool usb;
-
 	zf_app_lock();
-	usb = pending == PENDING_SAVE_USB;
 	pending = PENDING_NONE;
-	save_complete(usb ? &usb_result : &ble_result, err, save_commit_mask);
-	usb_save_result_unread = usb_save_result_unread || usb;
+	save_complete(&usb_result, err, save_commit_mask);
+	usb_save_result_unread = true;
 	zf_app_unlock();
 }
 
@@ -251,11 +239,11 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	int err;
 
 	(void)now_ms;
-	if (!request->ble && (request->flags & SAVE_FLAG_FORCED)) {
+	if (request->flags & SAVE_FLAG_FORCED) {
 		finish(result, ZF_STATUS_UNSUPPORTED, ZF_ERROR_CAPABILITY, 0);
 		return;
 	}
-	if ((request->flags & ~(request->ble ? 0u : SAVE_FLAG_COMMIT)) || !zero(request->args + 4, ARGS_SIZE - 4)) {
+	if ((request->flags & ~SAVE_FLAG_COMMIT) || !zero(request->args + 4, ARGS_SIZE - 4)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
 		return;
 	}
@@ -271,15 +259,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_CONFLICT);
 		return;
 	}
-	if (request->ble && zf_credential_stage_active(&stage)) {
-		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_USB_STAGED);
-		return;
-	}
 	if (commit && reject_if_wifi_busy(result, true)) {
-		return;
-	}
-	if (request->ble && radios != (zf_settings_radios() & ZF_RADIO_MASK)) {
-		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 		return;
 	}
 	if (commit) {
@@ -309,16 +289,17 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		return;
 	}
 	finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
-	pending = request->ble ? PENDING_SAVE_BLE : PENDING_SAVE_USB;
+	pending = PENDING_SAVE_USB;
 	save_commit_mask = commit_mask;
 	err = zf_settings_save_async(save_written);
 	if (err == ZF_SETTINGS_SAVE_UNCHANGED) {
 		pending = PENDING_NONE;
 		save_complete(result, 0, commit_mask);
-		usb_save_result_unread = usb_save_result_unread || !request->ble;
+		usb_save_result_unread = true;
 	} else if (err != 0) {
 		pending = PENDING_NONE;
 		save_complete(result, err, commit_mask);
+		usb_save_result_unread = true;
 	}
 }
 
@@ -566,48 +547,6 @@ void zf_control_usb_get(uint8_t out[ZF_CONTROL_SIZE])
 {
 	encode(&usb_result, out, sizeof(usb_result.data));
 	usb_save_result_unread = false;
-}
-
-bool zf_control_ble_envelope(const uint8_t *request, size_t size)
-{
-	return size == ZF_BLE_CONTROL_SIZE && request[0] == 1 && request[1] != 0;
-}
-
-bool zf_control_ble_execute(const uint8_t request[ZF_BLE_CONTROL_SIZE], int64_t now_ms)
-{
-	request_t normalized = {
-		.ble = true,
-	};
-
-	if (pending == PENDING_SAVE_BLE) {
-		return false;
-	}
-	zf_control_tick(now_ms);
-	normalized.transaction_id = request[1];
-	normalized.opcode = request[2];
-	normalized.flags = request[3];
-	memcpy(normalized.args, request + 4, ZF_BLE_CONTROL_SIZE - 4);
-	execute(&normalized, &ble_result, now_ms);
-	/* The BLE result carries only four data bytes. */
-	memset(ble_result.data + 4, 0, sizeof(ble_result.data) - 4);
-	zf_app_wakeup();
-	return true;
-}
-
-void zf_control_ble_get(uint8_t out[ZF_BLE_CONTROL_SIZE])
-{
-	encode(&ble_result, out, ZF_BLE_CONTROL_SIZE - 5);
-}
-
-bool zf_control_ble_proof_required(uint8_t opcode)
-{
-	return opcode > ZF_OP_SCAN_ENTRY || opcode_policy[opcode].capability == 0 ||
-	       !opcode_policy[opcode].ble_allowed || opcode_policy[opcode].proof_required;
-}
-
-bool zf_control_ble_busy(void)
-{
-	return pending == PENDING_SAVE_BLE;
 }
 
 void zf_control_tick(int64_t now_ms)

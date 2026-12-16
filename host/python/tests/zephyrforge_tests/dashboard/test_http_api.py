@@ -232,8 +232,11 @@ class WebTests(unittest.TestCase):
         page = client.get("/").get_data(as_text=True)
         self.assertNotIn("/ble/", page)
         for radio in ("wifi", "ble"):
-            self.assertIn(f'id="{radio}-configure"', page)
-            self.assertIn(f'id="{radio}-dialog"', page)
+            self.assertIn(f'id="settings-{radio}"', page)
+        self.assertIn('id="wifi-configure"', page)
+        self.assertIn('id="wifi-dialog"', page)
+        self.assertNotIn('id="ble-configure"', page)
+        self.assertNotIn('id="ble-dialog"', page)
 
     def test_forced_save_is_refused_and_false_confirmation_is_a_normal_save(self):
         monitor = FakeMonitor()

@@ -66,6 +66,32 @@ test("pending control transactions survive a page reload and reconcile without r
   await restored.disconnect();
 });
 
+test("legacy pending operations cannot be matched against the USB result slot", async () => {
+  const { device, hid, sent, pendingStore } = fakeConnection();
+  const key = "zephyrforge.direct.pending-operation";
+  const legacy = JSON.stringify({ version: 2, kind: "control", uid: "0102030405060708",
+    request: { transaction_id: 1, opcode: OP.REBOOT } });
+  pendingStore.setItem(key, legacy);
+  let resultReads = 0;
+  const receive = device.receiveFeatureReport;
+  device.receiveFeatureReport = async id => {
+    if (id === 20) resultReads++;
+    return receive(id);
+  };
+  const client = new BoardSession(new HidTransport(hid), { pendingStore });
+  await client.connect();
+  assert.equal(client.state.outcome_uncertain, true);
+  assert.match(describe(client.state.error), /may have used Bluetooth/);
+  assert.equal(resultReads, 0);
+  assert.equal(pendingStore.getItem(key), legacy);
+  await assert.rejects(client.command(OP.SCAN));
+  assert.equal(sent.length, 0);
+  client.abandonRecovery();
+  assert.equal(pendingStore.getItem(key), null);
+  assert.equal(client.state.outcome_uncertain, false);
+  await client.disconnect();
+});
+
 test("a settings save interrupted by re-enumeration reconnects to the original result without replay", async () => {
   for (const incorrect of [false, true]) {
     const { client, device, hid, sent } = fakeConnection({

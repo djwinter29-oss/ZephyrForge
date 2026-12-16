@@ -93,6 +93,9 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   element("#board-model").textContent = boardModel;
   element("#board-mcu").textContent = hardware?.mcu ?? "--";
   element("#firmware-version").textContent = hardware?.firmware_version ?? "Unknown";
+  element("#boot-settings-source").textContent = ({ erased: "Defaults (blank)", saved: "Saved settings",
+    read_error: "Read failed; defaults active", invalid: "Invalid record; defaults active" })
+    [hardware?.boot_settings_source ?? ""] ?? "--";
   const clock = runtime?.system_clock_hz !== undefined
     ? `${(runtime.system_clock_hz / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 3 })} MHz`
     : "--";

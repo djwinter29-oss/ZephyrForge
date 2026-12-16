@@ -1,0 +1,15 @@
+tests:
+  zephyrforge.usb.publication.deadline_retry:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - usb
+      - publication
+  zephyrforge.usb.publication.no_storage:
+    platform_allow:
+      - native_sim/native/64
+    extra_args:
+      - ZF_TEST_STORAGE=0
+    tags:
+      - usb
+      - publication

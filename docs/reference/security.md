@@ -25,14 +25,12 @@ The release owner also approves the [qualification envelope and budgets](../vali
 
 ## Management links
 
-USB HID is the management link on every target and uses physical access. On the ESP32-S3, BLE additionally
-authenticates commands with the Control key, and the link is encrypted with unauthenticated Just Works pairing.
-That stops passive observers but not an active man-in-the-middle during pairing, who could read the saved SSID and
-IP address. See the
+USB HID is the only management link and uses physical access. The ESP32-S3 also exposes public standard
+Bluetooth device information without pairing or encryption. See the
 [Bluetooth security properties](bluetooth-le.md#security-properties).
 
 Optional diagnostic shells are disabled by default. UART requires trusted physical access; network diagnostics
-use SSH encryption and public-key authentication, not the BLE Control key. The plaintext TCP shell and browser
+use SSH encryption and public-key authentication. The plaintext TCP shell and browser
 relays are not supported. SSH host keys remain unencrypted in flash; protect physical access and retain client
 host-key checking. See [diagnostic shells](../guides/console.md) for provisioning, trust and recovery.
 
@@ -41,7 +39,7 @@ authentication design. See the [host API](http-api.md#routes).
 
 ## Stored credentials
 
-Wi-Fi credentials and the Control key are stored unencrypted in flash. Physical flash, UART-download, or JTAG access
+Wi-Fi credentials and any legacy Control key are stored unencrypted in flash. Physical flash, UART-download, or JTAG access
 can recover them. Reports and pending-operation journals do not contain credentials. See
 [settings and flash safety](boot-settings.md#record-format).
 

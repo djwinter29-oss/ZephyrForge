@@ -24,7 +24,7 @@ from ..reports.models import (
     WirelessStatus,
     WirelessTestResult,
 )
-from ..reports import CAP_LED, ProtocolError
+from ..reports import CAP_LED, CAP_MSC, ProtocolError
 from ..reports.common import BoardConflict as BoardConflict, ControlOpcode
 from .models import (
     ControlResponse,
@@ -292,6 +292,9 @@ class DeviceMonitor:
     def set_msc(self, enabled: bool, confirm_ejected: bool = False) -> ControlResponse:
         with self._device():
             snapshot = self.snapshot()
+            hardware = snapshot.get("hardware")
+            if hardware is None or not hardware.get("capabilities", 0) & CAP_MSC:
+                raise BoardConflict("USB mass storage is unavailable on this firmware")
             msc = _msc(snapshot)
             if snapshot.get("storage_stale") or msc is None or msc.get("transition_pending"):
                 raise BoardConflict("Waiting for fresh, settled storage ownership status")

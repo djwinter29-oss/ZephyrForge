@@ -10,7 +10,7 @@
 
 /** Initialize cached telemetry without sampling until a management transport is active. */
 void zf_telemetry_init(void);
-/** Enable or pause periodic sampling based on active USB/BLE management clients. */
+/** Enable or pause periodic sampling based on USB configuration or a Bluetooth connection. */
 void zf_telemetry_set_active(bool active);
 /** Refresh the cached temperature and load window; call from the main loop. */
 void zf_telemetry_poll(void);

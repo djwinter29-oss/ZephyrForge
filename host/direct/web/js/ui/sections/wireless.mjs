@@ -17,9 +17,8 @@ export function deriveWirelessViewModel(state) {
     : wireless.wifi_state === "connected" ? `${wireless.ssid} (${wireless.ipv4})`
       : `${wireless.ssid} (${wireless.wifi_state === "connecting" ? "connecting" : "disconnected"})`);
   const ble = unavailable ?? (!wireless.ble_enabled ? "Disabled"
-    : !wireless.ble_key_configured && wireless.ble_state === "off" ? "Off (no control key)"
-      : `${name} (${wireless.ble_state === "connected" ? "connected"
-        : wireless.ble_state === "advertising" ? "advertising" : "starting"})`);
+    : `${name} (${wireless.ble_state === "connected" ? "connected"
+      : wireless.ble_state === "advertising" ? "advertising" : "off"})`);
   return {
     hidden: !(state.hardware?.capabilities & CAP.WIRELESS),
     wifi, ble,

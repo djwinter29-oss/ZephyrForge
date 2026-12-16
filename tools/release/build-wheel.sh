@@ -21,5 +21,5 @@ wheels=("$root"/dist/*.whl)
   exit 1
 }
 for wheel in "${wheels[@]}"; do
-  python "$root/tools/release/normalize-archive.py" zip "$wheel"
+  python "$root/tools/release/internal/normalize-archive.py" zip "$wheel"
 done

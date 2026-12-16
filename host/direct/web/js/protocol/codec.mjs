@@ -96,7 +96,17 @@ export function decodeIdentityReport(report) {
     capabilities, transport: capabilities & CAP.SPI ? "spi" : capabilities & CAP.SDMMC ? "sdmmc" : null,
     ram_total_bytes: total, ram_reserved_bytes: reserved,
     memory_report_supported: Boolean(view.getUint8(16) & 1),
+    settings_health_supported: Boolean(view.getUint8(16) & 2),
+    boot_settings_source: /** @type {string | null} */ (null),
   };
+}
+
+/** @param {HidReport} report */
+export function decodeSettingsHealth(report) {
+  const view = payload(report, 2);
+  const source = view.getUint8(1);
+  requireValid(source >= 1 && source <= 4, "settings-health");
+  return ["erased", "saved", "read_error", "invalid"][source - 1];
 }
 
 /** @brief Decode and validate Feature 13 memory inventory; absent memories are null. */
@@ -259,9 +269,9 @@ export function buildControlRequest(transaction, opcode, { flags = 0, args = [] 
   return report;
 }
 
-/** @brief Decode and validate a Feature 20 result; `ble` applies the Bluetooth opcode and detail policy. */
-/** @param {HidReport} report @param {{ble?: boolean}} [options] */
-export function decodeControlResult(report, { ble = false } = {}) {
+/** @brief Decode and validate a USB Feature 20 result. */
+/** @param {HidReport} report */
+export function decodeControlResult(report) {
   const view = payload(report, 68);
   const transaction = view.getUint8(1);
   const opcode = view.getUint8(2);
@@ -277,9 +287,7 @@ export function decodeControlResult(report, { ble = false } = {}) {
     , "control-result");
   const data = bytesAt(view, 5, 63).slice();
   const detail = [3, 5, 6].includes(status) ? data[0] : 0;
-  requireValid((ble || detail !== 28) && (!ble || !descriptor || descriptor.ble !== null
-    || status === 4 && error === 4),
-    "transport-result");
+  requireValid(detail !== 28, "transport-result");
   if ([3, 5, 6].includes(status)) {
     requireValid(zero(data.subarray(1)) && (!detail || descriptor?.details?.[detail] === status
       && (status !== 3 || error === 3)), "result-detail");

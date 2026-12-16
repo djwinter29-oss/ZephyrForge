@@ -16,7 +16,7 @@
 - Use existing Zephyr APIs and portable platform hooks. Keep blocking product work out of the management loop
   and application lock.
 - Load boot settings before consumers start; serialize later shared settings, control and wireless access.
-- Python and .NET share the bridge dashboard; Direct is independent and owns its WebHID/Web Bluetooth frontend.
+- Python and .NET share the bridge dashboard; Direct is independent and owns its WebHID frontend.
 - Coordinate wire changes across firmware and all affected hosts, including BLE report mirrors and validation.
 - Require LE Secure Connections encryption for BLE management on every current and future BLE-capable target.
   Keep pairing non-bondable and without application passkey/confirmation prompts; retain Control-key authorization.
@@ -62,7 +62,7 @@
 - Run the smallest existing checks that cover the change; add regression tests for non-trivial behavior.
 - Keep `tools/` for human-operated utilities; do not put test scripts or test suites anywhere under it.
   Place tests in the relevant component's test directory instead.
-- Portable firmware: `ceedling test:all`; use a focused suite when appropriate.
+- Portable firmware: run the ztest suites; see the firmware development guide for commands.
 - Target firmware: from an initialized Zephyr workspace, run `bash zephyrforge/tools/firmware/build.sh`.
   Native tests do not validate Zephyr driver integration.
 - Python: `python3 -m unittest discover -s host/python/tests -v`.
@@ -70,7 +70,7 @@
 - Dashboards: `node host/web/tests/run-tests.mjs` and `node host/direct/tests/run-tests.mjs`.
 - Preserve existing Python and dashboard type checks; use the commands in the
   [host development guide](../docs/development/host-tools.md).
-- Documentation: `python3 tools/check_docs.py` and `git diff --check`.
+- Documentation: `python3 tests/docs/check_docs.py` and `git diff --check`.
 - Build and test commands do not authorize flashing, formatting or other hardware operations.
 
 ## Engineering Style

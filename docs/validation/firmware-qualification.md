@@ -45,8 +45,8 @@ the board, ports, card, network, and test interval; agreement on one action does
 - Use a backed-up, dedicated card containing only expendable test data. Prepare FAT16, FAT32 or exFAT on a computer;
   no check may format or repair a card from firmware. Before changing buses, follow the
   [card power-cycle instruction](../guides/sd-card.md#before-you-start).
-- Provision any required Wi-Fi network and BLE Control key through the existing dashboards. Keep credentials out
-  of logs, screenshots, command lines, and result records. Control-key authentication is not BLE link encryption.
+- Provision any required Wi-Fi network through the existing dashboards. Keep credentials out of logs, screenshots,
+  command lines, and result records.
 
 ## Prepare the run record
 
@@ -90,7 +90,6 @@ For qualification, complete these checks before testing the board:
    [native runtime, transport and filesystem tests](../development/firmware.md#zephyr-native-runtime-transport-and-filesystem-tests).
 2. Build ESP32-S3 SDMMC and SPI images using the
    [build wrapper](../development/firmware-build.md#build-with-the-wrapper).
-3. Run the [firmware tooling tests](../development/firmware.md#build-and-tooling-checks).
 
 Inspect generated configuration: correct PROCPU target, 16 MB flash, 8 MB octal PSRAM, selected storage driver,
 four-bit native bus, and both FAT mkfs options disabled. Builds and portable mocks are not physical qualification.
@@ -100,7 +99,7 @@ four-bit native bus, and both FAT mkfs options disabled. Builds and portable moc
 Before an on-board qualification run, check the runner itself from the repository root:
 
 ```sh
-python3 -m unittest discover -s firmware/tests/hardware -v
+python3 -m unittest discover -s tests/hardware -v
 ```
 
 ## Runnable USB target checks
@@ -125,7 +124,7 @@ use manual dashboard identity, configuration and fresh-telemetry checks instead.
 
 ```sh
 mkdir -p build
-python3 firmware/tests/hardware/run.py --serial BOARD_SERIAL \
+python3 tests/hardware/run.py --serial BOARD_SERIAL \
   --cycles 100 --reopens 10 > build/firmware-hid-check.json
 ```
 
@@ -140,7 +139,7 @@ while checking management responsiveness.
 
 ```sh
 mkdir -p build
-python3 firmware/tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
+python3 tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
   --wifi-scans 20 --allow-state-changes > build/firmware-wifi-check.json
 ```
 
@@ -154,7 +153,7 @@ On a shared bench, [agree on card writes](#agree-on-the-test-actions). Start wit
 
 ```sh
 mkdir -p build
-python3 firmware/tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
+python3 tests/hardware/run.py --serial BOARD_SERIAL --cycles 100 --reopens 10 \
   --benchmark-mib 32 --allow-state-changes --allow-card-writes > build/firmware-benchmark-32-check.json
 ```
 
@@ -212,8 +211,8 @@ The single-copy settings save is not power-loss atomic.
 | --- | --- | --- |
 | Settings-save responsiveness | Save known recoverable settings while measuring save response and concurrent diagnostic-read delay; repeat over each supported management transport | Meet the applicable approved [resource and responsiveness budgets](#resource-and-responsiveness-budgets); record both admission and terminal-result timing |
 | Physical USB reconnect | 50 USB data-cable disconnect and reconnect cycles at idle, retaining UART logs | Same identity; no unexpected board reset; HID reports return within 15 s and remain responsive |
-| BLE reconnect and authentication | With Direct, 50 connect, unlock, read, and disconnect cycles; test MTU 23 and a larger negotiated MTU where the central allows it | Advertising resumes; each new connection is locked; old session proofs are unusable; long reads have consistent report layouts |
-| BLE and USB coexistence | Read diagnostics through both transports for 30 minutes; designate only one state-changing client | No mixed or stale long-read snapshots, unexpected resets or ownership changes; recorded management latencies remain within the selected limits |
+| BLE reconnect | With a compatible BLE central, perform 50 connect, public-information read, and disconnect cycles | Advertising resumes; public standard services are readable without pairing; no custom management service appears |
+| BLE and USB coexistence | Read public BLE information and USB diagnostics for 30 minutes | No unexpected resets or ownership changes; recorded USB management latencies remain within the selected limits |
 | Wi-Fi recovery | 20 saved-network reconnects after disabling and re-enabling the AP; exercise unavailable-network and wrong-password tests, then cancel explicitly | Failure visible; scan/test generation preserved; saved-network retry resumes; no credential disclosure |
 | DHCP renewal | Use an AP configured with a short lease; observe at least 3 lease renewals | Connectivity and management recover without reboot; address/state changes match observations |
 | RF coexistence and soak | Run Wi-Fi traffic, BLE reads and USB monitoring for 2 hours, including 20 scans and a long storage run | No reset, stuck test or scan, exhausted connection resources, or persistent transport outage |
@@ -253,13 +252,11 @@ Record the instrumented image hash and configuration. Instrumentation changes me
 latency and recovery checks on the uninstrumented candidate image and record its separate hash.
 Build commands do not authorize installation, debugging, or physical fault tests.
 
-Settings saves erase, program, and verify flash on a dedicated work queue outside the application mutex. USB and
-BLE report Pending while the write runs; BLE clients poll for a terminal result. The main loop wakes on module
-events and the earliest armed deadline, waiting indefinitely when none is armed; this is not a response-time guarantee.
 Capture the [flash-operation timing entry](../reference/boot-settings.md#saving) with host measurements; it excludes
 lock wait and full transport-response time.
 
-Use UART logs and Direct for manual BLE observations. The USB runner is not a BLE central; it cannot qualify MTU
+Use UART logs and a compatible BLE central for manual BLE observations; no dashboard provides a BLE central.
+The USB runner cannot qualify MTU
 handling, RF, physical USB re-enumeration, or DHCP renewal. Longer soaks, temperature and power variation, flash
 endurance, and RF, EMC, and regulatory qualification remain separate product work.
 
@@ -271,7 +268,7 @@ Use the shared [action approvals](#agree-on-the-test-actions), [run record](#pre
 Run portable, native and tooling checks from the [firmware development guide](../development/firmware.md), then build
 the exact target/profile. A passed row qualifies only the recorded image, features, board, card and hosts.
 
-For resource measurements, use the selected target's [manual build command](../development/firmware-build.md#manual-workspace-setup)
+For resource measurements, use the selected target's [manual build command](../development/manual-builds.md#manual-builds)
 in a fresh build directory, preserving its board, configuration and overlays and adding
 `-DEXTRA_CONF_FILE=qualification.conf`. Capture analyzer/heap/lock evidence as described in the
 [resource procedure](#resource-and-responsiveness-budgets), then repeat acceptance on the uninstrumented image.
@@ -311,7 +308,7 @@ images, RP2040 and RP2350 boards, and W/non-W boards each need separate recorded
 damaged volume on a computer; firmware must not repair it or replay an uncertain higher-level command.
 
 For W radio checks, follow the [temporary-join workflow](../guides/wireless.md#wi-fi) and use an image configured
-for the approved [regulatory region](../development/firmware-build.md#raspberry-pi-pico-family). Saved-network and
+for the approved [regulatory region](../development/manual-builds.md#raspberry-pi-pico-family). Saved-network and
 reboot-persistence tests apply only if settings save was explicitly enabled and separately qualified.
 
 ### STM32 USB candidates

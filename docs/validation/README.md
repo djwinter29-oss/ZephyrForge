@@ -34,7 +34,7 @@ an independently measured stress test. Linked follow-up records identify their o
 | Area | Recorded result | Still to test or record |
 | --- | --- | --- |
 | USB HID | Dashboard connection reported working; [sampled reads and handle reopens](records/2026-11-20-firmware-qualification.md) measured | Broader timing, host compatibility, and physical reconnects |
-| BLE | Monitoring and authenticated control reported working | MTU variation, reconnect stress, and radio coexistence |
+| BLE | Monitoring and authenticated control reported working on older firmware | Public services, reconnect stress, and radio coexistence on current firmware |
 | Wi-Fi | Provisioning and connection reported working; [scan stress](records/2026-11-20-firmware-qualification.md) measured | Failure recovery, lease renewal, coexistence, and long-duration behavior |
 | Boot settings | Save and reboot reported working | Interrupted erase/program, endurance, and individual CPU-clock profiles |
 | SD card | Native SDMMC, SPI, detection, and replacement reported working; [write failures and the 10 mA pad-drive fix](records/2026-11-20-sd-write-reliability.md) recorded on one card | Card/wiring matrix, sustained I/O, and fault recovery |

@@ -74,7 +74,7 @@ class DirectServerTests(unittest.TestCase):
         self.assertEqual(meta_directives, [item for item in header_directives if not item.startswith("frame-ancestors")])
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(headers["X-Frame-Options"], "DENY")
-        self.assertEqual(headers["Permissions-Policy"], "hid=(self), bluetooth=(self)")
+        self.assertEqual(headers["Permissions-Policy"], "hid=(self), bluetooth=()")
         self.assertEqual(headers["Cross-Origin-Opener-Policy"], "same-origin")
         self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         self.assertEqual(headers["Cache-Control"], "no-cache")

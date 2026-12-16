@@ -39,8 +39,8 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     for (const [wireless, expected] of [
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off (no control key)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (starting)"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
       [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" },
         "ZephyrForge-892BA313F9BB56E1 (advertising)"],
       [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" },
@@ -70,7 +70,7 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
   }
 }));
 
-test("keyless Bluetooth reports that a control key is needed; unavailable reports stay distinct", () => {
+test("Bluetooth status is independent of legacy keys; unavailable reports stay distinct", () => {
   const previous = globalThis.document;
   const { document, element } = createDocument();
   globalThis.document = document;
@@ -80,10 +80,10 @@ test("keyless Bluetooth reports that a control key is needed; unavailable report
   } };
   try {
     renderWirelessStatus(snapshot);
-    assert.equal(element("#direct-ble-state").textContent, "Off (no control key)");
+    assert.equal(element("#direct-ble-state").textContent, "ZephyrForge-AB (off)");
     assert.doesNotMatch(element("#direct-wifi-state").textContent, /key/);
     renderWirelessStatus({ ...snapshot, wireless: { ...snapshot.wireless, ble_key_configured: true } });
-    assert.equal(element("#direct-ble-state").textContent, "ZephyrForge-AB (starting)");
+    assert.equal(element("#direct-ble-state").textContent, "ZephyrForge-AB (off)");
     renderWirelessStatus({ ...snapshot, connected: false });
     assert.equal(element("#direct-wifi-state").textContent, "--");
     renderWirelessStatus({ ...snapshot, wireless_error: "Read failed" });

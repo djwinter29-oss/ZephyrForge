@@ -15,8 +15,8 @@ const ready = async () => {
 };
 await ready();
 const dashboard = mountDashboard({
-  session: client, selectTransport: () => client, timers,
-  environment: { secure: true, hid: true, ble: false, now: Date.now, clipboard: null },
+  session: client, timers,
+  environment: { secure: true, hid: true, now: Date.now, clipboard: null },
 });
 window.directFixture = {
   client, ready, patch: changes => patchState(client, changes),

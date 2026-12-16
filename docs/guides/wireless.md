@@ -6,22 +6,26 @@ Wireless features depend on the board:
 
 | Board | Wi-Fi setup | Bluetooth LE |
 | --- | --- | --- |
-| ESP32-S3 | Scan, test, and save over USB | Provision a Control key over USB, then connect with Direct |
+| ESP32-S3 | Scan, test, and save over USB | Public device information |
 | Pico W / Pico 2 W | USB-controlled scans and temporary joins | Not supported |
 | Pico / Pico 2 | No radio | Not supported |
+| Blackpill F411CE / NUCLEO-H753ZI | Not supported | Not supported |
 
 Radio switches default to enabled where supported. Wi-Fi needs saved credentials for an automatic boot-time join;
-BLE needs a saved Control key before it advertises. An enabled switch is not evidence of a working connection.
+BLE advertises public information without a key. An enabled switch is not evidence of a working connection.
 
-A default Pico W image reads settings at boot but cannot save them. Wi-Fi credentials entered in the dashboard stay in RAM and are
-discarded on cancellation, expiry, or reset. The release image uses the driver's Australia country default.
-Use a locally built image configured for your regulatory region before enabling Pico W Wi-Fi; see the
-[Pico build instructions](../development/firmware-build.md#raspberry-pi-pico-family).
+A default Pico W or Pico 2 W image reads settings at boot but cannot save them. Wi-Fi credentials entered in the
+dashboard stay in RAM and are discarded on cancellation, expiry, or reset. Wireless Pico release artifacts are
+[currently withheld](../development/releases.md#component-distribution-decisions). The default build uses the
+driver's Australia country setting.
+Use a locally built image configured for your regulatory region before enabling W-board Wi-Fi; see the
+[Pico build instructions](../development/manual-builds.md#raspberry-pi-pico-family).
 
 ## Open radio settings
 
-On ESP32-S3 or Pico W, connect over USB and use **Configure Board** under **Boot configuration** in Python/.NET or open **Board configuration**
-in Direct. Choose **Configure…** beside the radio. This opens provisioning without changing the next-boot switch.
+On ESP32-S3, Pico W or Pico 2 W, connect over USB and use **Configure Board** under **Boot configuration** in
+Python/.NET or open **Board configuration** in Direct. Choose **Configure…** beside Wi-Fi to provision without
+changing the next-boot switch.
 
 ## Wi-Fi
 
@@ -29,8 +33,8 @@ Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterpri
 
 1. Select a scanned network or choose **Other network…** and enter the hidden SSID.
 2. Enter a password if required, then choose **Test connection**.
-3. On ESP32-S3, use **Save&Reboot** after a successful test to persist the credentials. On Pico W, the join remains
-   temporary.
+3. If the image supports settings save, use **Save&Reboot** after a successful test to persist the credentials.
+   Default Pico W and Pico 2 W images support temporary joins only; their opt-in settings writer is unqualified.
 
 Testing does not write flash. Staged credentials expire after ten minutes; canceling discards them and returns
 to the saved network. Save a successful pair before expiry or test it again. The dashboard requires a successful
@@ -44,28 +48,26 @@ before starting another. If a scan times out without a completion result, reboot
 
 ## Bluetooth LE
 
-On ESP32-S3, choose **Generate key** over USB, copy the Control key to a password manager, then choose
-**Save&Reboot**. The board never returns the key.
-
-Once the board is running with a saved key:
-
-1. Open Direct in desktop Chrome or Edge, served from localhost or HTTPS.
-2. Choose **Bluetooth** and enter the saved key.
-3. Select `ZephyrForge-<serial>`.
-
-Python and .NET can provision a key over USB; use Direct for a BLE connection.
-See the [BLE specification](../reference/bluetooth-le.md) for authentication and the
+On ESP32-S3, enable or disable Bluetooth in board configuration and choose **Save&Reboot**.
+The dashboards do not provide a BLE client; management remains USB-only.
+See the [BLE specification](../reference/bluetooth-le.md) for the public services and the
 [security boundaries](../reference/security.md#management-links) before connecting.
 
 ## Save settings
 
-**Save&Reboot** commits boot settings and staged credentials, then reboots after a verified save.
+**Save&Reboot** commits boot settings and staged credentials, then schedules a reboot. Changed settings are written
+and verified; an unchanged save does not access flash or repair an erased or invalid record.
 Safely eject and [return an exported SD card](sd-card.md#export-or-return-a-card) before saving.
-Radio switches and saved credentials take effect at the next boot. If a radio has saved credentials, disabling it
-in a successful dashboard save clears those credentials; enabling it again requires provisioning them again.
-USB saves can change radio switches; BLE saves preserve the saved switches.
+Radio switches and saved credentials take effect at the next boot. Disabling Wi-Fi in a successful dashboard save
+clears its saved credentials; enabling it again requires provisioning them again. Bluetooth has no credentials.
+Dashboard saves can change radio switches.
 
 The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
+After reconnection, check boot settings health under Product. An invalid record or read failure loads defaults;
+an unchanged save will not repair it. For an invalid record, save an intended settings change on a save-capable
+image, then reconnect and check that health reports saved settings. For a read failure, check the
+[UART log](console.md#uart) and investigate before saving: defaults could overwrite an unread record.
+Boot health describes the last boot, not a later save. Do not automatically retry an uncertain save.
 
 ## Troubleshooting and recovery
 
@@ -82,7 +84,6 @@ a temporary test join.
 
 A failed replacement test invalidates the previous tested pair. Save stays blocked until another test succeeds
 or cancellation clears the temporary credentials. If cancellation fails, the dialog stays open until clearing is
-confirmed. A failed replacement-key save wipes submitted key text; regenerate it or disable Bluetooth to abandon
-the replacement, subject to the [credential-deletion policy](#save-settings).
+confirmed.
 
 The form shows why Save is blocked. The same eligibility checks run again when confirming an action.

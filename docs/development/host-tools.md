@@ -3,7 +3,7 @@
 [Documentation](../README.md) / Development / Hosts and dashboards
 
 Python and .NET connect to USB HID and serve the same dashboard and HTTP API. Direct is a separate browser
-application using WebHID or Web Bluetooth.
+application using WebHID.
 
 ## Choose your checks
 
@@ -16,7 +16,25 @@ Run the checks for the component you changed:
   [browser checks](#direct-browser-checks).
 
 Commands below run from the repository root. Use Python 3.10+ in a virtual environment, Node 22 for JavaScript
-checks, and the .NET 10 SDK for .NET and shared-dashboard browser checks.
+checks, and the .NET 10 SDK for .NET and shared-dashboard browser checks. Use Python 3.12 or newer when sharing
+the environment with firmware builds and native tests.
+
+Create or refresh the shared Python development environment with:
+
+```sh
+python3 tools/devenv/setup.py
+. .venv/bin/activate
+```
+
+On Windows, run `py tools/devenv/setup.py` and activate with `.venv\Scripts\activate.bat` in Command Prompt,
+or `.\.venv\Scripts\Activate.ps1` in PowerShell.
+The script installs the editable Python host and the unlocked dependencies in `tools/devenv/requirements.txt`.
+Use `--venv PATH` to select another environment. For firmware build and native-test dependencies, run it with
+`--workspace PATH` pointing to an initialized workspace with `zephyr/` and `modules/hal/espressif/` checked out at
+the revisions selected by this project. It does not initialize or update the workspace, install SDKs, or fetch radio
+blobs; see [firmware builds](firmware-build.md).
+The host launcher and firmware wrappers also default to the project-root `.venv`. Release build environments
+remain separate.
 
 Tests use simulated devices and loopback HTTP, not real hardware. CI runs them through
 [Host Validation](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise extracted
@@ -30,11 +48,10 @@ eligibility must agree between controls and command handlers.
 
 ## Python host checks and packaging
 
-Install the package and test dependencies, then run unit and type checks:
+With the development environment active, run unit and type checks:
 
 ```sh
-python3 -m pip install --editable host/python -r host/python/tests/requirements.txt
-python3 -m unittest discover -s host/python/tests -v
+python -m unittest discover -s host/python/tests -v
 (cd host/python && pyright)
 ```
 
@@ -81,9 +98,8 @@ See the [shared dashboard HTTP API](../reference/http-api.md) for routes and req
 ```sh
 node host/web/tests/run-tests.mjs
 npx --yes --package typescript@5.9.3 tsc --project host/web/tsconfig.json
-python3 -m pip install -r host/web/tests/browser/requirements.txt
-python3 -m playwright install chromium
-python3 host/web/tests/browser/run.py
+python -m playwright install chromium
+python host/web/tests/browser/run.py
 ```
 
 The browser runner also requires the editable Python host installation above and the .NET SDK.
@@ -93,12 +109,12 @@ installs them on Debian and Ubuntu.
 ## Direct integration
 
 Direct is a separate browser application; it does not load or share runtime assets with `host/web/`. It connects to
-devices through WebHID or Web Bluetooth. Its tests check browser behavior and those architectural boundaries;
+devices through WebHID. Its tests check browser behavior and those architectural boundaries;
 type checks cover all browser modules.
 
 ### Direct versions and local serving
 
-The loopback server sends same-origin-only WebHID/Web Bluetooth permissions and isolates top-level browsing
+The loopback server permits same-origin WebHID, disables Web Bluetooth, and isolates top-level browsing
 contexts. These headers do not encrypt traffic or change device permissions. Startup does not require reverse DNS.
 
 Checkout launches serve a temporary, versioned asset snapshot. Tags use `vMAJOR.MINOR.PATCH`; the next commit after
@@ -112,21 +128,8 @@ version, commit, and dirty state. Inconsistent page/build identity is rejected, 
 
 ### Direct protocol behavior
 
-Direct validates the [USB HID](../reference/usb-hid.md) and
-[BLE](../reference/bluetooth-le.md) contracts before enabling controls. After reconnecting, it verifies the same
-board and reads outstanding results without resending commands.
-
-For Service Changed compatibility, Direct attempts subscription before discovery. If the browser reports
-`NotAllowedError`, `NotFoundError`, `NotSupportedError`, or `SecurityError`, it warns and continues with browser
-cache behavior; other subscription errors abort setup. It still rediscovers the service and does not reuse cached
-handles across connections.
-
-BLE reads and writes are serialized, including each proof with its command. Direct waits 250 ms between status-read
-rounds, in addition to read latency. Telemetry becomes stale after 3 seconds without a valid receipt; storage and
-benchmark status after 6 seconds. Wireless status expires after three polling intervals: 1.5 seconds during a
-test/scan and 6 seconds otherwise. Invalid reports do not refresh receipt times; disconnect clears snapshots. The
-browser chooses the negotiated MTU. Commands whose queued write deadline expires are canceled rather than sent
-later.
+Direct validates the [USB HID](../reference/usb-hid.md) contract before enabling controls and follows the
+[dashboard recovery procedure](../guides/dashboard-use.md#recover-after-a-timeout) after an uncertain command.
 
 ### Direct tests and type checks
 
@@ -149,9 +152,8 @@ floors of 80% lines, 55% branches, and 50% functions. LCOV output supplies per-f
 ### Direct browser checks
 
 ```sh
-python3 -m pip install -r host/direct/tests/browser/requirements.txt
-python3 -m playwright install chromium
-python3 host/direct/tests/browser/run.py
+python -m playwright install chromium
+python host/direct/tests/browser/run.py
 ```
 
 The runner starts an ephemeral loopback server and a simulated WebHID board for the production page. It fails on

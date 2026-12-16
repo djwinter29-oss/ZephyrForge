@@ -8,9 +8,9 @@ import { deriveOperationEligibility } from "../../../web/js/state/selectors.mjs"
 import { snapshot } from "../../support/view.mjs";
 
 const ui = (state, changes = {}) => ({ eligibility: deriveOperationEligibility(state), formBusy: false,
-  settingsMessage: null, bleName: null, settingsDirty: true, wirelessDirty: false, wirelessSaveBlockReason: null,
+  settingsMessage: null, settingsDirty: true, wirelessDirty: false, wirelessSaveBlockReason: null,
   ...changes });
-const environment = { secure: true, hid: true, ble: true };
+const environment = { secure: true, hid: true };
 
 test("a local wireless workflow locks MSC controls as well as save and reboot", () => {
   const state = { ...snapshot(), link: "usb" };
@@ -42,15 +42,6 @@ test("STM32 clock choices contain only the board build clock", () => {
   assert.deepEqual(deriveClockOptions("STM32H753", 0).choices, [[0, "Default (480 MHz)"]]);
 });
 
-test("Bluetooth keeps clock save and reboot available while radios and credentials stay USB-only", () => {
-  const state = { ...snapshot(), link: "ble", settings_supported: true };
-  const model = deriveControlsViewModel(state, ui(state), environment);
-  assert.equal(model.disabled["settings-save"], false);
-  assert.equal(model.disabled["settings-reboot"], false);
-  assert.match(model.text["settings-note"], /radio and credential provisioning remain USB-only/);
-  assert.equal(model.disabled["usb-connect"], true);
-});
-
 test("save and reboot wait for fresh storage and name the same reason the session would", () => {
   const state = { ...snapshot(), link: "usb", settings_supported: true, freshness: { 3: "fresh", 10: "stale" } };
   const model = deriveControlsViewModel(state, ui(state), environment);
@@ -65,10 +56,9 @@ test("save and reboot wait for fresh storage and name the same reason the sessio
   assert.equal(blocked.disabled["settings-save"], true);
 });
 
-test("unsupported browsers explain the WebHID and Web Bluetooth requirements", () => {
+test("unsupported browsers explain the WebHID requirements", () => {
   const state = { ...snapshot(), connected: false, link: "usb" };
-  const model = deriveControlsViewModel(state, ui(state), { secure: false, hid: false, ble: false });
+  const model = deriveControlsViewModel(state, ui(state), { secure: false, hid: false });
   assert.match(model.text["usb-connection-status"], /USB HID requires/);
-  assert.match(model.text["bluetooth-connection-status"], /Web Bluetooth requires/);
   assert.equal(model.disabled["usb-connect"], true);
 });

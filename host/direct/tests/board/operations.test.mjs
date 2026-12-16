@@ -67,9 +67,25 @@ test("benchmark admission invalidates snapshots and uncertain starts are never r
   await client.disconnect();
 });
 
+test("MSC rejects an inconsistent legacy board flag without sending a command", async () => {
+  const { client, device, sent } = fakeConnection({ capabilities: 0x96 });
+  const receive = device.receiveFeatureReport;
+  device.receiveFeatureReport = async id => {
+    if (id !== 2) return receive(id);
+    const report = config(); report[13] = 0x45; report[16] = 8;
+    return report;
+  };
+  await client.connect();
+  emit(device, 10, storage());
+  await assert.rejects(client.setMsc(true));
+  await assert.rejects(client.command(3, { args: [1] }), says(/capability/));
+  assert.equal(sent.length, 0);
+  await client.disconnect();
+});
+
 for (const spi of [false, true]) test(`MSC over ${spi ? "SPI" : "SDMMC"} requires eject and never replays writes`,
   async () => {
-  const { client, device, sent, pendingStore } = fakeConnection({ capabilities: spi ? 0xce : 0x96 });
+  const { client, device, sent, pendingStore } = fakeConnection({ capabilities: spi ? 0xce : 0xd6 });
   const receive = device.receiveFeatureReport;
   device.receiveFeatureReport = async id => {
     if (id !== 2) return receive(id);
@@ -157,7 +173,7 @@ test("settings save queues the firmware reboot and a confirmed reboot is a singl
   await client.disconnect();
 });
 
-test("configuration save selects the wireless workflow from the board link and intent", async () => {
+test("configuration save selects the wireless workflow from the intent", async () => {
   const calls = [];
   const session = {
     state: { link: "usb" },
@@ -172,12 +188,6 @@ test("configuration save selects the wireless workflow from the board link and i
   assert.deepEqual(calls, [["wireless", { ...wireless, wifi_enabled: true, ble_enabled: true, board: settings }]]);
 
   calls.length = 0;
-  session.state.link = "ble";
-  assert.equal(await operations.saveConfiguration({ settings, wireless }), null);
-  assert.deepEqual(calls, [["settings", settings]], "Bluetooth never stages credentials");
-
-  calls.length = 0;
-  session.state.link = "usb";
   assert.equal(await operations.saveConfiguration({ settings, wireless: null }), null);
   assert.deepEqual(calls, [["settings", settings]]);
 });

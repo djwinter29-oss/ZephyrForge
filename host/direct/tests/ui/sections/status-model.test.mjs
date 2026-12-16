@@ -6,7 +6,7 @@ import test from "node:test";
 import { deriveDashboardViewModel } from "../../../web/js/ui/sections/status-model.mjs";
 
 test("the presentation form lock also blocks otherwise-ready MSC handoff", () => {
-  const state = { connected: true, link: "usb", hardware: { capabilities: 0x96 },
+  const state = { connected: true, link: "usb", hardware: { capabilities: 0xd6 },
     settings: { board_flags: 0x45 }, freshness: { 10: "fresh" },
     memory: { sample_valid: true, initialized: true } };
   assert.equal(deriveDashboardViewModel(state).eligibility.mscReady, true);
@@ -30,13 +30,12 @@ test("dashboard view model derives connection messaging and readiness without a 
   assert.equal(connected.connection_label, "Connected");
   assert.equal(Object.hasOwn(connected, "console_url"), false);
 
-  for (const [link, live, rebooting] of [["usb", "USB status is live", /waiting for USB reconnection/],
-    ["ble", "Bluetooth status is live", /reconnect Bluetooth after the board restarts/]]) {
-    assert.equal(deriveDashboardViewModel({ connected: true, link, runtime: {} }).status_message, live);
-    assert.match(deriveDashboardViewModel({ connected: true, link, reboot_pending: true }).status_message, rebooting);
-  }
-  assert.match(deriveDashboardViewModel({ connected: true, link: "ble", reconnecting: true }).status_message,
-    /Bluetooth device reconnecting/);
+  assert.equal(deriveDashboardViewModel({ connected: true, link: "usb", runtime: {} }).status_message,
+    "USB status is live");
+  assert.match(deriveDashboardViewModel({ connected: true, link: "usb", reboot_pending: true }).status_message,
+    /waiting for USB reconnection/);
+  assert.match(deriveDashboardViewModel({ connected: true, link: "usb", reconnecting: true }).status_message,
+    /USB device reconnecting/);
 
   const error = deriveDashboardViewModel({ connected: true, error: "Connection failed" });
   assert.equal(error.connection_state, "connected");

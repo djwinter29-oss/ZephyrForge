@@ -2,7 +2,6 @@
 set -euo pipefail
 board=esp32s3
 storage=sdmmc
-storage_selected=false
 conf=prj.conf
 disabled=()
 enabled=()
@@ -34,7 +33,7 @@ while (($#)); do
 			board="$2"; shift 2 ;;
 		--storage)
 			(($# >= 2)) || { printf 'Error: --storage requires sdmmc, sd-spi or none.\n' >&2; exit 1; }
-			storage="$2"; storage_selected=true; shift 2 ;;
+			storage="$2"; shift 2 ;;
 		--without)
 			(($# >= 2)) || { printf 'Error: --without requires a module name.\n' >&2; exit 1; }
 			module_symbol "$2" >/dev/null || {
@@ -131,12 +130,6 @@ for feature in "${enabled[@]}" "${disabled[@]}"; do
 	fi
 	seen_modules+="$feature "
 done
-for feature in "${enabled[@]}"; do
-	if [[ " ${disabled[*]} " == *" $feature "* ]]; then
-		printf 'Error: module %s cannot be both enabled and disabled.\n' "$feature" >&2
-		exit 1
-	fi
-done
 kconfig=()
 if [[ -n "$ssh_authorized_key" ]]; then
 	kconfig+=("-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE=\"$ssh_authorized_key\"")
@@ -158,10 +151,10 @@ if [[ -n "$benchmark_chunk_size" ]]; then
 	build+="-benchmark-$benchmark_chunk_size"
 fi
 export ZEPHYRFORGE_VALIDATE_BUILD_CONFIG=1
-source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/internal/env.sh"
 unset ZEPHYRFORGE_VALIDATE_BUILD_CONFIG
 if [[ "$board" == pico* ]]; then
-	bash "$root/tools/firmware/check-pico-pio.sh" "$workspace/modules/hal/rpi_pico"
+	bash "$root/tools/firmware/internal/check-pico-pio.sh" "$workspace/modules/hal/rpi_pico"
 fi
 cache="$root/build/$build/CMakeCache.txt"
 if [[ -f "$cache" ]]; then
@@ -245,7 +238,8 @@ fi
 if "$release_build"; then
 	input_args+=(--strict)
 fi
-python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.initial.json"
+python "$root/tools/firmware/internal/build-inputs.py" "${input_args[@]}" \
+	--output "$build_dir/dependency-inputs.initial.json"
 python -m pip list --format=json | python -c '
 import json
 import sys
@@ -254,8 +248,8 @@ packages = json.load(sys.stdin)
 for package in sorted(packages, key=lambda item: item["name"].lower()):
     print("{}=={}".format(package["name"], package["version"]))
 ' > "$build_dir/python-tooling.lock"
-if ! grep -Eiq '^west==1\.5\.0$' "$build_dir/python-tooling.lock"; then
-	printf 'Error: resolved Python tooling lock does not contain west 1.5.0.\n' >&2
+if ! grep -Eiq '^west==[^[:space:]]+$' "$build_dir/python-tooling.lock"; then
+	printf 'Error: Python tooling inventory does not contain west.\n' >&2
 	exit 1
 fi
 # Select configuration explicitly because Zephyr does not discover nested board folders.
@@ -282,7 +276,6 @@ for i in "${!module_names[@]}"; do
 		exit 1
 	fi
 done
-config="$build_dir/zephyr/.config"
 devicetree="$build_dir/zephyr/zephyr.dts"
 for input in "$config" "$devicetree"; do
 	if [[ ! -s "$input" ]]; then
@@ -296,11 +289,16 @@ if [[ -n "$benchmark_chunk_size" ]] &&
 	exit 1
 fi
 python -m west build -d "$root/build/$build"
-python "$root/tools/firmware/build-inputs.py" "${input_args[@]}" --output "$build_dir/dependency-inputs.json"
+python "$root/tools/firmware/internal/build-inputs.py" "${input_args[@]}" \
+	--output "$build_dir/dependency-inputs.json"
 if ! cmp -s "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json"; then
 	printf 'Error: dependency or SDK inputs changed during the build; no identity receipt will be issued.\n' >&2
 	diff -u "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.json" >&2 || true
 	diff -u "$build_dir/dependency-inputs.initial.sdk-files" "$build_dir/dependency-inputs.sdk-files" >&2 || true
+	exit 1
+fi
+if [[ "$(sha256sum "$root/tools/devenv/requirements.txt" | awk '{print $1}')" != "$python_requirements_hash" ]]; then
+	printf 'Error: Python requirements changed during the build; no identity receipt will be issued.\n' >&2
 	exit 1
 fi
 rm -f "$build_dir/dependency-inputs.initial.json" "$build_dir/dependency-inputs.initial.sdk-files" "$build_dir/dependency-inputs.sdk-files"
@@ -322,7 +320,6 @@ devicetree_hash="$(sha256sum "$devicetree" | awk '{print $1}')"
 manifest_hash="$(sha256sum "$build_dir/west-manifest.yml" | awk '{print $1}')"
 python_lock_hash="$(sha256sum "$build_dir/python-tooling.lock" | awk '{print $1}')"
 dependency_inputs_hash="$(sha256sum "$build_dir/dependency-inputs.json" | awk '{print $1}')"
-requirements_hash="$(sha256sum "$root/tools/firmware/requirements.lock" | awk '{print $1}')"
 patch_set_hash="$(cd "$root" && find patches/zephyr/v4.5.0 -type f -print0 |
 	sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}')"
 compiler="$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc"
@@ -341,8 +338,8 @@ sdk_version="$(<"$ZEPHYR_SDK_INSTALL_DIR/sdk_version")"
 	printf 'WEST_MANIFEST_SHA256=%s\nCONFIG_SHA256=%s\nDEVICETREE_SHA256=%s\n' \
 		"$manifest_hash" "$config_hash" "$devicetree_hash"
 	printf 'PYTHON_TOOLING_LOCK_SHA256=%s\nPATCH_SET_SHA256=%s\n' "$python_lock_hash" "$patch_set_hash"
-	printf 'DEPENDENCY_INPUTS_SHA256=%s\nREQUIREMENTS_LOCK_SHA256=%s\nRELEASE_INPUTS_VERIFIED=%s\n' \
-		"$dependency_inputs_hash" "$requirements_hash" "$release_build"
+	printf 'DEPENDENCY_INPUTS_SHA256=%s\nPYTHON_REQUIREMENTS_SHA256=%s\nSOURCE_SDK_INPUTS_VERIFIED=%s\n' \
+		"$dependency_inputs_hash" "$python_requirements_hash" "$release_build"
 	printf 'COMPILER=%s\nCOMPILER_VERSION=%s\nPYTHON_VERSION=%s\nPIP_VERSION=%s\n' \
 		"$compiler" "$compiler_version" "$python_version" "$pip_version"
 	printf 'WEST_VERSION=%s\nCMAKE_VERSION=%s\nNINJA_VERSION=%s\nDTC_VERSION=%s\nSDK_VERSION=%s\n' \
