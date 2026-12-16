@@ -11,11 +11,16 @@ endforeach()
 if(NOT DEFINED ZF_TEST_SPI)
   set(ZF_TEST_SPI 0)
 endif()
-target_sources(app PRIVATE management/control.c management/control_fakes.c
+target_sources(app PRIVATE management/control.c management/control_fakes.c ../settings_work_fake.c
   ${ZF_ROOT}/src/management/control.c
   ${ZF_ROOT}/src/management/credential_stage.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/settings/settings.c)
+set_property(SOURCE ${ZF_ROOT}/src/settings/settings.c APPEND PROPERTY COMPILE_DEFINITIONS
+  k_work_queue_start=zf_test_settings_queue_start k_work_submit_to_queue=zf_test_settings_queue_submit
+  flash_area_open=zf_test_settings_area_open flash_area_read=zf_test_settings_area_read
+  flash_area_erase=zf_test_settings_area_erase flash_area_write=zf_test_settings_area_write
+  flash_area_align=zf_test_settings_area_align z_impl_flash_get_page_info_by_offs=zf_test_settings_page_info)
 target_include_directories(app PRIVATE ${ZF_ROOT}/src)
 target_compile_definitions(app PRIVATE ZF_MCU=ZF_MCU_ESP32S3 ZF_BOARD_MODEL=ZF_BOARD_DEVKITC
   CONFIG_ZF_LED=1 CONFIG_ZF_WIFI=1 CONFIG_ZF_BLUETOOTH=1

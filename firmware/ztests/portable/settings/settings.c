@@ -1,8 +1,8 @@
 #include <zephyr/ztest.h>
 #include <zephyr/sys/crc.h>
 #include "settings/settings.h"
-#include "platform/flash.h"
 #include <zephyr/storage/flash_map.h>
+#include "../../settings_work_fake.h"
 
 #include <errno.h>
 #include <string.h>
@@ -12,10 +12,6 @@ static int read_result;
 static int read_calls;
 static int write_result;
 static int write_calls;
-static bool defer_write;
-static const uint8_t *queued_record;
-static size_t queued_size;
-static zf_settings_save_done_t queued_done;
 static int save_result;
 
 static bool set_ssid(const char *ssid)
@@ -31,7 +27,7 @@ void zf_app_unlock(void)
 {
 }
 
-int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
+int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
@@ -43,29 +39,24 @@ int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
 
 static int flash_write(const void *record, size_t size)
 {
-	zassert_equal(sizeof(flash), size);
+	zassert_equal(256, size);
+	const uint8_t *bytes = record;
+
+	for (size_t i = sizeof(flash); i < size; ++i) {
+		zassert_equal(0, bytes[i]);
+	}
 	++write_calls;
 	if (write_result == 0) {
-		memcpy(flash, record, size);
+		memcpy(flash, record, sizeof(flash));
 	}
 	return write_result;
 }
 
-int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
-				  zf_flash_done_t done)
+int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
-	if (defer_write) {
-		queued_record = record;
-		queued_size = size;
-		queued_done = done;
-		return 0;
-	}
-	int err = flash_write(record, size);
-
-	done(err);
-	return 0;
+	return flash_write(record, size);
 }
 
 static void save_done(int err)
@@ -83,13 +74,7 @@ static int save_settings(void)
 
 static void complete_write(void)
 {
-	zf_settings_save_done_t done = queued_done;
-
-	zassert_not_null(done);
-	queued_done = NULL;
-	done(flash_write(queued_record, queued_size));
-	queued_record = NULL;
-	queued_size = 0;
+	zf_test_settings_work_run();
 }
 
 static void erase_flash(void)
@@ -133,10 +118,7 @@ static void before(void *fixture)
 	read_result = 0;
 	write_result = 0;
 	write_calls = 0;
-	defer_write = false;
-	queued_record = NULL;
-	queued_size = 0;
-	queued_done = NULL;
+	zf_test_settings_work_reset();
 	erase_flash();
 	zf_settings_load();
 	read_calls = 0;
@@ -339,7 +321,7 @@ ZTEST(settings, test_async_save_keeps_confirmed_values_visible_while_writing)
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
 	zassert_true(set_ssid("next-network"));
 	zassert_true(zf_settings_set_wifi_password("next-password"));
-	defer_write = true;
+	zf_test_settings_work_defer(true);
 	zassert_equal(0, zf_settings_save_async(save_done));
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_sysclk());
 	zassert_false(set_ssid("late-change"));

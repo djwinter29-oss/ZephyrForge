@@ -5,7 +5,7 @@
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
-#include "platform/flash.h"
+#include "../../settings_work_fake.h"
 #include <zephyr/storage/flash_map.h>
 #include "fakes.h"
 
@@ -17,7 +17,7 @@
 static uint8_t flash[ZF_SETTINGS_RECORD_SIZE];
 static int write_calls;
 
-int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
+int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
@@ -27,18 +27,17 @@ int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
 
 static int flash_write(const void *record, size_t size)
 {
+	zassert_true(size >= sizeof(flash));
 	++write_calls;
-	memcpy(flash, record, size);
+	memcpy(flash, record, sizeof(flash));
 	return 0;
 }
 
-int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
-				  zf_flash_done_t done)
+int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
-	done(flash_write(record, size));
-	return 0;
+	return flash_write(record, size);
 }
 
 void zf_app_lock(void)

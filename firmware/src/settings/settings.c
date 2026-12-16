@@ -1,5 +1,7 @@
 #include "settings/settings.h"
-#include "platform/flash.h"
+#include <zephyr/drivers/flash.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/sys/util.h>
@@ -8,12 +10,117 @@
 #include <errno.h>
 #include <string.h>
 
+LOG_MODULE_REGISTER(zf_settings, LOG_LEVEL_INF);
+
 #define RECORD_MAGIC 0x46434645u /* "EFCF" little-endian */
 #define RECORD_VERSION 1u
 #define CRC_OFFSET 144u
 #define SERVICE_BITS (ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE)
 #define KEY_PRESENT 1u
 #define SETTINGS_PARTITION PARTITION_ID(storage_partition)
+#define SETTINGS_WRITE_SIZE 256u
+#define VERIFY_CHUNK_SIZE 32u
+
+BUILD_ASSERT(SETTINGS_WRITE_SIZE >= ZF_SETTINGS_RECORD_SIZE);
+
+#define READ_ONLY_AREA(node, mtd) \
+	COND_CODE_1(DT_PROP_OR(node, read_only, 0), \
+		(COND_CODE_1(DT_NODE_HAS_STATUS_OKAY(mtd(node)), \
+			({.fa_dev = DEVICE_DT_GET(mtd(node)), .fa_off = PARTITION_NODE_OFFSET(node), \
+			  .fa_size = DT_REG_SIZE(node)},), ())), ())
+#define READ_ONLY_MAPPED(node) READ_ONLY_AREA(node, DT_MTD_FROM_MAPPED_PARTITION)
+#define READ_ONLY_FIXED(node) READ_ONLY_AREA(node, DT_MTD_FROM_PARTITION)
+#define READ_ONLY_SUBPARTITION(node) READ_ONLY_AREA(node, DT_MTD_FROM_FIXED_SUBPARTITION)
+#define READ_ONLY_FIXED_TABLE(node) DT_FOREACH_CHILD(node, READ_ONLY_FIXED)
+#define READ_ONLY_SUBPARTITION_TABLE(node) DT_FOREACH_CHILD(node, READ_ONLY_SUBPARTITION)
+
+static const struct flash_area read_only_areas[] = {
+	{0},
+	DT_FOREACH_STATUS_OKAY(zephyr_mapped_partition, READ_ONLY_MAPPED)
+	DT_FOREACH_STATUS_OKAY(fixed_partitions, READ_ONLY_FIXED_TABLE)
+	DT_FOREACH_STATUS_OKAY(fixed_subpartitions, READ_ONLY_SUBPARTITION_TABLE)
+};
+
+static bool overlaps_read_only(const struct flash_area *area, size_t size)
+{
+	uint64_t start = (uint64_t)area->fa_off;
+	uint64_t end = start + size;
+
+	for (size_t i = 1; i < ARRAY_SIZE(read_only_areas); ++i) {
+		const struct flash_area *protected = &read_only_areas[i];
+		uint64_t protected_start = (uint64_t)protected->fa_off;
+		uint64_t protected_end = protected_start + protected->fa_size;
+
+		if (area->fa_dev == protected->fa_dev && start < protected_end && protected_start < end) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static int settings_read(uint8_t *record, size_t size)
+{
+	const struct flash_area *area;
+	int err = flash_area_open(SETTINGS_PARTITION, &area);
+
+	if (!err) {
+		err = flash_area_read(area, 0, record, size);
+		flash_area_close(area);
+	}
+	return err;
+}
+
+static int settings_write(const uint8_t record[SETTINGS_WRITE_SIZE])
+{
+	uint8_t verify[VERIFY_CHUNK_SIZE];
+	const struct flash_area *area;
+	struct flash_pages_info page;
+	size_t alignment;
+	int64_t started;
+	int err = flash_area_open(SETTINGS_PARTITION, &area);
+
+	if (err) {
+		return err;
+	}
+	err = flash_get_page_info_by_offs(area->fa_dev, area->fa_off, &page);
+	if (err) {
+		goto close;
+	}
+	if (page.start_offset != area->fa_off || page.size < SETTINGS_WRITE_SIZE || page.size > area->fa_size) {
+		err = -EINVAL;
+		goto close;
+	}
+	if (overlaps_read_only(area, page.size)) {
+		err = -EROFS;
+		goto close;
+	}
+	alignment = flash_area_align(area);
+	if (alignment == 0 || (uint64_t)page.start_offset % alignment != 0 ||
+	    SETTINGS_WRITE_SIZE % alignment != 0) {
+		err = -EINVAL;
+		goto close;
+	}
+	started = k_uptime_get();
+	err = flash_area_erase(area, 0, page.size);
+	if (!err) {
+		err = flash_area_write(area, 0, record, SETTINGS_WRITE_SIZE);
+	}
+	for (size_t pos = 0; !err && pos < SETTINGS_WRITE_SIZE; pos += sizeof(verify)) {
+		size_t length = MIN(sizeof(verify), SETTINGS_WRITE_SIZE - pos);
+
+		err = flash_area_read(area, pos, verify, length);
+		if (!err && memcmp(verify, record + pos, length) != 0) {
+			err = -EIO;
+		}
+	}
+	for (size_t i = 0; i < sizeof(verify); ++i) {
+		((volatile uint8_t *)verify)[i] = 0;
+	}
+	LOG_DBG("Flash operation: %lld ms, result %d", (long long)(k_uptime_get() - started), err);
+close:
+	flash_area_close(area);
+	return err;
+}
 
 struct settings {
 	uint8_t sysclk;
@@ -37,16 +144,22 @@ static struct boot_settings boot;
 static bool saving;
 static zf_settings_source_t source;
 static zf_settings_source_t boot_source;
-static uint8_t save_record[ZF_SETTINGS_RECORD_SIZE];
+static uint8_t save_record[SETTINGS_WRITE_SIZE];
 static zf_settings_save_done_t save_done;
+/* Separate from the system and Wi-Fi queues so their work cannot delay or be delayed by a flash erase. */
+static struct k_work_q save_work_queue;
+static bool save_queue_started;
+K_THREAD_STACK_DEFINE(save_work_stack, 3072);
 
-static int save_prepare(uint8_t record[ZF_SETTINGS_RECORD_SIZE]);
+static int save_prepare(uint8_t record[SETTINGS_WRITE_SIZE]);
 static int save_finish(int err);
 
-static void save_written(int err)
+static void save_worker(struct k_work *work)
 {
 	zf_settings_save_done_t done;
+	int err = settings_write(save_record);
 
+	ARG_UNUSED(work);
 	zf_app_lock();
 	done = save_done;
 	err = save_finish(err);
@@ -55,6 +168,8 @@ static void save_written(int err)
 	zf_app_unlock();
 	done(err);
 }
+
+static K_WORK_DEFINE(save_work, save_worker);
 
 static const struct settings *visible(void)
 {
@@ -152,7 +267,7 @@ void zf_settings_load(void)
 	uint8_t record[ZF_SETTINGS_RECORD_SIZE];
 	struct settings loaded = {0};
 
-	if (zf_flash_read(SETTINGS_PARTITION, 0, record, sizeof(record)) != 0) {
+	if (settings_read(record, sizeof(record)) != 0) {
 		source = ZF_SETTINGS_READ_ERROR;
 	} else if (decode(record, &loaded)) {
 		source = ZF_SETTINGS_SAVED;
@@ -291,7 +406,7 @@ bool zf_settings_ble_key_configured(void)
 	return (visible()->flags & KEY_PRESENT) != 0;
 }
 
-static int save_prepare(uint8_t record[ZF_SETTINGS_RECORD_SIZE])
+static int save_prepare(uint8_t record[SETTINGS_WRITE_SIZE])
 {
 	if (saving) {
 		return -EBUSY;
@@ -300,6 +415,7 @@ static int save_prepare(uint8_t record[ZF_SETTINGS_RECORD_SIZE])
 		return 0;
 	}
 	encode(&staged, record);
+	memset(record + ZF_SETTINGS_RECORD_SIZE, 0, SETTINGS_WRITE_SIZE - ZF_SETTINGS_RECORD_SIZE);
 	saving = true;
 	return 1;
 }
@@ -337,13 +453,19 @@ int zf_settings_save_async(zf_settings_save_done_t done)
 		save_done = NULL;
 		return ZF_SETTINGS_SAVE_UNCHANGED;
 	}
-	err = zf_flash_write_verified_async(SETTINGS_PARTITION, 0, save_record, sizeof(save_record), save_written);
-	if (err != 0) {
+	if (!save_queue_started) {
+		k_work_queue_start(&save_work_queue, save_work_stack, K_THREAD_STACK_SIZEOF(save_work_stack), 5, NULL);
+		save_queue_started = true;
+	}
+	err = k_work_submit_to_queue(&save_work_queue, &save_work);
+	if (err < 0) {
+		err = -EIO;
 		(void)save_finish(err);
 		memset(save_record, 0, sizeof(save_record));
 		save_done = NULL;
+		return err;
 	}
-	return err;
+	return 0;
 }
 
 void zf_settings_discard(void)

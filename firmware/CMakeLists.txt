@@ -129,7 +129,6 @@ target_sources(app PRIVATE
   src/app/main.c
   src/app/runtime.c
   src/platform/board.c
-  src/platform/flash.c
   src/management/control.c
   src/management/credential_stage.c
   src/protocol/report_codec.c

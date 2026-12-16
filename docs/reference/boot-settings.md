@@ -96,8 +96,10 @@ key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NO
 `zf_settings_save_async()` is the only runtime firmware settings writer.
 For a changed record, settings encodes the fields and CRC into a retained buffer, erases the first settings sector
 (4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
-writes the 148-byte record, and verifies it in 32-byte readback chunks. The completion callback commits the saved
-RAM copy or rolls back staged values.
+writes the 148-byte record in a zero-padded 256-byte buffer, and verifies it in 32-byte readback chunks. The write
+fails before erase if the page does not fit the partition, overlaps a read-only partition on the same device, or
+the driver's write alignment does not divide 256 bytes. The completion callback commits the saved RAM copy or rolls
+back staged values.
 
 The Zephyr ESP32 flash driver suspends the cache and serializes SPI-flash access while erasing and programming, so
 other threads and radio interrupts may be delayed briefly. A management save encodes the record under the
@@ -107,15 +109,15 @@ are rejected at the transfer level while the write
 is pending or that result is unread. The retained encoded record and verification scratch buffer are cleared after
 use.
 
-Changed saves emit a debug-level flash duration entry. It spans erase, programming, verification and flash-area
-closure; it excludes lock acquisition, flash-area opening and transport response delivery. This is observability,
-not a response-time guarantee; measure complete host response and concurrent read delay using the
+Changed saves emit a debug-level flash duration entry. It spans erase, programming and verification; it excludes
+lock acquisition, flash-area opening and transport response delivery. This is observability, not a response-time
+guarantee; measure complete host response and concurrent read delay using the
 [qualification procedure](../validation/firmware-qualification.md).
 
 If staged settings equal the last confirmed RAM copy, the API returns `ZF_SETTINGS_SAVE_UNCHANGED` without calling
 the completion callback or reading or writing flash. This does not repair an erased/invalid record or detect external
 changes to flash. The source indicator remains unchanged for such a no-op; a verified write sets it to SAVED.
-After a changed save, success requires a successful erase, write, readback and byte-for-byte match of the 148-byte record.
+After a changed save, success requires a successful erase, write, readback and byte-for-byte match of the padded buffer.
 
 ## Record format
 

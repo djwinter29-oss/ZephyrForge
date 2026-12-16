@@ -4,7 +4,7 @@
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
-#include "platform/flash.h"
+#include "../../settings_work_fake.h"
 #include <zephyr/storage/flash_map.h>
 #include "fakes.h"
 
@@ -14,7 +14,7 @@ static int write_calls;
 static unsigned expected_scans;
 static unsigned expected_reboots;
 
-int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
+int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
@@ -30,13 +30,11 @@ static int flash_write(const void *record, size_t size)
 	return 0;
 }
 
-int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
-				  zf_flash_done_t done)
+int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
-	done(flash_write(record, size));
-	return 0;
+	return flash_write(record, size);
 }
 
 void zf_app_lock(void)

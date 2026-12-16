@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "app/runtime.h"
 #include "management/control.h"
-#include "platform/flash.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
 #include "storage/storage_export.h"
@@ -41,6 +40,14 @@ ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_secti
 static bool pause_flash;
 static bool fail_flash;
 static bool corrupt_flash;
+static size_t test_flash_alignment;
+static size_t flash_written_size;
+static size_t test_area_size;
+static bool misalign_area;
+static uint8_t test_partition;
+static unsigned int flash_erases;
+static unsigned int flash_reads;
+static unsigned int fail_flash_read_at;
 static unsigned int reboots;
 static unsigned int write_attempts;
 static unsigned int read_retries;
@@ -49,8 +56,27 @@ static int write_error;
 static bool job_media_present;
 static const struct device *const detect = DEVICE_DT_GET(DT_NODELABEL(gpio0));
 
+int zf_test_flash_open(uint8_t partition, const struct flash_area **area)
+{
+	static struct flash_area altered;
+	int err = flash_area_open(test_partition ? test_partition : partition, area);
+
+	if (!err && (test_area_size || misalign_area)) {
+		altered = **area;
+		if (test_area_size) {
+			altered.fa_size = test_area_size;
+		}
+		if (misalign_area) {
+			++altered.fa_off;
+		}
+		*area = &altered;
+	}
+	return err;
+}
+
 int zf_test_flash_erase(const struct flash_area *area, off_t offset, size_t size)
 {
+	++flash_erases;
 	if (pause_flash) {
 		k_sem_give(&flash_entered);
 		zassert_ok(k_sem_take(&flash_release, K_SECONDS(2)));
@@ -60,8 +86,9 @@ int zf_test_flash_erase(const struct flash_area *area, off_t offset, size_t size
 
 int zf_test_flash_write(const struct flash_area *area, off_t offset, const void *data, size_t size)
 {
-	uint8_t corrupt[ZF_SETTINGS_RECORD_SIZE];
+	uint8_t corrupt[256];
 
+	flash_written_size = size;
 	if (fail_flash) {
 		return -EIO;
 	}
@@ -72,6 +99,20 @@ int zf_test_flash_write(const struct flash_area *area, off_t offset, const void 
 		return flash_area_write(area, offset, corrupt, size);
 	}
 	return flash_area_write(area, offset, data, size);
+}
+
+int zf_test_flash_read(const struct flash_area *area, off_t offset, void *data, size_t size)
+{
+	++flash_reads;
+	if (flash_reads == fail_flash_read_at) {
+		return -EIO;
+	}
+	return flash_area_read(area, offset, data, size);
+}
+
+uint32_t zf_test_flash_align(const struct flash_area *area)
+{
+	return test_flash_alignment ? test_flash_alignment : flash_area_align(area);
 }
 
 int zf_board_schedule_reboot(void)
@@ -229,6 +270,7 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 {
 	pause_flash = true;
 	fail_flash = true;
+	test_flash_alignment = 32;
 	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_equal(result_status(), ZF_STATUS_PENDING);
@@ -251,6 +293,7 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_COMPLETED);
+	zassert_equal(256, flash_written_size);
 	zassert_equal(reboots, 1);
 	zassert_equal(result_status(), ZF_STATUS_COMPLETED);
 	zf_app_lock();
@@ -262,37 +305,69 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zf_app_unlock();
 }
 
-ZTEST(runtime, test_verified_flash_write_is_confined_to_the_selected_page)
+ZTEST(runtime, test_settings_save_erases_only_the_first_page)
 {
 	const uint8_t partition = PARTITION_ID(storage_partition);
 	const struct flash_area *area;
-	uint8_t data[65];
-	uint8_t actual[sizeof(data)];
 	const uint8_t sentinel = 0x5a;
 	uint8_t value;
 
-	memset(data, 0x3c, sizeof(data));
 	zassert_ok(flash_area_open(partition, &area));
-	zassert_ok(flash_area_write(area, 0, &sentinel, sizeof(sentinel)));
+	zassert_ok(flash_area_write(area, 300, &sentinel, sizeof(sentinel)));
 	zassert_ok(flash_area_write(area, 4096, &sentinel, sizeof(sentinel)));
-	zassert_ok(flash_area_write(area, 8192, &sentinel, sizeof(sentinel)));
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_COMPLETED);
+	zassert_ok(flash_area_read(area, 300, &value, sizeof(value)));
+	zassert_equal(0xff, value);
+	zassert_ok(flash_area_read(area, 4096, &value, sizeof(value)));
+	zassert_equal(sentinel, value);
 	flash_area_close(area);
+}
 
-	zassert_equal(-EINVAL, zf_flash_write_verified(partition, 4097, data, sizeof(data)));
-	zassert_equal(-EINVAL, zf_flash_write_verified(partition, 4096, data, 4097));
-	zassert_equal(-EINVAL, zf_flash_write_verified(partition, 16384, data, sizeof(data)));
-	zassert_ok(zf_flash_read(partition, 4096, &value, sizeof(value)));
-	zassert_equal(sentinel, value);
-	zassert_ok(zf_flash_write_verified(partition, 4096, data, sizeof(data)));
-	zassert_ok(zf_flash_read(partition, 4096, actual, sizeof(actual)));
-	zassert_mem_equal(data, actual, sizeof(data));
-	zassert_ok(zf_flash_read(partition, 0, &value, sizeof(value)));
-	zassert_equal(sentinel, value);
-	zassert_ok(zf_flash_read(partition, 8192, &value, sizeof(value)));
-	zassert_equal(sentinel, value);
+ZTEST(runtime, test_settings_save_rejects_read_only_overlap_before_erase)
+{
+	test_partition = PARTITION_ID(test_writable_alias);
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+	zassert_equal(0, reboots);
+}
+
+ZTEST(runtime, test_settings_save_rejects_invalid_geometry_before_erase)
+{
+	test_area_size = 128;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	test_area_size = 0;
+	misalign_area = true;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	misalign_area = false;
+	test_flash_alignment = 512;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+}
+
+ZTEST(runtime, test_settings_save_reports_verification_mismatch)
+{
 	corrupt_flash = true;
-	zassert_equal(-EIO, zf_flash_write_verified(partition, 4096, data, sizeof(data)));
-	corrupt_flash = false;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, flash_erases);
+	zassert_equal(0, reboots);
+}
+
+ZTEST(runtime, test_settings_save_reports_read_failure_after_erase)
+{
+	fail_flash_read_at = 1;
+	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, flash_erases);
+	zassert_equal(256, flash_written_size);
+	zassert_equal(0, reboots);
 }
 
 ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_reads)
@@ -347,6 +422,10 @@ static void before(void *fixture)
 
 	ARG_UNUSED(fixture);
 	pause_flash = fail_flash = corrupt_flash = false;
+	test_flash_alignment = flash_written_size = test_area_size = 0;
+	misalign_area = false;
+	test_partition = 0;
+	flash_erases = flash_reads = fail_flash_read_at = 0;
 	reboots = 0;
 	wait_storage(false);
 	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
@@ -356,6 +435,7 @@ static void before(void *fixture)
 	zf_settings_load();
 	zf_control_init();
 	zf_app_unlock();
+	flash_reads = 0;
 }
 
 ZTEST_SUITE(runtime, NULL, setup, before, NULL, NULL);

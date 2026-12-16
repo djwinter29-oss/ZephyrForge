@@ -4,9 +4,9 @@
 #include "settings/settings.h"
 #include "protocol/report_codec.h"
 #include "management/credential_stage.h"
-#include "platform/flash.h"
 #include <zephyr/storage/flash_map.h>
 #include "control_fakes.h"
+#include "../../settings_work_fake.h"
 
 #include <errno.h>
 #include <string.h>
@@ -15,14 +15,10 @@ static uint8_t flash[ZF_SETTINGS_RECORD_SIZE];
 static int write_result;
 static int write_calls;
 static uint8_t txn;
-static uint8_t queued[ZF_SETTINGS_RECORD_SIZE];
-static zf_settings_save_done_t queued_done;
-static bool defer_writes;
 static bool locked;
 static int settings_save_result;
-static int queue_error;
 
-int zf_flash_read(uint8_t partition, off_t offset, void *record, size_t size)
+int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
@@ -34,7 +30,8 @@ static int flash_write(const void *record, size_t size)
 {
 	++write_calls;
 	if (write_result == 0) {
-		memcpy(flash, record, size);
+		zassert_true(size >= sizeof(flash));
+		memcpy(flash, record, sizeof(flash));
 	}
 	return write_result;
 }
@@ -58,31 +55,17 @@ void zf_app_wakeup(void)
 /* Run the queued settings work item: write without the application lock, then report completion. */
 static void complete_write(void)
 {
-	zf_settings_save_done_t done = queued_done;
-
-	zassert_not_null(done);
 	zassert_false(locked);
-	queued_done = NULL;
-	done(flash_write(queued, sizeof(queued)));
+	zf_test_settings_work_run();
 	zassert_false(locked);
 }
 
-int zf_flash_write_verified_async(uint8_t partition, off_t offset, const void *record, size_t size,
-				  zf_flash_done_t done)
+int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
-	if (queue_error != 0) {
-		return queue_error;
-	}
-	zassert_equal(sizeof(queued), size);
-	zassert_is_null(queued_done);
-	memcpy(queued, record, size);
-	queued_done = done;
-	if (!defer_writes) {
-		complete_write();
-	}
-	return 0;
+	zassert_false(locked);
+	return flash_write(record, size);
 }
 
 static void settings_saved(int err)
@@ -106,16 +89,12 @@ static void before(void *fixture)
 	write_result = 0;
 	write_calls = 0;
 	txn = 0;
-	queued_done = NULL;
-	defer_writes = false;
-	queue_error = 0;
+	zf_test_settings_work_reset();
 	zf_settings_load();
 	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zassert_true(zf_settings_set_wifi_password("saved-password"));
 	zassert_equal(0, save_settings());
 	write_calls = 0;
-	queued_done = NULL;
-	defer_writes = false;
 	zf_control_init();
 }
 
@@ -387,7 +366,7 @@ ZTEST(control, test_usb_save_is_pending_without_the_lock_and_blocks_reset_class_
 	const uint8_t args[5] = {80, 0, 0, 3, 0};
 	uint8_t result[ZF_CONTROL_SIZE];
 
-	defer_writes = true;
+	zf_test_settings_work_defer(true);
 	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	zassert_equal(0, write_calls);
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_sysclk());
@@ -406,7 +385,7 @@ ZTEST(control, test_completed_save_result_survives_later_usb_commands)
 	uint8_t result[ZF_CONTROL_SIZE];
 	uint8_t payload[ZF_CONTROL_SIZE] = {1, 0x7Fu, ZF_OP_SCAN_ENTRY, 0};
 
-	defer_writes = true;
+	zf_test_settings_work_defer(true);
 	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	zassert_false(zf_control_usb_set(payload, sizeof(payload), 0));
 	zf_control_usb_get(result);
@@ -470,7 +449,7 @@ ZTEST(control, test_staging_is_blocked_while_save_is_in_flight)
 	uint8_t result[ZF_CONTROL_SIZE];
 	uint8_t payload[ZF_CONTROL_SIZE] = {1, 0x7Fu, ZF_OP_STAGE_SSID, 0};
 
-	defer_writes = true;
+	zf_test_settings_work_defer(true);
 	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	zassert_false(zf_control_usb_set(payload, sizeof(payload), 0));
 	expect_board_schedule_reboot(0);
@@ -487,7 +466,7 @@ ZTEST(control, test_save_queue_failure_discards_without_a_write)
 	uint8_t reboot[ZF_CONTROL_SIZE] = {1, 2, ZF_OP_REBOOT, 1};
 	uint8_t result[ZF_CONTROL_SIZE];
 
-	queue_error = -EIO;
+	zf_test_settings_work_fail(-EIO);
 	zassert_true(zf_control_usb_set(save, sizeof(save), 0));
 	zassert_false(zf_control_usb_set(reboot, sizeof(reboot), 0));
 	zf_control_usb_get(result);

@@ -763,7 +763,7 @@ Validation follows these rules:
 
 Every valid-envelope request updates the USB result slot, including invalid and unsupported operations, except
 while a settings save is pending or its completed result has not yet been read. In those two states, SET is
-rejected at the USB transfer and leaves the result slot unchanged, including an immediate flash-work queue failure.
+rejected at the USB transfer and leaves the result slot unchanged, including an immediate save-submission failure.
 GET continues to return Pending while writing;
 after completion it returns the final save result. That result remains in the slot until a later SET is accepted.
 Reading the final save result releases the SET admission gate; reading Pending does not release it.
