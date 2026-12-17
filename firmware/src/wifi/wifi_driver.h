@@ -66,6 +66,7 @@ enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
  * @param iface Wi-Fi interface selected by the application.
  * @param network Profile required for connect; ignored otherwise.
  * @return Zero on success, ZF_WIFI_DRIVER_LINK_DOWN for a positively observed down interface, or a negative errno.
+ *         Verify-up returns -EAGAIN while association is pending and -EADDRNOTAVAIL while IPv4 is pending.
  */
 int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,
 			   const zf_wifi_network_t *network);

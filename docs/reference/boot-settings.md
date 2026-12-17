@@ -70,8 +70,8 @@ are blocked.
 
 Management opcode `5` attempts a reboot after every accepted save attempt, whether saving succeeds or fails.
 Settings handles failure within its save operation. Defaults reset is private to settings; management cannot reset
-the cache directly. If work submission fails before saving starts, cached edits remain unchanged, the operation
-reports failure, and management still attempts reboot.
+the cache directly. If work submission or settings admission fails before saving starts, cached credentials and
+edit/test metadata remain unchanged. The operation reports failure, and management still attempts reboot.
 
 | Management result | Meaning |
 | --- | --- |

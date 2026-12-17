@@ -244,18 +244,15 @@ static void save_worker(struct k_work *work)
 	zf_app_lock();
 	pending = PENDING_NONE;
 	zf_wifi_settings_complete(err);
-	if (discard) {
-		if (err != -EBUSY) {
-			edits = 0;
-			password_required = false;
-			pair_tested = false;
-		}
-		finish(&usb_result, err ? ZF_STATUS_FAILED : ZF_STATUS_COMPLETED,
-		       err ? ZF_ERROR_FAILED : ZF_ERROR_NONE, 0);
-	} else {
+	if (err != -EBUSY) {
 		edits = 0;
 		password_required = false;
 		pair_tested = false;
+	}
+	if (discard) {
+		finish(&usb_result, err ? ZF_STATUS_FAILED : ZF_STATUS_COMPLETED,
+		       err ? ZF_ERROR_FAILED : ZF_ERROR_NONE, 0);
+	} else {
 		save_complete(&usb_result, err, save_commit_mask, stored_radios);
 	}
 	usb_save_result_unread = true;

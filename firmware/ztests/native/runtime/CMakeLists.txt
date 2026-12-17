@@ -6,6 +6,7 @@ target_sources(app PRIVATE main.c clock.c
   ${ZF_ROOT}/src/app/runtime.c
   ${ZF_ROOT}/src/platform/soc_espressif.c
   ${ZF_ROOT}/src/platform/settings.c
+  ${ZF_ROOT}/src/wifi/wifi_station.c
   ${ZF_ROOT}/src/management/control.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/storage/storage_service.c

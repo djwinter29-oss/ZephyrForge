@@ -139,19 +139,18 @@ int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,
 		struct wifi_iface_status status = {0};
 		int err = net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &status, sizeof(status));
 
-		if (err == 0 &&
-		    (status.state == WIFI_STATE_DISCONNECTED || status.state == WIFI_STATE_INTERFACE_DISABLED ||
-		     status.state == WIFI_STATE_INACTIVE)) {
-			err = ZF_WIFI_DRIVER_LINK_DOWN;
-		} else if (err == 0 && status.state != WIFI_STATE_COMPLETED) {
-			err = -EAGAIN;
-		} else if (err == 0 && net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) == NULL) {
-			err = -EADDRNOTAVAIL;
-		}
-		if (err != 0 && err != ZF_WIFI_DRIVER_LINK_DOWN) {
+		if (err != 0) {
 			LOG_WRN("Wi-Fi interface status request failed: %d", err);
+			return err;
 		}
-		return err;
+		if (status.state == WIFI_STATE_DISCONNECTED || status.state == WIFI_STATE_INTERFACE_DISABLED ||
+		    status.state == WIFI_STATE_INACTIVE) {
+			return ZF_WIFI_DRIVER_LINK_DOWN;
+		}
+		if (status.state != WIFI_STATE_COMPLETED) {
+			return -EAGAIN;
+		}
+		return net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) == NULL ? -EADDRNOTAVAIL : 0;
 	}
 	case ZF_WIFI_DRIVER_VERIFY_DOWN: {
 		struct wifi_iface_status status = {0};

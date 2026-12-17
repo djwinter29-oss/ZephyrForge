@@ -11,8 +11,9 @@ Wireless features depend on the board:
 | Pico / Pico 2 | No radio | Not supported |
 | Blackpill F411CE / NUCLEO-H753ZI | Not supported | Not supported |
 
-Radio switches default to enabled where supported. Wi-Fi needs saved credentials for an automatic boot-time join;
-BLE advertises public information without a key. An enabled switch is not evidence of a working connection.
+Wi-Fi joins automatically at boot when an SSID is configured. Bluetooth starts when a Bluetooth credential is
+configured, although its current public services do not use that credential for authentication.
+Configured credentials are not evidence of a working connection.
 
 Wireless Pico release artifacts are [currently withheld](../development/releases.md#component-distribution-decisions).
 The default build uses the driver's Australia country setting.
@@ -23,7 +24,7 @@ Use a locally built image configured for your regulatory region before enabling 
 
 On ESP32-S3, Pico W or Pico 2 W, connect over USB and use **Configure Board** under **Boot configuration** in
 Python/.NET or open **Board configuration** in Direct. Choose **Configure…** beside Wi-Fi to provision without
-changing the next-boot switch.
+writing flash.
 
 ## Wi-Fi
 
@@ -33,33 +34,34 @@ Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterpri
 2. Enter a password if required, then choose **Test connection**.
 3. Use **Save&Reboot** after a successful test to persist the credentials.
 
-Testing does not write flash. Staged credentials expire after ten minutes; canceling discards them and returns
-to the saved network. Save a successful pair before expiry or test it again. The dashboard requires a successful
-test before saving.
+Testing does not write flash. Edits and successful tests have no time-based expiry. The dashboards require a
+successful test of the current pair before saving; changing either Wi-Fi field invalidates that test.
+Canceling reloads flash and discards all unsaved settings, not just Wi-Fi edits.
 
-The Wi-Fi boot switch controls automatic joining, not manual tests or scans. Scanning pauses an in-progress
-saved-network join, which resumes afterward. A test needs an IPv4 address; association alone is not enough.
+Manual tests and scans are available on Wi-Fi-capable boards even without boot-time credentials.
+Scanning pauses an in-progress saved-network join, which resumes afterward. A test needs an IPv4 address;
+association alone is not enough.
 Joins time out after 30 seconds; saved-network retries start after 5 seconds and double up to 60 seconds. Scans
 time out after 10 seconds on ESP32-S3 and 15 seconds on Pico W. After canceling a join, wait for disconnection
 before starting another. If a scan times out without a completion result, reboot before starting another scan.
 
 ## Bluetooth LE
 
-On ESP32-S3, enable or disable Bluetooth in board configuration and choose **Save&Reboot**.
-The dashboards do not provide a BLE client; management remains USB-only.
+On ESP32-S3, Bluetooth exposes public device information when a saved Bluetooth credential enables it at boot.
+The credential does not authenticate these public services. The dashboards do not provide a BLE client;
+management remains USB-only.
 See the [BLE specification](../reference/bluetooth-le.md) for the public services and the
 [security boundaries](../reference/security.md#management-links) before connecting.
 
 ## Save settings
 
-**Save&Reboot** commits boot settings and staged credentials, then schedules a reboot whether writing succeeds or
+**Save&Reboot** persists the complete settings cache, then schedules a reboot whether writing succeeds or
 fails. Each accepted save attempts to write and verify the settings record, even when values are unchanged.
 Safely eject and [return an exported SD card](sd-card.md#export-or-return-a-card) before saving.
-Radio switches take effect at the next boot. Each automatic Wi-Fi connection attempt reads the current cached SSID
-and password together; changing them does not interrupt an existing connection. Disabling Wi-Fi in a successful
-dashboard save clears its saved credentials; enabling it again requires provisioning them again. Bluetooth has no
-credentials.
-Dashboard saves can change radio switches.
+Each automatic Wi-Fi connection attempt reads the current cached SSID and password together; changing them does
+not interrupt an existing connection. Automatic retries wait until Wi-Fi edits are saved or discarded.
+Disabling Wi-Fi through a dashboard save clears its saved credentials; enabling it again requires provisioning
+them again. Boot-time radio startup follows the saved credential presence.
 
 The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
 After reconnection, check the board settings. An invalid record or read failure loads defaults.

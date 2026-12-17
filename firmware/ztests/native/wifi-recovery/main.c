@@ -191,10 +191,16 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	zassert_equal(-EBUSY, zf_wifi_set_password((const uint8_t *)"new-password", 12));
 	zassert_str_equal("saved", settings_ssid);
 	zassert_str_equal("old-password", settings_password);
-	for (int i = 0; i < 1200; ++i) {
-		zf_wifi_poll();
-		k_sleep(K_MSEC(5));
-	}
+	zf_wifi_poll();
+	int64_t retry_deadline = zf_wifi_next_deadline();
+
+	zassert_true(retry_deadline > k_uptime_get() && retry_deadline != INT64_MAX);
+	k_sleep(K_TIMEOUT_ABS_MS(retry_deadline + 1));
+	zassert_equal(zf_wifi_next_deadline(), retry_deadline, "an overdue retry must remain actionable");
+	zf_wifi_poll();
+	retry_deadline = zf_wifi_next_deadline();
+	zassert_true(retry_deadline > k_uptime_get() && retry_deadline != INT64_MAX,
+		     "settings contention must reschedule the retry");
 	zassert_equal(connect_requests, 0, "settings contention must defer the saved join");
 	settings_busy = false;
 	for (int i = 0; i < 1200 && connect_requests == 0; ++i) {
@@ -294,6 +300,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 3, "automatic saved reconnect must wait for scan completion");
+	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a quarantined scan must not spin on the saved retry");
 }
 
 ZTEST_SUITE(wifi_recovery, NULL, NULL, NULL, NULL, NULL);

@@ -4,15 +4,19 @@
 #include "platform/settings.h"
 #include "transport/ble_gatt.h"
 #include "wifi/wifi.h"
+#include "wifi/wifi_driver.h"
 
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
+#include <zephyr/logging/log_backend.h>
+#include <zephyr/logging/log_ctrl.h>
 #include <zephyr/net/net_event.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/wifi_mgmt.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/ztest.h>
 
 K_MUTEX_DEFINE(app_mutex);
@@ -23,6 +27,30 @@ static unsigned int status_queries;
 static int disconnect_state = WIFI_STATE_DISCONNECTED;
 static int disconnect_result = -1;
 static int status_error;
+static atomic_t verification_warnings;
+
+static void capture_verification_warning(const struct log_backend *backend, union log_msg_generic *msg)
+{
+	const char *source = log_source_name_get(log_msg_get_domain(&msg->log), log_msg_get_source_id(&msg->log));
+
+	ARG_UNUSED(backend);
+	if (source != NULL && strcmp(source, "zf_wifi_driver") == 0 &&
+	    log_msg_get_level(&msg->log) == LOG_LEVEL_WRN) {
+		atomic_inc(&verification_warnings);
+	}
+}
+
+static void capture_panic(const struct log_backend *backend)
+{
+	ARG_UNUSED(backend);
+}
+
+static const struct log_backend_api verification_log_api = {
+	.process = capture_verification_warning,
+	.panic = capture_panic,
+};
+
+LOG_BACKEND_DEFINE(verification_log, verification_log_api, false);
 
 static void notify_connect_result(struct net_if *iface, int result)
 {
@@ -146,6 +174,21 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 
 	wifi_iface = net_if_get_default();
 	zassert_not_null(wifi_iface);
+	log_flush();
+	log_backend_enable(&verification_log, NULL, LOG_LEVEL_WRN);
+	station_status.state = WIFI_STATE_ASSOCIATING;
+	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EAGAIN);
+	station_status.state = WIFI_STATE_COMPLETED;
+	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EADDRNOTAVAIL);
+	log_flush();
+	zassert_equal(atomic_get(&verification_warnings), 0, "normal association and DHCP waits must not warn");
+	status_error = -EAGAIN;
+	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EAGAIN);
+	log_flush();
+	zassert_equal(atomic_get(&verification_warnings), 1, "an actual query error must still warn");
+	log_backend_disable(&verification_log);
+	status_error = 0;
+	status_queries = 0;
 	zf_wifi_init(false);
 	zf_app_lock();
 	zassert_ok(zf_wifi_test_start((const uint8_t *)"candidate", 9, "password"));

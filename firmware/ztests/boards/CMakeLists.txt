@@ -17,12 +17,14 @@ target_include_directories(app PRIVATE management ${ZF_ROOT}/src)
 target_compile_definitions(app PRIVATE CONFIG_ZF_LED=0 CONFIG_ZF_STORAGE=0
   CONFIG_ZF_USB_MSC=0 CONFIG_ZF_STORAGE_BENCHMARK=0)
 if(ZF_TEST_BOARD STREQUAL "pico_board")
+  target_sources(app PRIVATE ${ZF_ROOT}/src/wifi/wifi_station.c)
   target_compile_definitions(app PRIVATE ZF_MCU=ZF_MCU_RP2040 ZF_BOARD_MODEL=ZF_BOARD_PICO
     CONFIG_ZF_WIFI=0 CONFIG_ZF_BLUETOOTH=0)
 elseif(ZF_TEST_BOARD STREQUAL "pico_w_board")
   target_compile_definitions(app PRIVATE ZF_MCU=ZF_MCU_RP2040 ZF_BOARD_MODEL=ZF_BOARD_PICO_W
     CONFIG_ZF_WIFI=1 CONFIG_ZF_BLUETOOTH=0)
 elseif(ZF_TEST_BOARD STREQUAL "ble_only_board")
+  target_sources(app PRIVATE ${ZF_ROOT}/src/wifi/wifi_station.c)
   target_compile_definitions(app PRIVATE ZF_MCU=ZF_MCU_ESP32S3 ZF_BOARD_MODEL=ZF_BOARD_DEVKITC
     CONFIG_ZF_WIFI=0 CONFIG_ZF_BLUETOOTH=1)
 else()

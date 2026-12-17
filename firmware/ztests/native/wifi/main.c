@@ -173,6 +173,8 @@ static void start_test_for(const char *ssid, uint8_t ssid_length, const char *pa
 	zf_wifi_poll();
 	zassert_true(k_uptime_get() - before < 100, "join blocked the management loop");
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
+	zassert_true(zf_wifi_next_deadline() > k_uptime_get() && zf_wifi_next_deadline() != INT64_MAX,
+		     "a blocking join must retain its timeout");
 	zassert_ok(k_mutex_lock(&app_mutex, K_NO_WAIT), "join retained the application lock");
 	k_mutex_unlock(&app_mutex);
 }
@@ -314,11 +316,14 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	zf_app_unlock();
 	zf_wifi_poll();
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
-	while (scan_snapshot().scan_state == ZF_SCAN_RUNNING) {
-		zf_wifi_poll();
-		k_sleep(K_MSEC(10));
-	}
+	int64_t scan_deadline = zf_wifi_next_deadline();
+
+	zassert_true(scan_deadline > k_uptime_get() && scan_deadline != INT64_MAX);
+	k_sleep(K_TIMEOUT_ABS_MS(scan_deadline + 1));
+	zassert_equal(zf_wifi_next_deadline(), scan_deadline, "a blocking scan must retain its overdue timeout");
+	zf_wifi_poll();
 	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_FAILED);
+	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a consumed scan timeout must not spin");
 	zf_app_lock();
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "do not replace a scan whose driver is still active");
 	zf_app_unlock();
@@ -368,6 +373,7 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	zassert_equal(zf_wifi_test_start((const uint8_t *)"replacement", 11, "new-password"), -EBUSY,
 		      "a replacement must wait until the canceled driver connection is quiescent");
 	zf_app_unlock();
+	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a canceled join must wait for its worker, not spin");
 	finish_request();
 	connect_error = 0;
 	for (int i = 0; i < 100 && disconnected < 2; ++i) {
@@ -403,6 +409,29 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 	poll_for(5);
 	zassert_true(zf_wifi_test_joined());
+}
+
+ZTEST(wifi_worker, test_invalid_candidates_preserve_current_test)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES + 1] = {0};
+	char password[ZF_WIFI_PASSWORD_SIZE + 1];
+	zf_wireless_t before = scan_snapshot();
+
+	memset(password, 'p', sizeof(password));
+	password[sizeof(password) - 1] = '\0';
+	zassert_equal(-EINVAL, zf_wifi_test_start(ssid, sizeof(ssid), "password"));
+	zassert_equal(-EINVAL, zf_wifi_test_start(NULL, 1, "password"));
+	zassert_equal(-EINVAL, zf_wifi_test_start(ssid, 0, "password"));
+	zassert_equal(-EINVAL, zf_wifi_test_start(ssid, 1, NULL));
+	zassert_equal(-EINVAL, zf_wifi_test_start(ssid, 1, "short"));
+	zassert_equal(-EINVAL, zf_wifi_test_start(ssid, 1, password));
+	zf_wireless_t after = scan_snapshot();
+
+	zassert_equal(before.test_generation, after.test_generation);
+	zassert_equal(before.wifi_state, after.wifi_state);
+	zassert_equal(before.detail, after.detail);
+	zassert_equal(before.ssid_length, after.ssid_length);
+	zassert_mem_equal(before.ssid, after.ssid, sizeof(before.ssid));
 }
 
 ZTEST_SUITE(wifi_worker, NULL, NULL, NULL, NULL, NULL);
