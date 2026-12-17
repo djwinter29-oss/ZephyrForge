@@ -73,7 +73,7 @@ void zf_wifi_test_cancel(void);
 
 /**
  * @brief Admit one scan without overlapping an explicit join or another scan.
- * @return 0 on admission, -EBUSY during a test join, scan or quarantined connection cleanup,
+ * @return 0 on admission, -EBUSY during a test join, scan or connection cleanup,
  *         -ENODEV without an interface, or -ENOTSUP without Wi-Fi support.
  */
 int zf_wifi_scan_start(void);

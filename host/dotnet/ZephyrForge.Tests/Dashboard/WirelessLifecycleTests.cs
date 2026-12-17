@@ -73,7 +73,7 @@ public sealed class WirelessLifecycleTests
         Assert.Equal(writes, wire.Writes.Count);
         foreach (var command in new Action[]
         {
-            () => monitor.SetSettings(new(240, 0, 0)), () => monitor.Reboot(),
+            () => monitor.SetSettings(new(0, 0, 0)), () => monitor.Reboot(),
             () => monitor.ScanWireless(), () => monitor.TestWireless("ZephyrForge", "password"),
             () => monitor.SetWireless(new())
         })
@@ -156,9 +156,9 @@ public sealed class WirelessLifecycleTests
         await using var monitor = new DeviceMonitor(() => throw new InvalidOperationException("No worker expected"),
             time: new ManualTime());
         monitor.Attach(hid, Ready(hid));
-        if (failed) Assert.Throws<BoardStateException>(() => monitor.SetSettings(new(240, 0, 0)));
-        else if (mismatch) Assert.Throws<InvalidDataException>(() => monitor.SetSettings(new(240, 0, 0)));
-        else monitor.SetSettings(new(240, 0, 0));
+        if (failed) Assert.Throws<BoardStateException>(() => monitor.SetSettings(new(0, 0, 0)));
+        else if (mismatch) Assert.Throws<InvalidDataException>(() => monitor.SetSettings(new(0, 0, 0)));
+        else monitor.SetSettings(new(0, 0, 0));
         Assert.Equal(!failed, monitor.Snapshot.RebootPending);
         Assert.Equal(mismatch, monitor.Snapshot.CommandOutcomeUncertain);
         Assert.Empty(hid.LastCommandResult!.ResultData);
@@ -191,7 +191,7 @@ public sealed class WirelessLifecycleTests
         foreach (var (path, body) in new (string, object)[]
         {
             ("/api/reboot", new { confirm = true }),
-            ("/api/settings", new { system_clock_mhz = 240, sdcard_profile = 0, radios = 0 }),
+            ("/api/settings", new { system_clock_mhz = 0, sdcard_profile = 0, radios = 0 }),
             ("/api/wireless/scan", new { }),
             ("/api/wireless/test", new { ssid = "ZephyrForge", password = "password" })
         })
@@ -240,8 +240,7 @@ public sealed class WirelessLifecycleTests
         {
             stream = new(this);
             wireless[0] = 12;
-            wireless[1] = 1;
-            wireless[5] = 3;
+            wireless[1] = 2;
         }
         public override int ProductID => HidProtocol.ProductId;
         public override int VendorID => HidProtocol.VendorId;
@@ -269,7 +268,7 @@ public sealed class WirelessLifecycleTests
                 BinaryPrimitives.WriteUInt32LittleEndian(identity.AsSpan(19), 520192);
                 return identity;
             }
-            if (id == 2) return [2, 1, 240, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x1c, 0, 255, 255];
+            if (id == 2) return [2, 1, 0, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x04, 0, 255, 255];
             if (id == 12)
             {
                 if (Writes.LastOrDefault()?[3] == 9) Cancel?.Invoke();
@@ -287,7 +286,7 @@ public sealed class WirelessLifecycleTests
             Writes.Add(request.ToArray());
             result = new byte[69];
             result[0] = 20;
-            result[1] = 1;
+            result[1] = 2;
             result[2] = request[2];
             result[3] = request[3];
             result[4] = 2;
@@ -295,7 +294,7 @@ public sealed class WirelessLifecycleTests
             {
                 case 5:
                     if (FailSave) { result[4] = 6; result[5] = 6; }
-                    else if (!MismatchSave) request.AsSpan(5, 4).CopyTo(result.AsSpan(6));
+                    else if (MismatchSave) result[9] = 1;
                     break;
                 case 6: wireless[5] |= 16; break;
                 case 7: wireless[5] |= 32; break;

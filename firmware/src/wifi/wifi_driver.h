@@ -37,7 +37,7 @@ typedef struct {
 /** Driver notifications after vendor differences are normalized; delivered from net_mgmt context. */
 typedef enum {
 	ZF_WIFI_DRIVER_EVENT_UP, /**< Joined: association on Espressif, DHCP bound on AIROC. */
-	ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, /**< A connect attempt failed without a following disconnect event. */
+	ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, /**< A connect result failed or was unavailable; cleanup may follow. */
 	ZF_WIFI_DRIVER_EVENT_DISCONNECTED, /**< The station left or lost its connection. */
 	ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, /**< A disconnect result was missing or reported failure. */
 	ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, /**< The interface went down; any link must be rebuilt. */

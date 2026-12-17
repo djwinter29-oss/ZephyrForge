@@ -224,6 +224,14 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	station_status.state = WIFI_STATE_ASSOCIATED;
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, wifi_iface, &failed_disconnect,
 					sizeof(failed_disconnect));
+	k_sleep(K_MSEC(20));
+	zf_wifi_poll();
+	zf_wireless_t before_cleanup = scan_snapshot();
+
+	zassert_equal(zf_wifi_connect(), -EBUSY, "automatic connection cleanup must exclude explicit joins");
+	zassert_equal(zf_wifi_scan_start(), -EBUSY, "automatic connection cleanup must exclude scans");
+	zassert_equal(scan_snapshot().test_generation, before_cleanup.test_generation);
+	zassert_equal(scan_snapshot().scan_generation, before_cleanup.scan_generation);
 	for (int i = 0; i < 1200 && disconnect_requests == 0; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
@@ -298,6 +306,22 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	}
 	zassert_equal(connect_requests, 3, "saved network should reconnect after driver cleanup");
 
+	int64_t connect_deadline = zf_wifi_next_deadline();
+
+	zassert_true(connect_deadline > k_uptime_get() && connect_deadline != INT64_MAX);
+	k_sleep(K_TIMEOUT_ABS_MS(connect_deadline + 1));
+	zf_wifi_poll();
+	zassert_equal(wireless_state(), ZF_WIFI_FAILED, "an elapsed join deadline must fail the saved attempt");
+	zassert_equal(scan_snapshot().detail, ZF_WIRELESS_DETAIL_TIMEOUT);
+	zassert_equal(zf_wifi_connect(), -EBUSY, "a timed-out join must retain cleanup ownership");
+	zassert_equal(zf_wifi_scan_start(), -EBUSY);
+	zassert_true(zf_wifi_next_deadline() > k_uptime_get(), "cleanup must consume the expired join deadline");
+	for (int i = 0; i < 2400 && connect_requests == 3; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(connect_requests, 4, "confirmed cleanup must allow the paced saved retry");
+
 	zf_app_lock();
 	zassert_ok(zf_wifi_scan_start());
 	zf_app_unlock();
@@ -318,7 +342,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
-	zassert_equal(connect_requests, 3, "automatic saved reconnect must wait for scan completion");
+	zassert_equal(connect_requests, 4, "automatic saved reconnect must wait for scan completion");
 	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a quarantined scan must not spin on the saved retry");
 }
 

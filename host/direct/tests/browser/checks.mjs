@@ -208,17 +208,37 @@ await run("fake WebHID board connects, reports and saves through the production 
     await waitFor(() => page.querySelector("#uptime").textContent !== "--", "telemetry input report was not shown");
     await waitFor(() => page.querySelector("#memory-filesystem").textContent === "FAT32",
       "storage input report was not shown");
+    await waitFor(() => page.querySelector("#direct-wifi-state").textContent.includes("browser-check"),
+      "cached Wi-Fi credentials were not shown");
+    hid.reports();
     const bluetooth = page.querySelector("#direct-settings-ble");
     bluetooth.value = "1";
     bluetooth.dispatchEvent(new Event("change"));
     await Promise.resolve();
     page.querySelector("#settings-save").click();
     page.querySelector("#confirm-configuration").click();
+    await waitFor(() => page.querySelector("#settings-note").textContent.includes("Invalid wireless configuration"),
+      "enabling Bluetooth without a credential was not rejected");
+    check(hid.sent.length === 0, "invalid radio override sent a control command");
+    hid.reports();
+    bluetooth.value = "0";
+    bluetooth.dispatchEvent(new Event("change"));
+    const wifi = page.querySelector("#direct-settings-wifi");
+    wifi.focus();
+    wifi.value = "0";
+    wifi.dispatchEvent(new Event("input", { bubbles: true }));
+    wifi.dispatchEvent(new Event("change"));
+    await Promise.resolve();
+    page.querySelector("#settings-save").click();
+    page.querySelector("#confirm-configuration").click();
     await waitFor(() => page.querySelector("#settings-note").textContent.includes("Settings saved"),
       "save did not complete");
+    check(hid.sent.map(report => report[3]).join(",") === "6,5", "save did not clear Wi-Fi then save exactly once");
+    check(hid.sent[0].slice(5).every(byte => byte === 0), "forget request did not clear the SSID");
     const save = hid.sent.find(report => report[3] === 5);
-    check(save && save[5] === 0 && save[6] === 0 && save[7] === 0 && save[8] === 2,
-      "save did not reserve the clock bytes and enable Bluetooth");
+    check(save?.length === 69 && save[1] === 2 && save[4] === 0 && save.slice(5).every(byte => byte === 0),
+      "save did not send a version-2 zero-argument request");
+    check(page.querySelector("#settings-reboot").disabled, "save did not block writes while rebooting");
   } finally { frame.remove(); }
 });
 

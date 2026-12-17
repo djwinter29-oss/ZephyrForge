@@ -96,7 +96,8 @@ LOG_MODULE_REGISTER(zf_wifi, LOG_LEVEL_INF);
 enum link {
 	LINK_DOWN, /**< Associated with nothing. */
 	LINK_CONNECTING, /**< A connect request is outstanding. */
-	LINK_UP, /**< Joined, address pending or bound. */
+	LINK_UP, /**< Association and a preferred IPv4 address were verified. */
+	LINK_STOPPING, /**< Cleanup is queued; an earlier driver request may still be draining. */
 	LINK_LEAVING, /**< A disconnect is outstanding. */
 };
 
@@ -107,10 +108,9 @@ enum owner {
 	ZF_WIFI_OWNER_TEST, /**< Candidate join or connection. */
 };
 
-/** Deferred follow-up for the managed link, separate from an executing driver request. */
+/** Deferred status verification, separate from an executing driver request. */
 enum link_work {
 	ZF_WIFI_LINK_WORK_IDLE, /**< No deferred link operation. */
-	ZF_WIFI_LINK_WORK_LEAVE, /**< Disconnect should be issued or retried. */
 	ZF_WIFI_LINK_WORK_VERIFY_UP, /**< Connection should be verified. */
 	ZF_WIFI_LINK_WORK_VERIFY_DOWN, /**< Disconnection should be verified. */
 };
@@ -159,7 +159,6 @@ static int64_t retry_delay = RETRY_DELAY_MS;
 
 static enum link link;
 static enum owner owner;
-static bool connect_quarantined;
 static int64_t connect_deadline;
 static int64_t leave_deadline;
 static uint32_t connection_generation;
@@ -182,15 +181,15 @@ static struct {
 } scan_policy;
 static zf_wifi_scan_table_t scan;
 
-/*
- * Link and owner track the observed station; link_work records its deferred follow-up.
- * A quarantined scan retains driver ownership until completion, without publishing late results.
- */
-
 static bool scan_driver_busy(void)
 {
 	return scan_policy.phase == SCAN_QUEUED || scan_policy.phase == SCAN_ACTIVE ||
 	       scan_policy.phase == SCAN_QUARANTINED;
+}
+
+static bool link_stopping(void)
+{
+	return link == LINK_STOPPING || link == LINK_LEAVING;
 }
 
 static void schedule_retry(int64_t now)
@@ -199,21 +198,23 @@ static void schedule_retry(int64_t now)
 	retry_delay = MIN(retry_delay * 2, RETRY_MAX_MS);
 }
 
+/** Queue cleanup without releasing driver ownership or changing the retained join outcome. */
+static void queue_disconnect(int64_t when)
+{
+	link = LINK_STOPPING;
+	link_work = ZF_WIFI_LINK_WORK_IDLE;
+	leave_deadline = when;
+}
+
 /* Drop the current link; its disconnect event is then ignored as an expected leave. */
 static void release_link(void)
 {
-	if (owner == ZF_WIFI_OWNER_TEST && link != LINK_DOWN) {
-		connect_quarantined = true;
-		if (link != LINK_LEAVING) {
-			leave_deadline = 0;
-		}
-	}
 	owner = ZF_WIFI_OWNER_NONE;
 	if (link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
 		link_work = ZF_WIFI_LINK_WORK_IDLE;
 	}
-	if (link != LINK_DOWN && link != LINK_LEAVING) {
-		link_work = ZF_WIFI_LINK_WORK_LEAVE;
+	if (link != LINK_DOWN && !link_stopping()) {
+		queue_disconnect(0);
 	}
 }
 
@@ -241,6 +242,7 @@ static void saved_failed(uint8_t detail, int64_t now)
 static void connect_rejected(uint8_t detail, int64_t now)
 {
 	link = LINK_DOWN;
+	link_work = ZF_WIFI_LINK_WORK_IDLE;
 	if (owner == ZF_WIFI_OWNER_TEST) {
 		fail_test(detail, now);
 	} else {
@@ -255,10 +257,11 @@ static void verify_disconnect(int64_t now)
 	leave_deadline = now + LEAVE_TIMEOUT_MS;
 }
 
-/** Select a disconnect without changing deferred-work or quarantine ownership. */
+/** Dispatch queued cleanup, retaining its owner until a disconnect is confirmed. */
 static zf_wifi_driver_action_t disconnect_link(int64_t now)
 {
 	link = LINK_LEAVING;
+	link_work = ZF_WIFI_LINK_WORK_IDLE;
 	leave_deadline = now + LEAVE_TIMEOUT_MS;
 	return ZF_WIFI_DRIVER_DISCONNECT;
 }
@@ -280,11 +283,9 @@ static void link_up(void)
 
 static void link_down(int64_t now)
 {
-	enum link previous = link;
-
-	link = LINK_DOWN;
-	if (previous == LINK_LEAVING) {
-		connect_quarantined = false;
+	/* A late event from the draining request cannot satisfy cleanup that has not been dispatched. */
+	if (link != LINK_STOPPING) {
+		link = LINK_DOWN;
 		link_work = ZF_WIFI_LINK_WORK_IDLE;
 	}
 	if (owner == ZF_WIFI_OWNER_TEST && test_state == ZF_WIFI_TESTING) {
@@ -391,7 +392,7 @@ static void apply_events(int64_t now)
 			link_down(now);
 			break;
 		case EVENT_DOWN_CONNECTING:
-			if (link == LINK_LEAVING) {
+			if (link_stopping()) {
 				break;
 			} else if (owner == ZF_WIFI_OWNER_TEST && link == LINK_CONNECTING) {
 				fail_test(ZF_WIRELESS_DETAIL_NONE, now);
@@ -400,18 +401,19 @@ static void apply_events(int64_t now)
 			}
 			break;
 		case EVENT_DISCONNECT_FAILED:
-			verify_disconnect(now);
+			if (link != LINK_STOPPING) {
+				verify_disconnect(now);
+			}
 			break;
 		default:
 			break;
 		}
 	}
 	if (atomic_clear(&interface_down_pending) != 0 &&
-	    (link == LINK_UP || link == LINK_CONNECTING)) {
-		link = LINK_LEAVING;
-		link_work = ZF_WIFI_LINK_WORK_LEAVE;
-		connect_quarantined = true;
-		leave_deadline = now;
+	    (link == LINK_UP || link == LINK_CONNECTING || link == LINK_STOPPING)) {
+		if (link != LINK_STOPPING) {
+			queue_disconnect(now);
+		}
 		interface_cleanup_pending = true;
 	}
 }
@@ -445,8 +447,7 @@ static void apply_request_result(int64_t now)
 			if (result.status == 0 && !interface_cleanup_pending) {
 				link_down(now);
 			} else {
-				link_work = ZF_WIFI_LINK_WORK_LEAVE;
-				leave_deadline = now + LEAVE_TIMEOUT_MS;
+				queue_disconnect(now + LEAVE_TIMEOUT_MS);
 				if (result.status != 0) {
 					LOG_WRN("Wi-Fi disconnect state is uncertain; retrying");
 				}
@@ -496,8 +497,7 @@ static void reconcile_event_overflow(void)
 
 static void apply_timeouts(int64_t now)
 {
-	if (link == LINK_LEAVING && link_work != ZF_WIFI_LINK_WORK_LEAVE &&
-	    now >= leave_deadline) {
+	if (link == LINK_LEAVING && now >= leave_deadline) {
 		LOG_WRN("Wi-Fi disconnect not confirmed; checking interface state");
 		verify_disconnect(now);
 	}
@@ -506,7 +506,7 @@ static void apply_timeouts(int64_t now)
 			fail_test(ZF_WIRELESS_DETAIL_TIMEOUT, now);
 		} else if (owner == ZF_WIFI_OWNER_SAVED) {
 			saved_failed(ZF_WIRELESS_DETAIL_TIMEOUT, now);
-			link_work = ZF_WIFI_LINK_WORK_LEAVE;
+			queue_disconnect(now);
 			LOG_WRN("Wi-Fi connect timed out");
 		}
 	}
@@ -541,7 +541,6 @@ static int read_network(zf_wifi_network_t *network)
 static bool saved_join_allowed(void)
 {
 	return saved_enabled && !retry_blocked && iface != NULL && owner == ZF_WIFI_OWNER_NONE && link == LINK_DOWN &&
-	       !connect_quarantined && link_work != ZF_WIFI_LINK_WORK_VERIFY_UP &&
 	       test_state != ZF_WIFI_TESTING && !scan_driver_busy();
 }
 
@@ -549,8 +548,15 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 {
 	enum owner next;
 
-	if (test_state == ZF_WIFI_TESTING && owner == ZF_WIFI_OWNER_SAVED && link != LINK_LEAVING) {
+	if (owner == ZF_WIFI_OWNER_SAVED && !link_stopping() &&
+	    (test_state == ZF_WIFI_TESTING || (scan_policy.phase == SCAN_QUEUED && link == LINK_CONNECTING))) {
 		release_link();
+		if (scan_policy.phase == SCAN_QUEUED) {
+			retry_at = now;
+		}
+	}
+	if (link == LINK_STOPPING) {
+		return now >= leave_deadline ? disconnect_link(now) : ZF_WIFI_DRIVER_NONE;
 	}
 	if (link == LINK_LEAVING) {
 		if (link_work == ZF_WIFI_LINK_WORK_VERIFY_DOWN) {
@@ -560,29 +566,7 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 			}
 			return ZF_WIFI_DRIVER_VERIFY_DOWN;
 		}
-		if (link_work == ZF_WIFI_LINK_WORK_LEAVE && now >= leave_deadline) {
-			link_work = ZF_WIFI_LINK_WORK_IDLE;
-			return disconnect_link(now);
-		}
 		return ZF_WIFI_DRIVER_NONE;
-	}
-	if (link_work == ZF_WIFI_LINK_WORK_LEAVE) {
-		if (link != LINK_DOWN) {
-			link_work = ZF_WIFI_LINK_WORK_IDLE;
-			return disconnect_link(now);
-		}
-		if (!connect_quarantined) {
-			link_work = ZF_WIFI_LINK_WORK_IDLE;
-		}
-	}
-	if (connect_quarantined) {
-		if (now < leave_deadline) {
-			return ZF_WIFI_DRIVER_NONE;
-		}
-		if (link_work != ZF_WIFI_LINK_WORK_LEAVE) {
-			link_work = ZF_WIFI_LINK_WORK_IDLE;
-		}
-		return disconnect_link(now);
 	}
 	if (link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
 		if (now < link_verify_at) {
@@ -592,12 +576,6 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 		return ZF_WIFI_DRIVER_VERIFY_UP;
 	}
 	if (scan_policy.phase == SCAN_QUEUED) {
-		if (link == LINK_CONNECTING && owner == ZF_WIFI_OWNER_SAVED) {
-			/* A join in progress blocks scanning; resume the saved network once the scan ends. */
-			owner = ZF_WIFI_OWNER_NONE;
-			retry_at = now;
-			return disconnect_link(now);
-		}
 		scan_policy.phase = SCAN_ACTIVE;
 		scan_policy.deadline_ms = now + ZF_WIFI_DRIVER_SCAN_TIMEOUT_MS;
 		return ZF_WIFI_DRIVER_SCAN;
@@ -713,7 +691,7 @@ void zf_wifi_poll(void)
 			} else if (action == ZF_WIFI_DRIVER_VERIFY_DOWN) {
 				link_work = ZF_WIFI_LINK_WORK_VERIFY_DOWN;
 			} else {
-				link_work = ZF_WIFI_LINK_WORK_LEAVE;
+				queue_disconnect(leave_deadline);
 			}
 		}
 	}
@@ -737,18 +715,14 @@ int64_t zf_wifi_next_deadline(void)
 	if (link == LINK_CONNECTING && owner != ZF_WIFI_OWNER_NONE) {
 		deadline = MIN(deadline, connect_deadline);
 	}
-	if (link == LINK_LEAVING && (link_work != ZF_WIFI_LINK_WORK_LEAVE || !request_busy)) {
+	if (link == LINK_LEAVING || (link == LINK_STOPPING && !request_busy)) {
 		deadline = MIN(deadline, leave_deadline);
 	}
 	if (scan_policy.phase == SCAN_ACTIVE) {
 		deadline = MIN(deadline, scan_policy.deadline_ms);
 	}
-	if (!request_busy && link != LINK_LEAVING) {
-		if (connect_quarantined) {
-			deadline = MIN(deadline, leave_deadline);
-		} else if (link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
-			deadline = MIN(deadline, link_verify_at);
-		}
+	if (!request_busy && link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
+		deadline = MIN(deadline, link_verify_at);
 	}
 	k_mutex_unlock(&wifi_lock);
 	return deadline;
@@ -823,7 +797,7 @@ int zf_wifi_connect(void)
 	int err;
 
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	if (test_state == ZF_WIFI_TESTING || scan_driver_busy() || connect_quarantined) {
+	if (test_state == ZF_WIFI_TESTING || scan_driver_busy() || link_stopping()) {
 		err = -EBUSY;
 		goto out;
 	}
@@ -886,7 +860,7 @@ int zf_wifi_scan_start(void)
 		k_mutex_unlock(&wifi_lock);
 		return -ENODEV;
 	}
-	if (test_state == ZF_WIFI_TESTING || connect_quarantined || scan_driver_busy()) {
+	if (test_state == ZF_WIFI_TESTING || link_stopping() || scan_driver_busy()) {
 		k_mutex_unlock(&wifi_lock);
 		return -EBUSY;
 	}

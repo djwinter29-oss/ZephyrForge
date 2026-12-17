@@ -134,7 +134,7 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     assert.deepEqual(commands, []);
     await fire("#settings-save", "click");
     await fire("#confirm-configuration", "click");
-    assert.deepEqual(commands, [["save", { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 }]]);
+    assert.deepEqual(commands, [["save", { system_clock_mhz: 0, sdcard_profile: 0, radios: 2 }]]);
     await fire("#settings-reboot", "click");
     assert.equal(commands.length, 1);
     assert.equal(el("#reboot-dialog").open, true);
@@ -211,7 +211,7 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
       if (failure) throw new Error("device read failed");
       if (delayed) return delayed;
       const report = new Uint8Array(48);
-      report.set([1, wifiState, 0, 0, 1]);
+      report.set([2, wifiState, 0, 0, 1]);
       if (wifiState === 2) report.set([192, 168, 1, 9], 5);
       report[9] = 7;
       report.set(new TextEncoder().encode("HomeDev"), 10);

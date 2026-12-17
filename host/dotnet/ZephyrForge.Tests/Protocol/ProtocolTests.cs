@@ -438,14 +438,15 @@ public sealed class ProtocolTests
     [InlineData(0, 0, 0)]
     [InlineData(0, 0, 3)]
     [InlineData(0, 0, 1)]
-    public void SettingsEncoderRoundTripsThroughTheSaveResult(int clock, int profile, int radios)
+    public void SettingsEncoderSendsZeroArgumentsAndSaveResultConfirmsCachedRadios(int clock, int profile, int radios)
     {
         var settings = new BootSettingsResponse(clock, profile, radios);
         var arguments = HidProtocol.EncodeSettings(settings);
         Assert.All(arguments, value => Assert.Equal(0, value));
         var report = new byte[HidProtocol.ControlFeatureSize];
         report[0] = HidProtocol.ControlReportId;
-        report[1] = report[2] = 1;
+        report[1] = 2;
+        report[2] = 1;
         report[3] = (byte)Opcode.SaveSettings;
         report[4] = 2;
         report[9] = (byte)radios;
@@ -463,9 +464,12 @@ public sealed class ProtocolTests
     [InlineData(100, 0, 0)]
     [InlineData(200, 0, 0)]
     [InlineData(250, 0, 0)]
-    [InlineData(240, 1, 0)]
-    [InlineData(240, 0, 4)]
-    [InlineData(240, 0, -1)]
+    [InlineData(80, 0, 0)]
+    [InlineData(160, 0, 0)]
+    [InlineData(240, 0, 0)]
+    [InlineData(0, 1, 0)]
+    [InlineData(0, 0, 4)]
+    [InlineData(0, 0, -1)]
     public void SettingsValidationRejectsValuesFirmwareRefuses(int clock, int profile, int radios) =>
         Assert.Throws<ArgumentException>(() => HidProtocol.ValidateSettings(new(clock, profile, radios)));
 
@@ -473,23 +477,20 @@ public sealed class ProtocolTests
     public void BuildsAndValidatesControlTransactionResults()
     {
         var arguments = new byte[64];
-        arguments[0] = 240;
-        arguments[3] = 3;
         var request = HidProtocol.BuildControlRequest(7, Opcode.SaveSettings, 0, arguments);
         Assert.Equal(69, request.Length);
-        Assert.Equal(new byte[] { 20, 1, 7, 5, 0, 240, 0, 0, 3, 0 }, request[..10]);
-        Assert.All(request[10..], value => Assert.Equal(0, value));
+        Assert.Equal(new byte[] { 20, 2, 7, 5, 0 }, request[..5]);
+        Assert.All(request[5..], value => Assert.Equal(0, value));
 
         var result = new byte[HidProtocol.ControlPayloadSize + 1];
         result[0] = HidProtocol.ControlReportId;
-        result[1] = 1;
+        result[1] = 2;
         result[2] = 7;
         result[3] = 5;
         result[4] = 2;
-        result[6] = 240;
         var parsed = HidProtocol.ParseControlResult(result);
         HidProtocol.RequireCompleted(parsed, 7, Opcode.SaveSettings);
-        Assert.Equal((byte)240, parsed.ResultData[0]);
+        Assert.Equal((byte)0, parsed.ResultData[0]);
         result[9] = 3;
         Assert.Equal((byte)3, HidProtocol.ParseControlResult(result).ResultData[3]);
         result[9] = 7;
@@ -500,7 +501,7 @@ public sealed class ProtocolTests
         result[8] = 0;
         result[6] = 200;
         Assert.Throws<InvalidDataException>(() => HidProtocol.ParseControlResult(result));
-        result[6] = 240;
+        result[6] = 0;
 
         result[4] = 4;
         Assert.Throws<InvalidDataException>(() => HidProtocol.ParseControlResult(result));
@@ -511,7 +512,7 @@ public sealed class ProtocolTests
     {
         var result = new byte[HidProtocol.ControlPayloadSize + 1];
         result[0] = HidProtocol.ControlReportId;
-        result[1] = 1;
+        result[1] = 2;
         result[2] = 1;
         result[3] = (byte)Opcode.SaveSettings;
         result[4] = (byte)ControlStatus.Failed;
@@ -548,9 +549,9 @@ public sealed class ProtocolTests
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
         var saved = await client.PostAsJsonAsync("/api/settings?board=board-a",
-            new { system_clock_mhz = 240, sdcard_profile = 0, radios = 0 });
+            new { system_clock_mhz = 0, sdcard_profile = 0, radios = 0 });
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        Assert.Equal(new BootSettingsResponse(240, 0, 0), monitor.LastSettings);
+        Assert.Equal(new BootSettingsResponse(0, 0, 0), monitor.LastSettings);
         Assert.False(monitor.RebootRequested);
 
         var unconfirmed = await client.PostAsJsonAsync("/api/reboot?board=board-a", new { confirm = false });
@@ -575,7 +576,7 @@ public sealed class ProtocolTests
         Assert.Contains("unknown board", (await unknownStatus.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("error").GetString());
         var unknownSettings = await client.PostAsJsonAsync("/api/settings?board=unknown",
-            new { system_clock_mhz = 240, sdcard_profile = 0, radios = 0 });
+            new { system_clock_mhz = 0, sdcard_profile = 0, radios = 0 });
         Assert.Equal(HttpStatusCode.NotFound, unknownSettings.StatusCode);
 
         using var openApi = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
@@ -716,7 +717,7 @@ public sealed class ProtocolTests
         Assert.Throws<InvalidDataException>(() => HidProtocol.ParseStorageReport(invalid, hardware));
         var enable = new byte[64];
         enable[0] = 1;
-        Assert.Equal(new byte[] { 20, 1, 9, 3, 0, 1 },
+        Assert.Equal(new byte[] { 20, 2, 9, 3, 0, 1 },
             HidProtocol.BuildControlRequest(9, Opcode.Msc, 0, enable)[..6]);
         Assert.Throws<ArgumentException>(() => HidProtocol.BuildControlRequest(9, Opcode.Msc, 0, new byte[64]));
         Assert.All(HidProtocol.BuildControlRequest(10, Opcode.Msc, 1, new byte[64])[5..],

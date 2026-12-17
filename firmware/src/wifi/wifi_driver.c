@@ -44,7 +44,8 @@ static uint8_t security_bits(enum wifi_security_type security)
 
 static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface)
 {
-	const struct wifi_status *status = cb->info;
+	const struct wifi_status *status =
+		cb->info != NULL && cb->info_length >= sizeof(*status) ? cb->info : NULL;
 
 	if (iface != listen_iface) {
 		return;
@@ -54,13 +55,10 @@ static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_even
 		event_cb(ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, 0);
 		break;
 	case NET_EVENT_WIFI_CONNECT_RESULT:
-		if (IS_ENABLED(CONFIG_WIFI_AIROC)) {
-			/* AIROC reports association before DHCP; only the bound event completes the join. */
-			if (status != NULL && status->status != 0) {
-				event_cb(ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, status->status);
-			}
-		} else if (status != NULL && status->status == 0) {
-			/* Failed connects are followed by a disconnect event. */
+		if (status == NULL || status->status != 0) {
+			event_cb(ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, status != NULL ? status->status : -EIO);
+		} else if (!IS_ENABLED(CONFIG_WIFI_AIROC)) {
+			/* AIROC association is not completion; wait for its DHCP-bound event. */
 			event_cb(ZF_WIFI_DRIVER_EVENT_UP, 0);
 		}
 		break;
@@ -70,10 +68,19 @@ static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_even
 	case NET_EVENT_WIFI_DISCONNECT_RESULT:
 		if (status == NULL) {
 			event_cb(ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, -EIO);
-		} else if (status->status != 0) {
-			event_cb(ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, status->status);
 		} else {
-			event_cb(ZF_WIFI_DRIVER_EVENT_DISCONNECTED, 0);
+			switch (status->status) {
+			case WIFI_REASON_DISCONN_SUCCESS:
+			case WIFI_REASON_DISCONN_UNSPECIFIED:
+			case WIFI_REASON_DISCONN_USER_REQUEST:
+			case WIFI_REASON_DISCONN_AP_LEAVING:
+			case WIFI_REASON_DISCONN_INACTIVITY:
+				event_cb(ZF_WIFI_DRIVER_EVENT_DISCONNECTED, 0);
+				break;
+			default:
+				event_cb(ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, status->status);
+				break;
+			}
 		}
 		break;
 	case NET_EVENT_WIFI_SCAN_RESULT:
@@ -84,8 +91,7 @@ static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_even
 		}
 		break;
 	case NET_EVENT_WIFI_SCAN_DONE:
-		event_cb(ZF_WIFI_DRIVER_EVENT_SCAN_DONE,
-			 status != NULL && cb->info_length >= sizeof(*status) ? status->status : -EIO);
+		event_cb(ZF_WIFI_DRIVER_EVENT_SCAN_DONE, status != NULL ? status->status : -EIO);
 		break;
 	default:
 		break;

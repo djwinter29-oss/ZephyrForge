@@ -66,14 +66,19 @@ static void notify_disconnect_result(struct net_if *iface, int result)
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &status, sizeof(status));
 }
 
-static uint8_t wireless_state(void)
+static zf_wireless_t wireless_snapshot(void)
 {
 	zf_wireless_t status = {0};
 
 	zf_app_lock();
 	(void)zf_wifi_status(&status);
 	zf_app_unlock();
-	return status.wifi_state;
+	return status;
+}
+
+static uint8_t wireless_state(void)
+{
+	return wireless_snapshot().wifi_state;
 }
 
 static struct net_if *wifi_iface;
@@ -336,6 +341,38 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	}
 	zassert_true(status_queries > failed_query_count, "an uncertain established link must be rechecked");
 	zassert_equal(wireless_state(), 5, "a later connected observation must retain the joined state");
+
+	unsigned int queries_before_disconnect = status_queries;
+
+	zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
+	station_status.state = WIFI_STATE_DISCONNECTED;
+	notify_disconnect_result(wifi_iface, WIFI_REASON_DISCONN_AP_LEAVING);
+	for (int i = 0; i < 100 && wireless_state() != ZF_WIFI_TEST_FAILED; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zf_wireless_t snapshot = wireless_snapshot();
+
+	zassert_equal(snapshot.wifi_state, ZF_WIFI_TEST_FAILED);
+	zassert_equal(snapshot.detail, ZF_WIRELESS_DETAIL_LINK_LOST);
+	zassert_equal(status_queries, queries_before_disconnect, "a known disconnect must not require verification");
+
+	zf_wifi_test_cancel();
+	connects_before_join = connect_requests;
+	zassert_ok(zf_wifi_connect());
+	for (int i = 0; i < 100 && connect_requests == connects_before_join; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(connect_requests, connects_before_join + 1);
+	notify_connect_result(wifi_iface, WIFI_STATUS_CONN_AP_NOT_FOUND);
+	for (int i = 0; i < 100 && zf_wifi_test_active(); ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	snapshot = wireless_snapshot();
+	zassert_equal(snapshot.wifi_state, ZF_WIFI_TEST_FAILED, "a failed event must not wait for the join timeout");
+	zassert_equal(snapshot.detail, ZF_WIRELESS_DETAIL_NONE, "an explicit failure is not an elapsed timeout");
 }
 
 ZTEST_SUITE(wifi_esp32_lifecycle, NULL, NULL, NULL, NULL, NULL);

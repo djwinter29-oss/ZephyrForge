@@ -184,13 +184,13 @@ test("configuration validates ZephyrForge clocks, SD profile 0, SDMMC GPIOs, mon
   () => {
   const id = decodeIdentityReport(identity());
   const decoded = decodeConfigReport(config(), id);
-  assert.deepEqual([decoded.system_clock_mhz, decoded.sdcard_profile, decoded.radios], [240, 0, 0]);
+  assert.deepEqual([decoded.system_clock_mhz, decoded.sdcard_profile, decoded.radios], [0, 0, 0]);
   assert.deepEqual(decoded.storage_gpios, [12, 11, 13, 14, 15, 10]);
   assert.deepEqual([decoded.monitor_uart_index, decoded.monitor_uart_tx_gpio, decoded.monitor_uart_rx_gpio],
     [0, 43, 44]);
   assert.equal(decoded.led_gpio, 255);
   assert.equal(decoded.card_detect_gpio, 255);
-  for (const clock of [0, 80, 160]) {
+  for (const clock of [0, 80, 160, 240]) {
     const report = config(); report[1] = clock;
     assert.equal(decodeConfigReport(report, id).system_clock_mhz, clock);
   }
@@ -277,13 +277,14 @@ test("storage validates native SDMMC samples, timing, capacity and CID with isol
 
 test("control request builders encode exact 68-byte envelopes and reject malformed operations", () => {
   const padded = prefix => [...prefix, ...Array(68 - prefix.length).fill(0)];
-  assert.deepEqual([...buildControlRequest(1, 2, { flags: 1 })], padded([1, 1, 2, 1]));
-  assert.deepEqual([...buildControlRequest(2, 5, { args: [240, 0, 0, 1] })], padded([1, 2, 5, 0, 240, 0, 0, 1]));
-  assert.deepEqual([...buildControlRequest(255, 5, { flags: 2, args: [80, 0, 0, 3] })],
-    padded([1, 255, 5, 2, 80, 0, 0, 3]));
+  assert.deepEqual([...buildControlRequest(1, 2, { flags: 1 })], padded([2, 1, 2, 1]));
+  assert.deepEqual([...buildControlRequest(2, 5)], padded([2, 2, 5, 0]));
+  assert.deepEqual([...buildControlRequest(255, 5, { flags: 2, args: [0, 0, 0, 0] })],
+    padded([2, 255, 5, 2]));
   for (const [opcode, options] of [[2, {}], [2, { flags: 3 }], [2, { flags: 1, args: [1] }],
-    [5, { args: [200, 0, 0, 0] }], [5, { args: [240, 0, 1, 0] }], [5, { args: [240, 0, 0, 4] }],
-    [5, { args: [240, 0, 0, 0, 1] }], [5, { flags: 1, args: [240, 0, 0, 0] }], [5, { flags: 4, args: [240, 0, 0, 0] }],
+    [5, { args: [240, 0, 0, 0] }], [5, { args: [0, 1, 0, 0] }], [5, { args: [0, 0, 1, 0] }],
+    [5, { args: [0, 0, 0, 3] }], [5, { args: [0, 0, 0, 0, 1] }],
+    [5, { flags: 1 }], [5, { flags: 4 }],
     [6, { args: [33] }], [0, {}], [1, { args: [8] }], [3, { args: [0] }], [4, { args: [1, 0, 0, 0, 0] }],
     [13, { args: Array(16).fill(1) }], [14, {}], [10, { flags: 1 }], [11, { args: [1] }]]) {
     assert.throws(() => buildControlRequest(1, opcode, options), `opcode ${opcode}`);
@@ -300,6 +301,7 @@ test("control results enforce every opcode/status/error combination and zero res
     2: [[1, 0], [2, 0], [3, 1], [3, 2], [5, 5], [6, 6]],
     5: [[1, 0], [2, 0], [3, 1], [3, 3], [4, 4], [5, 5], [6, 6]],
     6: [[2, 0], [3, 1], [3, 3], [4, 4], [5, 5], [6, 6]],
+    10: [[1, 0], [2, 0], [3, 1], [3, 3], [4, 4], [5, 5], [6, 6]],
     0: [[4, 7]], 14: [[4, 7]], 255: [[4, 7]],
   };
   for (const [op, combinations] of Object.entries(allowed)) {
@@ -316,11 +318,11 @@ test("control results enforce every opcode/status/error combination and zero res
   }
   const badData = result(1, 2); badData[5] = 1;
   assert.throws(() => decodeControlResult(badData));
-  const saved = result(1, 5); saved.set([160, 0, 0, 0], 5);
-  assert.deepEqual(decodeControlResult(saved).settings, { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 });
+  const saved = result(1, 5);
+  assert.deepEqual(decodeControlResult(saved).settings, { system_clock_mhz: 0, sdcard_profile: 0, radios: 0 });
   saved[8] = 3;
   assert.equal(decodeControlResult(saved).settings.radios, 3);
-  for (const [offset, value] of [[8, 4], [8, 6], [7, 1], [5, 200]]) {
+  for (const [offset, value] of [[8, 4], [8, 6], [7, 1], [5, 80], [5, 160], [5, 200], [5, 240], [6, 1]]) {
     const bad = saved.slice(); bad[offset] = value;
     assert.throws(() => decodeControlResult(bad), `${offset}: ${value}`);
   }
@@ -333,7 +335,7 @@ test("all decoders reject padded, short and unsupported-layout payloads", () => 
     [decodeStorageReport, storage()], [decodeControlResult, result(1, 2)]]) {
     assert.throws(() => decode(bytes.slice(0, -1)));
     assert.throws(() => decode(Uint8Array.from([...bytes, 0])));
-    const wrongVersion = bytes.slice(); wrongVersion[0] = 2;
+    const wrongVersion = bytes.slice(); wrongVersion[0] = bytes[0] === 1 ? 2 : 1;
     assert.throws(() => decode(wrongVersion));
     const buffer = new Uint8Array(bytes.length + 2); buffer.set(bytes, 1);
     assert.doesNotThrow(() => decode(new DataView(buffer.buffer, 1, bytes.length)));
@@ -388,16 +390,17 @@ test("opaque SSIDs escape invalid UTF8 and controls but round-trip raw bytes rat
   assert.throws(() => ssidBytes({ ssid: "é".repeat(17) }));
 });
 
-test("staging, scan index/generation and proof requests use64argument bytes with zero padding", () => {
+test("staging and scan index/generation requests use 64 argument bytes with zero padding", () => {
   for (const [op, args] of [[6, [3, 0, 255, 1]], [7, [8, ...new TextEncoder().encode("password")]],
-    [8, [32, ...Array(32).fill(0xab)]], [9, []], [10, []], [11, []], [12, [17, 0x34, 0x12]]]) {
+    ...[0, 1, 31, 32, 63].map(length => [8, [length, ...Array(length).fill(0xab)]]),
+    [9, []], [10, []], [11, []], [12, [17, 0x34, 0x12]]]) {
     const request = buildControlRequest(255, op, { args });
     assert.equal(request.length, 68);
-    assert.deepEqual([...request.slice(0, 4 + args.length)], [1, 255, op, 0, ...args]);
+    assert.deepEqual([...request.slice(0, 4 + args.length)], [2, 255, op, 0, ...args]);
     assert.ok(request.subarray(4 + args.length).every(byte => !byte));
   }
   for (const [op, args] of [[6, [33]], [7, [7, ...Array(7).fill(65)]], [7, [8, ...Array(8).fill(0)]],
-    [8, [31]], [9, [1]], [12, [18, 1]], [12, [0, 0, 0]], [13, Array(16).fill(1)]]) {
+    [8, [64]], [9, [1]], [12, [18, 1]], [12, [0, 0, 0]], [13, Array(16).fill(1)]]) {
     assert.throws(() => buildControlRequest(1, op, { args }));
   }
 });
@@ -416,7 +419,7 @@ test("strict result validation enforces details, scan padding, commit masks and 
   }
   const bleOnly = result(1, 5, 5, 5); bleOnly[5] = 28;
   assert.throws(() => decodeControlResult(bleOnly));
-  for (const op of [6, 7, 8, 10, 12]) assert.throws(() => decodeControlResult(result(1, op, 1)));
+  for (const op of [6, 7, 8, 12]) assert.throws(() => decodeControlResult(result(1, op, 1)));
   const scan = result(1, 12); scan.set([1, 0, 0, 1, 255], 5); scan[41] = 216; scan[42] = 7;
   assert.doesNotThrow(() => decodeControlResult(scan));
   for (const [offset, value] of [[5, 0], [7, 18], [8, 33], [10, 1], [42, 8], [43, 1]]) {
@@ -424,7 +427,7 @@ test("strict result validation enforces details, scan padding, commit masks and 
   }
   const unavailableMount = result(1, 4, 6, 6); unavailableMount[5] = 10;
   assert.throws(() => decodeControlResult(unavailableMount));
-  const saved = result(1, 5); saved.set([240, 0, 0, 3, 7], 5);
+  const saved = result(1, 5); saved.set([0, 0, 0, 3, 7], 5);
   assert.equal(decodeControlResult(saved).commit_mask, 7);
   saved[9] = 8; assert.throws(() => decodeControlResult(saved));
 });

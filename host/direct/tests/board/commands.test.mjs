@@ -54,7 +54,7 @@ test("transactions serialize, match ID and opcode, poll Pending, wrap IDs, and d
   const pending = scan(client);
   await assert.rejects(scan(client), says(/unavailable/));
   await pending;
-  assert.deepEqual(sent[0], [20, 1, 1, OP.SCAN, ...Array(65).fill(0)]);
+  assert.deepEqual(sent[0], [20, 2, 1, OP.SCAN, ...Array(65).fill(0)]);
   assert.equal(calls, 4);
   await client.disconnect();
 });
@@ -119,15 +119,16 @@ test("settings completion remains serialized and verifies saved values without a
   const normalRead = device.receiveFeatureReport;
   let release;
   device.receiveFeatureReport = id => id === 20 ? new Promise(resolve => { release = resolve; }) : normalRead(id);
-  const saving = client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 });
+  const saving = client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(client.state.busy, true);
   await assert.rejects(scan(client), says(/unavailable/));
-  const incorrect = result(1, 5); incorrect[5] = 80;
+  const incorrect = result(1, 5); incorrect[8] = 1;
   release(incorrect);
   await assert.rejects(saving, says(/did not confirm/));
   assert.equal(sent.length, 1);
-  assert.equal(client.state.settings.system_clock_mhz, 240);
+  assert.equal(client.state.settings.system_clock_mhz, 0);
+  assert.equal(client.state.settings.radios, 0);
   await client.disconnect();
 });
 
@@ -143,7 +144,7 @@ test("failed settings save with a scheduled reboot blocks writes without marking
     return failed;
   };
 
-  await assert.rejects(client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }),
+  await assert.rejects(client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 }),
     says(/rebooting to validate/));
   assert.equal(client.state.reboot_pending, true);
   assert.equal(client.state.outcome_uncertain, false);
@@ -159,10 +160,11 @@ test("normal and commit saves keep writes blocked when returned settings differ 
     const receive = device.receiveFeatureReport;
     device.receiveFeatureReport = async id => {
       const response = await receive(id);
-      if (id === 20) response[5] = 80;
+      if (id === 20) response[8] = 1;
       return response;
     };
-    await assert.rejects(client.command(5, { flags, args: [160, 0, 0, 0] }), says(/did not confirm/));
+    await assert.rejects(client.command(5, { flags, settings: { system_clock_mhz: 0, sdcard_profile: 0, radios: 0 } }),
+      says(/did not confirm/));
     assert.equal(client.state.outcome_uncertain, true);
     await assert.rejects(scan(client), says(/uncertain/));
     assert.equal(sent.length, 1);

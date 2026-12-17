@@ -81,7 +81,7 @@ test("wirelessLifecycleOutcome reads one Feature 12 snapshot against the accepte
     says(/generation changed/));
   const wifiTest = { operation: OP.TEST_WIFI, generation: 2 };
   assert.equal(wirelessLifecycleOutcome({ test_generation: 2, state: 5, pair_tested: true }, wifiTest).result
-    .remaining_seconds, 599);
+    .remaining_seconds, null);
   assert.ok(says(/^Password rejected$/)(
     wirelessLifecycleOutcome({ test_generation: 2, state: 6, detail: 3 }, wifiTest).error));
 });

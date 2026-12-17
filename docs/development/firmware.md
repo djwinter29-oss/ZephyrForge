@@ -156,16 +156,24 @@ west build -b native_sim/native/64 firmware/ztests/native/wifi -d build/native-w
 build/native-wifi/zephyr/zephyr.exe
 west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-esp32
 build/native-wifi-esp32/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-driver-esp32 -- -DZF_TEST_WIFI_DRIVER=ON
+build/native-wifi-driver-esp32/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-driver-airoc -- -DZF_TEST_WIFI_DRIVER=ON -DZF_TEST_WIFI_AIROC=ON
+build/native-wifi-driver-airoc/zephyr/zephyr.exe
 west build -b native_sim/native/64 firmware/ztests/native/wifi-recovery -d build/native-wifi-recovery
 build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 
 - The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
-  scan completion during queue overflow, and wakeup-driven follow-up dispatch after a request becomes idle.
+  scan completion during queue overflow, late disconnects while cleanup is queued, and wakeup-driven follow-up
+  dispatch after a request becomes idle.
 - The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
-  query-failure guards, and paced retries after an uncertain status observation.
+  query-failure guards, paced retries after an uncertain observation, and prompt connect-failure and link-loss reports.
+- The isolated driver-event suites check both vendor completion signals, failed connections without a disconnect
+  event, known disconnect reasons, and conservative handling of errors, unknown reasons and incomplete status data.
 - The recovery suite checks explicit cleanup after AIROC interface-down, including queue overflow, and fences
-  saved-network joins while a timed-out scan still owns the driver.
+  saved-network joins while a timed-out scan still owns the driver. Connection cleanup excludes both joins and scans
+  without advancing either generation.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
 

@@ -454,8 +454,9 @@ and key configuration reflect the current settings cache, not necessarily a veri
 Wi-Fi detail values: `0` no reason supplied; `1` interface/radio initialization unavailable;
 `2` reserved network-not-found; `3` reserved password-rejected; `4` reserved no-DHCP-address;
 `5` connection timeout; `6` tested link lost; `7`-`255` reserved.
-The current Zephyr driver does not supply the 802.11 join reason, so wrong passwords, missing APs and other
-unclassified driver failures may report Failed/detail `0`. A Bluetooth startup failure can appear as detail `1` in
+Explicit driver connection failures end the attempt without waiting for the local connection deadline.
+Join reasons are not mapped to the reserved detail values, so wrong passwords, missing APs and other unclassified
+driver failures may report Failed/detail `0`. A Bluetooth startup failure can appear as detail `1` in
 saved-network status when no Wi-Fi detail takes precedence. This is not a dedicated BLE error field.
 Hosts MUST interpret state and detail together; detail `0` does not make a Failed state successful.
 
@@ -614,9 +615,11 @@ verification as an automatic connection. It does not write settings to flash.
 Opcode `10` cancels a test and reloads the flash record, discarding all unsaved settings.
 Reload runs asynchronously and may return Pending. A read or validation failure returns Failed and loads defaults;
 hosts MUST report the failure rather than claiming the previous credentials were restored.
-If a candidate connection is still being processed by the driver, a replacement test is Busy until its disconnect
-is confirmed by a successful disconnect result or a driver-status check; ambiguous results are reconciled before
-admission resumes. Driver-status confirmation requires a successful query reporting a disconnected, inactive or
+During connection cleanup, new tests and scans are Busy until disconnect is confirmed. Cleanup waits for an unfinished
+connection request before issuing disconnect. This applies to automatic and explicit connections.
+A successful disconnect result, including a known
+disconnect reason, or a driver-status check confirms disconnect; ambiguous results are reconciled before admission
+resumes. Driver-status confirmation requires a successful query reporting a disconnected, inactive or
 disabled interface with no preferred IPv4 address. A delayed connection event is accepted only when the interface
 is connected and has a current IPv4 address.
 During a scan it leaves the scan running.

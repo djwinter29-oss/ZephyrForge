@@ -49,7 +49,7 @@ export function memoryInventory() {
   return report;
 }
 
-export function fakeConnection({ capabilities, moduleMemory, settingsHealth, ...options } = {}) {
+export function fakeConnection({ capabilities, moduleMemory, settingsHealth, radios = 0, ...options } = {}) {
   const reads = [];
   const sent = [];
   const saved = new Map();
@@ -73,11 +73,11 @@ export function fakeConnection({ capabilities, moduleMemory, settingsHealth, ...
       }
       if (id === 13) return moduleMemory;
       if (id === 14) return settingsHealth;
-      if (id === 2) return config();
+      if (id === 2) return config(radios);
       if (id === 12) { const status = new Uint8Array(48); status[0] = 2; return status; }
       const request = sent.at(-1);
       const reply = result(request[2], request[3]);
-      if (request[3] === 5) reply.set(request.slice(5, 9), 5);
+      if (request[3] === 5) reply.set([0, 0, 0, radios], 5);
       return reply;
     } });
   const hid = new EventTarget(); hid.getDevices = async () => [device];

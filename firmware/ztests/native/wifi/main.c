@@ -21,6 +21,8 @@ K_SEM_DEFINE(finished, 0, 1);
 K_SEM_DEFINE(service_wakeup, 0, 1);
 static int connect_error;
 static unsigned int disconnected;
+static unsigned int status_queries;
+static bool disconnect_uncertain;
 static const char *settings_ssid = "";
 static const char *settings_password = "";
 static bool settings_busy;
@@ -109,6 +111,7 @@ int net_mgmt_NET_REQUEST_WIFI_IFACE_STATUS(uint64_t request, struct net_if *ifac
 	ARG_UNUSED(iface);
 	zassert_equal(size, sizeof(station_status));
 	zassert_not_null(data);
+	++status_queries;
 	memcpy(data, &station_status, sizeof(station_status));
 	return 0;
 }
@@ -133,6 +136,9 @@ int net_mgmt_NET_REQUEST_WIFI_DISCONNECT(uint64_t request, struct net_if *iface,
 	station_status.state = WIFI_STATE_DISCONNECTED;
 	station_status.ssid_len = 0;
 	net_if_ipv4_addr_rm(iface, &station_ipv4);
+	if (disconnect_uncertain) {
+		return -EIO;
+	}
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &status, sizeof(status));
 	return 0;
 }
@@ -405,17 +411,37 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	zassert_equal(zf_wifi_connect(), -EBUSY,
 		      "a replacement must wait until the canceled driver connection is quiescent");
 	zf_app_unlock();
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &success, sizeof(success));
+	struct wifi_status late_disconnect = {.status = -EIO};
+
+	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &late_disconnect,
+					sizeof(late_disconnect));
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
+	k_sleep(K_MSEC(20));
+	zf_wifi_poll();
+	zassert_equal(zf_wifi_connect(), -EBUSY, "a late event must not release undispatched cleanup");
+	zassert_equal(zf_wifi_scan_start(), -EBUSY, "cleanup must also exclude scans");
+	zassert_equal(disconnected, 1, "cleanup must wait for the blocking request to return");
 	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a canceled join must wait for its worker, not spin");
+	unsigned int queries_before_cleanup = status_queries;
+
+	disconnect_uncertain = true;
 	finish_request();
 	connect_error = 0;
-	for (int i = 0; i < 100 && disconnected < 2; ++i) {
+	for (int i = 0; i < 100 && status_queries == queries_before_cleanup; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
+	zassert_true(status_queries > queries_before_cleanup);
+	zf_wifi_poll();
+	zassert_equal(zf_wifi_connect(), -EBUSY, "interface-down cleanup requires a successful disconnect event");
+	zassert_equal(zf_wifi_scan_start(), -EBUSY);
+	zassert_true(zf_wifi_next_deadline() > k_uptime_get(), "uncertain cleanup must retain its paced retry");
+	disconnect_uncertain = false;
 	settings_ssid = expected_ssid = "replacement";
 	settings_password = expected_password = "new-password";
 	int start_status = -EBUSY;
-	for (int i = 0; i < 100 && start_status == -EBUSY; ++i) {
+	for (int i = 0; i < 1200 && start_status == -EBUSY; ++i) {
 		zf_wifi_poll();
 		zf_app_lock();
 		start_status = zf_wifi_connect();
@@ -461,7 +487,7 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 		k_sleep(K_MSEC(5));
 	}
 	zassert_ok(ready, "a joined link must be released before its replacement starts");
-	zassert_equal(disconnected, 3);
+	zassert_equal(disconnected, 4);
 	finish_request();
 	set_station("open", WIFI_STATE_COMPLETED);
 	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);

@@ -109,16 +109,16 @@ test("a settings save interrupted by re-enumeration reconnects to the original r
         throw new Error("USB disconnected during save");
       }
       const response = await receive(id);
-      if (incorrect && id === 20) response[5] = 80;
+      if (incorrect && id === 20) response[8] = 1;
       return response;
     };
-    await assert.rejects(client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }),
+    await assert.rejects(client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 }),
       says(/disconnect/));
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(client.state.connected, true);
     if (incorrect) assert.match(describe(client.state.error), /did not confirm/);
     else assert.match(describe(client.state.recovery_message), /confirmed after reconnect/);
-    assert.deepEqual(sent, [[20, 1, 1, 5, 0, 160, 0, 0, 0, ...Array(60).fill(0)]]);
+    assert.deepEqual(sent, [[20, 2, 1, 5, 0, ...Array(64).fill(0)]]);
     assert.equal(client.state.outcome_uncertain, incorrect);
     if (incorrect) {
       await assert.rejects(client.command(OP.SCAN), says(/uncertain/));

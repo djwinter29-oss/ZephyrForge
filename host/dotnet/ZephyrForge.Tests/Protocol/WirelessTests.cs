@@ -20,7 +20,7 @@ public sealed class WirelessTests
         MonitorCommandTests.Hardware();
 
     private static byte[] Configuration(byte flags = 0x1c) =>
-        [2, 1, 240, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, flags, 0, 255, 255];
+        [2, 1, 0, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, flags, 0, 255, 255];
 
     private static byte[] Status()
     {
@@ -37,7 +37,7 @@ public sealed class WirelessTests
 
     private static WirelessRequest Settings() => new()
     {
-        WifiEnabled = true, BleEnabled = true, Board = new(240, 0, 3), ConfirmReboot = true
+        WifiEnabled = true, BleEnabled = true, Board = new(0, 0, 3), ConfirmReboot = true
     };
 
     private static byte[] Result(byte opcode, byte status = 2, byte error = 0, byte detail = 0)
@@ -116,7 +116,7 @@ public sealed class WirelessTests
     }
 
     [Fact]
-    public void ReservedStatusDetailAndFlagAreIgnoredButExpiryIsValidated()
+    public void ReservedStatusDetailAndFlagAreIgnoredButOldExpiryBitIsRejected()
     {
         var report = Status();
         report[3] = 255;
@@ -124,8 +124,6 @@ public sealed class WirelessTests
         var configuration = HidProtocol.ParseConfigurationReport(Configuration(), Hardware);
         Assert.Equal(0, HidProtocol.ParseWirelessStatus(report, configuration).Error);
         report[48] = 8;
-        Assert.Equal(8, HidProtocol.ParseWirelessStatus(report, configuration).StagedState);
-        report[5] |= 16;
         Assert.Throws<InvalidDataException>(() => HidProtocol.ParseWirelessStatus(report, configuration));
     }
 
@@ -231,14 +229,15 @@ public sealed class WirelessTests
         wire.Hid.SetWireless(settings);
         Assert.Equal(new byte[] { 6, 7, 8, 5 }, wire.Writes.Select(report => report[3]));
         Assert.All(wire.Writes, report => Assert.Equal(69, report.Length));
-        Assert.Equal(new byte[] { 20, 1, 1, 6, 0, 3, 65, 0, 255 }, wire.Writes[0][..9]);
+        Assert.Equal(new byte[] { 20, 2, 1, 6, 0, 3, 65, 0, 255 }, wire.Writes[0][..9]);
         Assert.All(wire.Writes[0][9..], value => Assert.Equal(0, value));
         Assert.Equal(63, wire.Writes[1][5]);
         Assert.All(wire.Writes[1][6..], value => Assert.Equal((byte)'p', value));
         Assert.Equal(32, wire.Writes[2][5]);
         Assert.All(wire.Writes[2][6..38], value => Assert.Equal(0xaa, value));
         Assert.All(wire.Writes[2][38..], value => Assert.Equal(0, value));
-        Assert.Equal(new byte[] { 20, 1, 4, 5, 2, 240, 0, 0, 3 }, wire.Writes[3][..9]);
+        Assert.Equal(new byte[] { 20, 2, 4, 5, 0 }, wire.Writes[3][..5]);
+        Assert.All(wire.Writes[3][5..], value => Assert.Equal(0, value));
         Assert.False(wire.Hid.CommandOutcomeUncertain);
     }
 
@@ -250,7 +249,7 @@ public sealed class WirelessTests
         var save = Assert.Single(wire.Writes);
         Assert.Equal(5, save[3]);
         Assert.Equal(0, save[4]);
-        Assert.Equal(3, save[8]);
+        Assert.All(save[5..], value => Assert.Equal(0, value));
     }
 
     [Fact]
@@ -266,7 +265,7 @@ public sealed class WirelessTests
     [Fact]
     public void SaveResponseContainsConfirmedSwitchesAndOpaqueSsid()
     {
-        using var wire = new Wire { ConfigurationFlags = 0x04 };
+        using var wire = new Wire();
         var settings = Settings();
         settings.SsidHex = "4100FF";
         settings.Password = "";
@@ -285,6 +284,8 @@ public sealed class WirelessTests
         using var wire = new Wire();
         var settings = Settings();
         settings.BleKey = new string('0', hexLength);
+        settings.BleEnabled = configured;
+        settings.Board = new(0, 0, configured ? 3 : 1);
         var saved = wire.Hid.SetWireless(settings);
         Assert.Equal(configured, saved.BleKeyConfigured);
         Assert.Equal(hexLength / 2, wire.Writes[0][5]);
@@ -292,19 +293,26 @@ public sealed class WirelessTests
     }
 
     [Fact]
-    public void SettingsOnlySaveSendsRadiosWithoutTcpSwitch()
+    public void SettingsOnlySaveRejectsOverridesAndConfirmsCachedRadiosWithZeroArguments()
     {
         using var wire = new Wire();
-        Assert.Equal(new BootSettingsResponse(160, 0, 1), wire.Hid.SetSettings(new(160, 0, 1)));
+        Assert.Throws<ArgumentException>(() => wire.Hid.SetSettings(new(160, 0, 3)));
+        Assert.Throws<ArgumentException>(() => wire.Hid.SetSettings(new(0, 0, 1)));
+        Assert.Empty(wire.Writes);
+        Assert.Equal(new BootSettingsResponse(0, 0, 3), wire.Hid.SetSettings(new(0, 0, 3)));
         var save = Assert.Single(wire.Writes);
-        Assert.Equal(new byte[] { 5, 0, 160, 0, 0, 1 }, save[3..9]);
+        Assert.Equal(new byte[] { 5, 0 }, save[3..5]);
+        Assert.All(save[5..], value => Assert.Equal(0, value));
     }
 
     [Fact]
-    public void SettingsSaveDoesNotDependOnConfigurationRead()
+    public void SettingsSaveConfirmsOriginalResultWithoutRereadingConfiguration()
     {
-        using var wire = new Wire { FailConfiguration = true };
-        Assert.Equal(new BootSettingsResponse(240, 0, 0), wire.Hid.SetSettings(new(240, 0, 0)));
+        using var wire = new Wire();
+        wire.Hid.ReadConfiguration();
+        wire.FailConfiguration = true;
+        Assert.Equal(new BootSettingsResponse(0, 0, 3), wire.Hid.SetSettings(new(0, 0, 3)));
+        Assert.Equal(1, wire.ConfigurationReads);
         Assert.Single(wire.Writes);
     }
 
@@ -322,7 +330,7 @@ public sealed class WirelessTests
         settings.SsidHex = "4100ff";
         wire.Hid.SetWireless(settings);
         Assert.Equal(new byte[] { 6, 7, 9, 5 }, wire.Writes.Select(report => report[3]));
-        Assert.Equal(2, wire.Writes[^1][4]);
+        Assert.Equal(0, wire.Writes[^1][4]);
     }
 
     [Fact]
@@ -428,6 +436,8 @@ public sealed class WirelessTests
         using var wire = new Wire();
         var settings = Settings();
         settings.Ssid = "";
+        settings.WifiEnabled = false;
+        settings.Board = new(0, 0, 2);
         var saved = wire.Hid.SetWireless(settings);
         Assert.False(saved.NetworkConfigured);
         Assert.Equal(new byte[] { 6, 5 }, wire.Writes.Select(report => report[3]));
@@ -496,7 +506,7 @@ public sealed class WirelessTests
         Assert.Throws<IOException>(() => wire.Hid.SetWireless(Settings()));
         Assert.True(wire.Hid.CommandOutcomeUncertain);
         Assert.Throws<BoardStateException>(() => wire.Hid.CancelWirelessTest());
-        Assert.Throws<BoardStateException>(() => wire.Hid.SetSettings(new(240, 0, 0)));
+        Assert.Throws<BoardStateException>(() => wire.Hid.SetSettings(new(0, 0, 3)));
         Assert.Throws<BoardStateException>(() => wire.Hid.Reboot());
         Assert.Single(wire.Writes);
     }
@@ -626,7 +636,7 @@ public sealed class WirelessTests
         var saved = await client.PostAsJsonAsync("/api/wireless?board=board-a",
             new { wifi_enabled = true, ble_enabled = true, ssid_hex = "4100ff", confirm_reboot = true,
                 use_tested_wifi = true, test_id = new string('a', 32), test_generation = 1,
-                board = new { system_clock_mhz = 240, sdcard_profile = 0, radios = 3 } });
+                board = new { system_clock_mhz = 0, sdcard_profile = 0, radios = 3 } });
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         Assert.True(dashboard.Saved!.UseTestedWifi);
         Assert.Equal("4100ff", dashboard.Saved.SsidHex);
@@ -686,6 +696,7 @@ public sealed class WirelessTests
             {
                 case 6:
                     StatusReport[5] = (byte)((StatusReport[5] | 16) & ~128);
+                    StatusReport[5] = request[5] == 0 ? (byte)(StatusReport[5] & ~1) : (byte)(StatusReport[5] | 1);
                     StatusReport.AsSpan(11, 32).Clear();
                     StatusReport[10] = request[5];
                     request.AsSpan(6, request[5]).CopyTo(StatusReport.AsSpan(11));
@@ -694,6 +705,8 @@ public sealed class WirelessTests
                 case 7: StatusReport[5] = (byte)((StatusReport[5] | 32) & ~128); break;
                 case 8:
                     StatusReport[5] |= 64;
+                    StatusReport[5] = request[5] == 0 ? (byte)(StatusReport[5] & ~2) : (byte)(StatusReport[5] | 2);
+                    StatusReport[48] = request[5] == 0 ? (byte)(StatusReport[48] | 4) : (byte)(StatusReport[48] & ~4);
                     if (ReplaceTestOnKeyStage) StatusReport[47]++;
                     break;
                 case 9:
@@ -730,9 +743,9 @@ public sealed class WirelessTests
                     result[43] = 4;
                     break;
                 case 5:
-                    request.AsSpan(5, 4).CopyTo(result.AsSpan(6));
-                    result[10] = (request[4] & 2) != 0 ? (byte)(StatusReport[5] >> 4 & 7) : (byte)0;
-                    if (WrongSaveMask) result[9] ^= 4;
+                    result[9] = (byte)(StatusReport[5] & 3);
+                    result[10] = (byte)(StatusReport[5] >> 4 & 7);
+                    if (WrongSaveMask) result[10] ^= 1;
                     break;
             }
         }
