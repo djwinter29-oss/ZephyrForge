@@ -148,6 +148,7 @@ static int64_t link_verify_at = INT64_MAX;
 static uint32_t connection_generation;
 static uint32_t disconnect_generation;
 static bool interface_cleanup_pending;
+/* A rejected join can return before Zephyr delivers its interface-down event. */
 static bool failed_join_may_report_down;
 
 /* Retained Feature 12 outcome; TESTING is queued until the explicit request owns the link. */

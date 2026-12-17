@@ -324,7 +324,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 
 	struct wifi_status failed_connect = {.status = -EALREADY};
 
-	for (int order = 0; order < 2; ++order) {
+	for (int order = 0; order < 3; ++order) {
 		unsigned int leaves = disconnect_requests;
 		unsigned int joins = connect_requests;
 
@@ -333,18 +333,27 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		}
 		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_CONNECT_RESULT, wifi_iface, &failed_connect,
 						sizeof(failed_connect));
-		if (order == 1) {
+		if (order == 2) {
+			k_sleep(K_MSEC(20));
+			zf_wifi_poll();
+			zassert_equal(wireless_state(), ZF_WIFI_FAILED);
+			zassert_equal(disconnect_requests, leaves);
+		}
+		if (order != 0) {
 			net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
 		}
 		k_sleep(K_MSEC(20));
 		zf_wifi_poll();
 		zassert_equal(zf_wifi_scan_start(), -EBUSY, "a failed join must not erase interface cleanup");
-		for (int i = 0; i < 100 && wireless_state() != ZF_WIFI_FAILED; ++i) {
+		for (int i = 0; i < 100 &&
+		     (disconnect_requests == leaves || wireless_state() != ZF_WIFI_FAILED); ++i) {
 			k_sleep(K_MSEC(5));
 			zf_wifi_poll();
 		}
 		zassert_equal(disconnect_requests, leaves + 1);
 		zassert_equal(wireless_state(), ZF_WIFI_FAILED);
+		k_sleep(K_MSEC(20));
+		zf_wifi_poll();
 		retry_deadline = zf_wifi_next_deadline();
 		zassert_true(retry_deadline > k_uptime_get() && retry_deadline != INT64_MAX);
 		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, wifi_iface, &failed_disconnect,

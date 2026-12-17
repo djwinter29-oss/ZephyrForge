@@ -171,9 +171,9 @@ build/native-wifi-recovery/zephyr/zephyr.exe
   query-failure guards, paced retries after an uncertain observation, and prompt connect-failure and link-loss reports.
 - The isolated driver-event suites check both vendor completion signals, failed connections without a disconnect
   event, known disconnect reasons, and conservative handling of errors, unknown reasons and incomplete status data.
-- The recovery suite checks AIROC cleanup after interface loss, including queue overflow, concurrent join failure
-  and late disconnect errors. Cleanup excludes joins and scans without advancing either generation. A timed-out
-  scan blocks saved-network joins until the driver releases it.
+- The recovery suite checks AIROC cleanup after interface loss, including queue overflow, join failures with
+  concurrent or delayed interface-down notifications, and late disconnect errors. Cleanup excludes joins and scans
+  without advancing either generation. A timed-out scan blocks saved-network joins until the driver releases it.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
 
