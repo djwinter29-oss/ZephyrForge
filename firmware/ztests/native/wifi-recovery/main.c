@@ -21,9 +21,9 @@ static struct wifi_iface_status station_status;
 static unsigned int connect_requests;
 static unsigned int scan_requests;
 static unsigned int disconnect_requests;
-static const char *settings_ssid = "saved";
-static const char *settings_password = "old-password";
-static bool settings_retry_blocked;
+static char settings_ssid[ZF_SSID_MAX_BYTES + 1] = "saved";
+static char settings_password[ZF_WIFI_PASSWORD_SIZE] = "old-password";
+static bool settings_busy;
 
 static void iface_init(struct net_if *iface)
 {
@@ -37,17 +37,48 @@ NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_IN
 void zf_app_lock(void) { zassert_ok(k_mutex_lock(&app_mutex, K_FOREVER)); }
 void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
 void zf_app_wakeup(void) {}
-const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
+int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, uint8_t *password_length)
 {
-	*length = (uint8_t)strlen(settings_ssid);
-	return *length ? (const uint8_t *)settings_ssid : NULL;
+	if (settings_busy) {
+		return -EBUSY;
+	}
+	if (ssid) {
+		memset(ssid, 0, ZF_SSID_MAX_BYTES);
+		memcpy(ssid, settings_ssid, strlen(settings_ssid));
+	}
+	if (ssid_length) {
+		*ssid_length = (uint8_t)strlen(settings_ssid);
+	}
+	if (password_length) {
+		*password_length = (uint8_t)strlen(settings_password);
+	}
+	if (password) {
+		memset(password, 0, ZF_WIFI_PASSWORD_SIZE);
+		memcpy(password, settings_password, strlen(settings_password));
+	}
+	return 0;
 }
-const uint8_t *zf_settings_wifi_password(uint8_t *length)
+
+bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
+			    const uint8_t *password, uint8_t password_length)
 {
-	*length = (uint8_t)strlen(settings_password);
-	return *length ? (const uint8_t *)settings_password : NULL;
+	if (settings_busy || ssid_length > ZF_SSID_MAX_BYTES || (!ssid && ssid_length) ||
+	    (password_length && (!password || password_length < 8 || password_length > ZF_WIFI_PASSWORD_MAX ||
+				 memchr(password, 0, password_length) != NULL || !ssid_length))) {
+		return false;
+	}
+	memset(settings_ssid, 0, sizeof(settings_ssid));
+	if (ssid_length) {
+		memcpy(settings_ssid, ssid, ssid_length);
+	}
+	memset(settings_password, 0, sizeof(settings_password));
+	if (password_length) {
+		memcpy(settings_password, password, password_length);
+	}
+	return true;
 }
-bool zf_settings_wifi_retry_blocked(void) { return settings_retry_blocked; }
+
+bool zf_settings_clear_wifi(void) { return zf_settings_write_wifi(NULL, 0, NULL, 0); }
 
 static zf_wireless_t scan_snapshot(void)
 {
@@ -130,24 +161,43 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	wifi_iface = net_if_get_default();
 	zassert_not_null(wifi_iface);
 	k_sleep(K_MSEC(1));
-	settings_retry_blocked = true;
 	zf_wifi_init(true);
+	zassert_true(zf_wifi_set_ssid((const uint8_t *)"other", 5));
+	zassert_equal(0, settings_password[0], "a changed SSID must clear its previous password");
+	zassert_true(zf_wifi_set_ssid((const uint8_t *)"saved", 5));
 	for (int i = 0; i < 20; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 0, "unsaved Wi-Fi edits must not reach the driver");
-	zf_app_lock();
-	settings_retry_blocked = false;
-	zf_app_unlock();
+	zf_wifi_settings_complete(0);
+	zassert_true(zf_wifi_set_password((const uint8_t *)"old-password", 12));
+	zf_wifi_settings_complete(-EBUSY);
+	for (int i = 0; i < 1200; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(connect_requests, 0, "a rejected reload must not clear the password-edit guard");
+	zf_wifi_settings_complete(0);
+	zassert_true(zf_wifi_set_ssid((const uint8_t *)"saved", 5));
+	zassert_equal(0, strcmp(settings_password, "old-password"), "an unchanged SSID must retain its password");
+	zassert_false(zf_wifi_set_ssid(NULL, 5));
+	zassert_false(zf_wifi_set_password((const uint8_t *)"short", 5));
+	settings_busy = true;
+	for (int i = 0; i < 1200; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(connect_requests, 0, "settings contention must defer the saved join");
+	settings_busy = false;
 	for (int i = 0; i < 1200 && connect_requests == 0; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 1, "saved network should start before recovery");
 	zf_app_lock();
-	settings_ssid = "new-network";
-	settings_password = "new-password";
+	strcpy(settings_ssid, "new-network");
+	strcpy(settings_password, "new-password");
 	zf_app_unlock();
 	zf_wireless_t snapshot = scan_snapshot();
 
@@ -185,8 +235,8 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	unsigned int disconnects_before_link_loss = disconnect_requests;
 
 	zf_app_lock();
-	settings_ssid = "";
-	settings_password = "";
+	settings_ssid[0] = '\0';
+	settings_password[0] = '\0';
 	zf_app_unlock();
 	for (int i = 0; i < 17; ++i) {
 		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_CONNECT_RESULT, wifi_iface, &successful_connect,
@@ -207,8 +257,8 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	zassert_equal(wireless_state(), ZF_WIFI_OFF);
 	zassert_equal(connect_requests, 2, "an empty cached SSID must not reach the driver");
 	zf_app_lock();
-	settings_ssid = "replacement";
-	settings_password = "replacement-password";
+	strcpy(settings_ssid, "replacement");
+	strcpy(settings_password, "replacement-password");
 	zf_app_unlock();
 	for (int i = 0; i < 1400 && connect_requests == 2; ++i) {
 		zf_wifi_poll();

@@ -102,11 +102,12 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 
 	memset(flash, 0xff, sizeof(flash));
 	zassert_ok(zf_settings_load());
-	zassert_is_null(zf_settings_wifi_ssid(&length));
-	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
-	zassert_equal(0, zf_settings_save());
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
+	zassert_equal(0, length);
+	zassert_true(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
+	zassert_equal(0, zf_settings_save(NULL, NULL));
 	zassert_equal(1, write_calls);
 	zassert_ok(zf_settings_load());
-	zassert_not_null(zf_settings_wifi_ssid(&length));
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
 	zassert_equal(4, length);
 }

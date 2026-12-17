@@ -44,7 +44,7 @@ The [USB HID](../reference/usb-hid.md), [Bluetooth LE](../reference/bluetooth-le
 | Board integration | Hardware identity and snapshots, clock, and delayed reboot |
 | Control and reports | Validate USB commands and compose service snapshots |
 | Protocol encoding | Define payload types and encode wire data without live service reads |
-| Boot settings and staging | Load next-boot policy; optionally save it and hold expiring wireless candidates |
+| Boot settings | Own the settings cache, record validation, synchronization and flash persistence |
 | USB and Bluetooth | USB management reports; optional public BLE information and connection lifecycle |
 | Wi-Fi, when built | Saved-network joins, candidate tests and scans |
 | Telemetry | CPU load, temperature and clock sampling |
@@ -87,9 +87,10 @@ USB initialization failures are logged; an included transport is not necessarily
 
 ### Threads and locking
 
-USB and, when present, BLE callbacks run in their respective stack threads. After boot, shared control, settings,
+USB and, when present, BLE callbacks run in their respective stack threads. After boot, shared control,
 staging and BLE connection state use the recursive application mutex. Wi-Fi, when built, owns a separate mutex;
-callers do not access its state directly.
+callers do not access its state directly. Settings owns an independent mutex covering its cache and flash I/O;
+its [API contract](../reference/boot-settings.md#using-the-api) defines copied reads, contention and module ownership.
 
 When locks must be nested, acquire the application mutex before a service-state mutex. The storage worker may
 acquire the media mutex before the storage-snapshot mutex; the snapshot mutex is never held while waiting for media

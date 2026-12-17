@@ -5,7 +5,7 @@
 Settings use one mutable RAM cache and one flash record: edit the cache, reload to discard, and save to persist.
 
 - [Lifecycle](#ram-copy-lifecycle): boot, edits, discard, save and reboot.
-- [API usage](#using-the-api): locking, borrowed data and errors.
+- [API usage](#using-the-api): ownership, copied data, locking and errors.
 - [Persistence](#saving): flash writes, verification and power-loss limits.
 - [Record format](#record-format) and [flash reservation](#flash-reservation): compatibility and board safety.
 
@@ -32,12 +32,13 @@ wire protocol. Capitalized requirement words follow its [protocol convention](us
 | Operation | RAM cache | Flash |
 | --- | --- | --- |
 | Boot or reload | Complete validated record, or complete defaults if erased, invalid or unreadable | Read only |
-| Accepted edit | Requested value; changing the SSID also clears its password | Unchanged |
+| Accepted edit | Supplied values | Unchanged |
 | Rejected edit or busy load/save admission | Unchanged | Unchanged by the rejected operation |
 | Successful save | Current values retained | Written and verified |
 | Failed admitted save | Complete defaults | May retain an older record, contain the new record, or be invalid |
 
-Settings reports read this cache, not flash. Pending values or defaults in a report do not confirm persistence.
+Settings reports describe this cache, not flash. Pending values or defaults in a report do not confirm persistence.
+Settings-dependent reads are unavailable while another thread owns the settings mutex; they never wait for flash.
 
 ### Boot sequence
 
@@ -50,22 +51,27 @@ Previous development records are incompatible; upgrading loads defaults and requ
 
 ### Editing, testing and discarding
 
-Management opcodes `6`–`8` edit the cache directly. Opcode `9` tests its Wi-Fi credentials without saving.
+Management opcodes `6`–`8` edit cached credentials. Opcode `9` tests its Wi-Fi credentials without saving.
 Opcode `10` cancels the test and reloads flash, discarding **all** unsaved settings, not just Wi-Fi edits.
+The Wi-Fi owner handles partial management edits: a changed SSID clears its previous password, while an unchanged
+SSID retains it. Settings itself accepts only complete Wi-Fi pairs.
 
 If reload fails, defaults replace the cache and obsolete edit metadata is cleared, but the operation reports Failed.
 If work submission or admission fails before reload, cached edits remain.
 
-Automatic Wi-Fi joins read a consistent credential snapshot. They are blocked after SSID changes, accepted password
-edits, defaults resets or failed settings flash I/O. This is a latch, not a comparison with flash: even writing the
-same password blocks retries. Only a successful load or save clears it.
+Automatic Wi-Fi joins read a consistent credential copy. Wi-Fi owns retry eligibility: SSID changes and accepted
+password edits block automatic joins, including writing the same password. Management notifies Wi-Fi after settings
+save/reload completes. Successful save/reload permits retries; an admitted failure blocks them, while work-submission
+failure or rejected admission leaves eligibility unchanged.
+Settings itself stores no retry-policy state. Explicit credential tests remain permitted while automatic retries
+are blocked.
 
 ### Save and reboot
 
 Management opcode `5` attempts a reboot after every accepted save attempt, whether saving succeeds or fails.
-Settings handles failure within its save operation; management resets defaults if work submission fails before
-that operation starts. If independent settings flash I/O is active, a defaults reset is rejected and logged rather
-than modifying its cache.
+Settings handles failure within its save operation. Defaults reset is private to settings; management cannot reset
+the cache directly. If work submission fails before saving starts, cached edits remain unchanged, the operation
+reports failure, and management still attempts reboot.
 
 | Management result | Meaning |
 | --- | --- |
@@ -80,34 +86,83 @@ uncertain saves.
 
 ## Using the API
 
-The public API provides load, save, credential getters/setters, a defaults reset and the Wi-Fi retry-blocking query.
-The low-level save API does not schedule reboot.
+The settings API owns persistence and synchronization, not transport framing or wireless lifecycle policy.
+The low-level save API does not schedule reboot or enable a radio.
 
-### Locking and borrowed data
+### Module ownership
 
-- After boot initialization, callers MUST hold the application lock for getters, setters, defaults reset and the
-  retry-blocking query. Boot getters may be read without it before concurrent consumers start.
-- Getters return borrowed pointer/length pairs. A pointer MUST NOT be used after releasing the lock.
-  Passwords are not necessarily NUL-terminated; consumers needing strings use a 64-byte buffer for at most 63 bytes.
-- Call load and save **without** the application lock, in a thread where blocking is permitted. They acquire it
-  internally, release it during flash I/O, and reject concurrent settings operations.
-- During flash I/O, setters reject changes and readers continue to see the current cache. Temporary I/O snapshots
-  do not constitute a second editable cache.
+The owner-module design separates requests from their execution strategy:
+
+| Component | Responsibility |
+| --- | --- |
+| Control | Authorize and decode requests, dispatch operations and encode results; never return stored secrets |
+| Wi-Fi | Own SSID/password access, update and test strategy, retry policy and reported Wi-Fi state |
+| Bluetooth | Own Bluetooth credential access, update strategy and reported Bluetooth state |
+| Settings | Maintain the one editable cache, validate records, serialize access and persist to flash |
+
+Wi-Fi credential edits go through the Wi-Fi owner, which serializes the cache update with its retry policy.
+Control still uses copied credential reads; moving the remaining credential access and wireless policy behind
+owner-module APIs is a subsequent phase. Owner modules MUST NOT
+introduce independently editable credential caches. Global save/discard must coordinate with owner updates and
+reconcile their operation metadata with the resulting settings.
+
+### Copied reads
+
+- `zf_settings_read_wifi()` copies SSID, its length, a NUL-terminated password and its length under one
+  mutex acquisition for firmware Wi-Fi use. Its password buffer holds at most 63 bytes plus the terminator.
+- `zf_settings_read_ble_key()` copies the opaque Bluetooth credential and its length for firmware use.
+- Both reads accept null for unneeded outputs. Omit the password or key buffer for lengths-only reads;
+  no secret bytes are copied. Supplied SSID, password and key buffers must hold `ZF_SSID_MAX_BYTES`,
+  `ZF_WIFI_PASSWORD_SIZE` and `ZF_BLE_KEY_MAX` bytes respectively; unused bytes are zero-filled.
+- Secret-bearing copies MUST be cleared after use and MUST NOT be placed in host responses or logs.
+- `zf_settings_save()` optionally copies the saved SSID and Bluetooth credential lengths into caller-owned
+  outputs. These describe the record actually saved, without a separate read after releasing the mutex.
+  Both are unchanged if saving fails.
+
+No read returns a pointer into the cache. Temporary consumer copies and load/write buffers are not additional
+editable caches.
+
+### Paired Wi-Fi writes
+
+`zf_settings_write_wifi()` validates and replaces the complete SSID/password pair under one mutex acquisition.
+Invalid input or contention leaves both values unchanged. There are no independent settings setters for either
+field; the owner supplies the whole pair, including an empty password for an open network.
+
+`zf_settings_clear_wifi()` clears both cached Wi-Fi credentials together, without changing Bluetooth credentials or
+flash. Only a later save persists the cleared pair.
+
+### Locking and availability
+
+One internal mutex covers every RAM access and the complete flash read/write operation, including validation,
+readback verification and cache publication. Settings does not acquire the application or radio-module locks.
+
+All cache and persistence operations are thread-only and attempt the mutex without waiting. Contention rejects
+the operation without changing the cache or read outputs. Flash drivers MUST NOT reenter settings from an
+admitted operation. Callers MUST check results; unavailable data MUST NOT be reported as absent credentials or
+successful defaults.
+
+Load reads into a temporary stack record, validates it, then publishes the whole record or complete defaults.
+Save keeps exclusive ownership until verification or failure recovery finishes. Both perform blocking flash I/O
+after admission and MUST run outside the management loop, without the application or another module lock held.
+Ordinary copied reads and edits do not wait for that I/O. Automatic Wi-Fi joins defer when settings are unavailable.
+
+USB availability during these operations is defined by the
+[control and read rules](usb-hid.md#report-id-20-control-command--result).
 
 ### Validation and errors
 
 Each writer MUST validate all requested values before changing the cache and check every setter's boolean result.
-Setters and defaults reset return `false` when flash I/O is active; setters also return `false` for invalid input.
+Credential writes and Wi-Fi clear return `false` on mutex contention; writes also return `false` for invalid input.
 
 | API outcome | Return value |
 | --- | --- |
 | Load valid or erased flash; save succeeds | `0` |
-| Load/save rejected because settings flash I/O is already active | `-EBUSY`; cache unchanged |
+| Read/load/save rejected because another thread owns the mutex | `-EBUSY`; cache and output arguments unchanged |
 | Load detects an invalid record | `-EBADMSG` |
 | Flash driver fails | Negative errno; unexpected positive errors become `-EIO` |
 
-Load reserves `-EBUSY` for admission failure. A busy flash read instead returns `-EIO`, distinguishing a failed read
-that loaded defaults from a rejected operation that left the cache unchanged.
+Load and save reserve `-EBUSY` for admission failure. A busy flash driver instead returns `-EIO`, distinguishing an
+admitted failure that loaded defaults from a rejected operation that left the cache unchanged.
 
 ## Saving
 

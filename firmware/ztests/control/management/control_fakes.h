@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <zephyr/fff.h>
+
+DECLARE_FAKE_VOID_FUNC(zf_wifi_settings_complete, int);
 
 void reset_control_fakes(void);
 void verify_control_fakes(void);

@@ -20,6 +20,26 @@
 #if IS_ENABLED(CONFIG_ZF_WIFI)
 /** Start the Wi-Fi state machine with saved-network joining enabled or disabled. */
 void zf_wifi_init(bool enabled);
+/**
+ * @brief Update the cached SSID, clearing its password and blocking automatic retries if it changes.
+ * @param ssid SSID bytes; may be null only when length is zero.
+ * @param length SSID byte length, at most ZF_SSID_MAX_BYTES.
+ * @return true on acceptance, false on invalid input or settings contention.
+ */
+bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length);
+/**
+ * @brief Update the cached password and block automatic retries on acceptance.
+ * @param password Password bytes; may be null only when length is zero.
+ * @param length Password byte length, zero or 8 through ZF_WIFI_PASSWORD_MAX.
+ * @return true on acceptance, false on invalid input or settings contention.
+ */
+bool zf_wifi_set_password(const uint8_t *password, uint8_t length);
+/**
+ * @brief Reconcile automatic retries after settings save/reload.
+ * @param result Zero permits retries, an admitted failure blocks them; -EBUSY leaves policy unchanged.
+ * Call before admitting further credential edits.
+ */
+void zf_wifi_settings_complete(int result);
 /** Advance connects, tests and scans; call from the main service loop. */
 void zf_wifi_poll(void);
 /** Return the next Wi-Fi retry, timeout or verification deadline. */
@@ -29,9 +49,9 @@ int64_t zf_wifi_next_deadline(void);
  * @brief Fill the Wi-Fi fields of a Feature 12 snapshot; caller holds the application lock.
  * @param status Snapshot whose ble_state and Bluetooth-failure detail are already set. The Wi-Fi image may
  *        replace detail with a Wi-Fi join detail; it fills wifi_state, SSID, IPv4 and scan fields.
- * @return True when the current settings cache has a network configured (Feature 12 flags bit 0).
+ * @return 1 when a network is configured, 0 when absent, or -EBUSY if settings are unavailable (output unchanged).
  */
-bool zf_wifi_status(zf_wireless_t *status);
+int zf_wifi_status(zf_wireless_t *status);
 
 /** True while a candidate test is joining (Feature 12 wifi_state 4). */
 bool zf_wifi_test_active(void);
@@ -66,6 +86,40 @@ static inline void zf_wifi_init(bool enabled)
 	(void)enabled;
 }
 
+static inline bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
+{
+	uint8_t current[ZF_SSID_MAX_BYTES];
+	uint8_t current_length;
+
+	if (length > ZF_SSID_MAX_BYTES || (!ssid && length) ||
+	    zf_settings_read_wifi(current, &current_length, NULL, NULL) != 0) {
+		return false;
+	}
+	if (!length) {
+		return zf_settings_clear_wifi();
+	}
+	if (length == current_length && memcmp(ssid, current, length) == 0) {
+		return true;
+	}
+	return zf_settings_write_wifi(ssid, length, NULL, 0);
+}
+
+static inline bool zf_wifi_set_password(const uint8_t *password, uint8_t length)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t ssid_length;
+
+	if (zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL) != 0) {
+		return false;
+	}
+	return zf_settings_write_wifi(ssid, ssid_length, password, length);
+}
+
+static inline void zf_wifi_settings_complete(int result)
+{
+	(void)result;
+}
+
 static inline void zf_wifi_poll(void)
 {
 }
@@ -75,11 +129,12 @@ static inline int64_t zf_wifi_next_deadline(void)
 	return INT64_MAX;
 }
 
-static inline bool zf_wifi_status(zf_wireless_t *status)
+static inline int zf_wifi_status(zf_wireless_t *status)
 {
-	const uint8_t *ssid = zf_settings_wifi_ssid(&status->ssid_length);
-	if (ssid) {
-		memcpy(status->ssid, ssid, status->ssid_length);
+	int err = zf_settings_read_wifi(status->ssid, &status->ssid_length, NULL, NULL);
+
+	if (err) {
+		return err;
 	}
 	return status->ssid_length != 0;
 }

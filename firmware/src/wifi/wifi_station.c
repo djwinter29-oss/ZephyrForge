@@ -69,6 +69,7 @@ struct request_result {
 static struct request_result request_result;
 
 static bool saved_enabled;
+static bool retry_blocked;
 static uint8_t wifi_state;
 static uint8_t saved_detail;
 static int64_t retry_at = RETRY_NONE;
@@ -565,8 +566,6 @@ void zf_wifi_poll(void)
 	int64_t now = k_uptime_get();
 	zf_wifi_network_t network = {0};
 	zf_wifi_driver_action_t action;
-	bool saved_join;
-	uint32_t saved_generation = 0;
 
 	k_mutex_lock(&wifi_lock, K_FOREVER);
 	apply_events(now);
@@ -581,31 +580,13 @@ void zf_wifi_poll(void)
 		return;
 	}
 	action = iface != NULL ? next_action(now, &network) : ZF_WIFI_DRIVER_NONE;
-	saved_join = action == ZF_WIFI_DRIVER_CONNECT && owner == ZF_WIFI_OWNER_SAVED;
-	if (saved_join) {
-		saved_generation = connection_generation;
-		k_mutex_unlock(&wifi_lock);
-		zf_app_lock();
-		uint8_t password_length;
-		bool retry_blocked = zf_settings_wifi_retry_blocked();
-		const uint8_t *ssid = zf_settings_wifi_ssid(&network.ssid_length);
-		const uint8_t *password = zf_settings_wifi_password(&password_length);
+	if (action == ZF_WIFI_DRIVER_CONNECT && owner == ZF_WIFI_OWNER_SAVED) {
+		int err = zf_settings_read_wifi(network.ssid, &network.ssid_length, network.password, NULL);
 
-		if (ssid) {
-			memcpy(network.ssid, ssid, network.ssid_length);
-		}
-		if (password) {
-			memcpy(network.password, password, password_length);
-		}
-		zf_app_unlock();
-		k_mutex_lock(&wifi_lock, K_FOREVER);
-		if (owner != ZF_WIFI_OWNER_SAVED || link != LINK_CONNECTING || connection_generation != saved_generation) {
-			memset(&network, 0, sizeof(network));
-			action = ZF_WIFI_DRIVER_NONE;
-		} else if (retry_blocked || network.ssid_length == 0) {
+		if (err || retry_blocked || network.ssid_length == 0) {
 			owner = ZF_WIFI_OWNER_NONE;
 			link = LINK_DOWN;
-			wifi_state = retry_blocked ? ZF_WIFI_CONNECTING : ZF_WIFI_OFF;
+			wifi_state = err || retry_blocked ? ZF_WIFI_CONNECTING : ZF_WIFI_OFF;
 			retry_at = now + RETRY_DELAY_MS;
 			memset(&network, 0, sizeof(network));
 			action = ZF_WIFI_DRIVER_NONE;
@@ -649,6 +630,9 @@ void zf_wifi_poll(void)
 		}
 	}
 	k_mutex_unlock(&wifi_lock);
+	for (volatile char *byte = network.password; byte < network.password + sizeof(network.password); ++byte) {
+		*byte = 0;
+	}
 	memset(&network, 0, sizeof(network));
 }
 
@@ -682,21 +666,22 @@ int64_t zf_wifi_next_deadline(void)
 void zf_wifi_init(bool enabled)
 {
 	uint8_t ssid_length;
+	int err = zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL);
 
 	zf_app_lock();
 	k_mutex_lock(&wifi_lock, K_FOREVER);
 	atomic_clear(&event_overflow_pending);
 	atomic_clear(&scan_done_pending);
 	atomic_clear(&interface_down_pending);
-	(void)zf_settings_wifi_ssid(&ssid_length);
 	saved_enabled = enabled;
+	retry_blocked = false;
 	iface = net_if_get_first_wifi();
-	if (iface == NULL) {
+	if (err || iface == NULL) {
 		wifi_state = enabled ? ZF_WIFI_FAILED : ZF_WIFI_OFF;
 		saved_detail = enabled ? ZF_WIRELESS_DETAIL_RADIO : ZF_WIRELESS_DETAIL_NONE;
 		k_mutex_unlock(&wifi_lock);
 		zf_app_unlock();
-		LOG_ERR("No Wi-Fi interface");
+		LOG_ERR("Wi-Fi initialization unavailable: settings %d, interface %p", err, iface);
 		return;
 	}
 	zf_wifi_driver_listen(iface, driver_event, driver_scan_result);
@@ -709,6 +694,61 @@ void zf_wifi_init(bool enabled)
 	k_mutex_unlock(&wifi_lock);
 	zf_app_unlock();
 	k_work_queue_start(&request_queue, request_stack, K_THREAD_STACK_SIZEOF(request_stack), 5, NULL);
+}
+
+bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
+{
+	uint8_t current[ZF_SSID_MAX_BYTES];
+	uint8_t current_length;
+	bool updated = false;
+
+	if (length > ZF_SSID_MAX_BYTES || (!ssid && length)) {
+		return false;
+	}
+	k_mutex_lock(&wifi_lock, K_FOREVER);
+	if (zf_settings_read_wifi(current, &current_length, NULL, NULL) == 0) {
+		bool changed = length != current_length || (length && memcmp(ssid, current, length) != 0);
+
+		if (!length) {
+			updated = zf_settings_clear_wifi();
+		} else if (changed) {
+			updated = zf_settings_write_wifi(ssid, length, NULL, 0);
+		} else {
+			updated = true;
+		}
+		if (updated && changed) {
+			retry_blocked = true;
+		}
+	}
+	k_mutex_unlock(&wifi_lock);
+	return updated;
+}
+
+bool zf_wifi_set_password(const uint8_t *password, uint8_t length)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t ssid_length;
+	bool updated = false;
+
+	k_mutex_lock(&wifi_lock, K_FOREVER);
+	if (zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL) == 0) {
+		updated = zf_settings_write_wifi(ssid, ssid_length, password, length);
+	}
+	if (updated) {
+		retry_blocked = true;
+	}
+	k_mutex_unlock(&wifi_lock);
+	return updated;
+}
+
+void zf_wifi_settings_complete(int result)
+{
+	if (result == -EBUSY) {
+		return;
+	}
+	k_mutex_lock(&wifi_lock, K_FOREVER);
+	retry_blocked = result != 0;
+	k_mutex_unlock(&wifi_lock);
 }
 
 bool zf_wifi_test_active(void)
@@ -846,11 +886,15 @@ static void ipv4_address(uint8_t out[4])
 	}
 }
 
-bool zf_wifi_status(zf_wireless_t *status)
+int zf_wifi_status(zf_wireless_t *status)
 {
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t ssid_length;
-	const uint8_t *ssid = zf_settings_wifi_ssid(&ssid_length);
+	int err = zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL);
 
+	if (err) {
+		return err;
+	}
 	k_mutex_lock(&wifi_lock, K_FOREVER);
 	const uint8_t *shown_ssid = test.ssid_length ? test.ssid : ssid;
 	uint8_t shown_length = test.ssid_length ? test.ssid_length : ssid_length;

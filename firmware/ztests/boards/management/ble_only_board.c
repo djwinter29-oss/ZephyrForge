@@ -121,14 +121,14 @@ ZTEST(ble_only_board, test_usb_save_preserves_credentials_for_omitted_radio)
 	const uint8_t *result;
 	uint8_t length;
 
-	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
+	zassert_true(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
 	expected_reboots = 1;
 	result = usb(ZF_OP_SAVE, args, sizeof(args));
 	zassert_equal(1, zf_board_schedule_reboot_fake.call_count);
 	zassert_equal(ZF_STATUS_COMPLETED, result[3]);
 	zassert_equal(0, result[8]);
 	zassert_ok(zf_settings_load());
-	zassert_not_null(zf_settings_wifi_ssid(&length));
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
 	zassert_equal(4, length);
 }
 
@@ -137,7 +137,7 @@ ZTEST(ble_only_board, test_usb_save_reports_configured_bluetooth_only)
 	const uint8_t args[4] = {0};
 	const uint8_t *result;
 
-	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
+	zassert_true(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
 	zassert_true(zf_settings_set_ble_key((const uint8_t *)"key", 3));
 	expected_reboots = 1;
 	result = usb(ZF_OP_SAVE, args, sizeof(args));

@@ -752,9 +752,12 @@ Hosts MUST reconcile settings after a failed or uncertain save and MUST NOT repl
 [boot settings](boot-settings.md#saving) for durability limitations.
 For opcode `2`, Completed means reset was scheduled, not that the host observed reboot.
 After a scheduled opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and
-confirmation are still validated first. Read-only reports remain available during the write and after scheduling
-reset. Opcode `12` is a SET command, so it is rejected during a pending save or unread save result; after that
-gate is released it remains available until reset. Reads and opcode `12` do not extend the reset deadline.
+confirmation are still validated first. Configuration Report `2` and wireless Report `12` depend on settings and
+their GET transfers are rejected while the settings mutex is owned by another thread. This is temporary
+unavailability, not an empty or default-valued report. Control Report `20` remains readable to poll Pending and
+the terminal result. Other read-only reports do not depend on settings and remain available during the write and
+after scheduling reset. Opcode `12` is a SET command, so it is rejected during a pending save or unread save result;
+after that gate is released it remains available until reset. Reads and opcode `12` do not extend the reset deadline.
 Failed reset scheduling leaves normal admission available. A failed flash write may still leave a valid old record
 or an invalid partial record; boot validates the record before loading it.
 For opcodes `9` and `11`, Completed means a test/scan was admitted; Feature `12` owns its outcome.

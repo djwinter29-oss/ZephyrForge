@@ -11,6 +11,36 @@
 #include <string.h>
 
 DEFINE_FFF_GLOBALS;
+bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
+{
+	uint8_t current[ZF_SSID_MAX_BYTES];
+	uint8_t current_length;
+
+	if (length > ZF_SSID_MAX_BYTES || (!ssid && length) ||
+	    zf_settings_read_wifi(current, &current_length, NULL, NULL) != 0) {
+		return false;
+	}
+	if (!length) {
+		return zf_settings_clear_wifi();
+	}
+	if (length == current_length && memcmp(ssid, current, length) == 0) {
+		return true;
+	}
+	return zf_settings_write_wifi(ssid, length, NULL, 0);
+}
+
+bool zf_wifi_set_password(const uint8_t *password, uint8_t length)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t ssid_length;
+
+	if (zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL) != 0) {
+		return false;
+	}
+	return zf_settings_write_wifi(ssid, ssid_length, password, length);
+}
+
+DEFINE_FAKE_VOID_FUNC(zf_wifi_settings_complete, int);
 FAKE_VALUE_FUNC(int, zf_board_schedule_reboot);
 FAKE_VALUE_FUNC(int, zf_led_request, uint8_t);
 FAKE_VALUE_FUNC(bool, zf_wifi_test_active);
@@ -154,6 +184,7 @@ static int fake_scan_entry(uint16_t generation, uint8_t index, uint8_t *ssid, ui
 void reset_control_fakes(void)
 {
 	RESET_FAKE(zf_board_schedule_reboot);
+	RESET_FAKE(zf_wifi_settings_complete);
 	RESET_FAKE(zf_led_request);
 	RESET_FAKE(zf_wifi_test_active);
 	RESET_FAKE(zf_wifi_scan_active);

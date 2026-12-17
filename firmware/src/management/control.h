@@ -23,7 +23,7 @@ void zf_control_usb_get(uint8_t out[ZF_CONTROL_SIZE]);
 
 /** Mark a finished Wi-Fi test that joined. */
 void zf_control_tick(int64_t now_ms);
-/** Feature 12 edit flags (bits 4-7) and empty-field state. */
-void zf_control_staging_status(uint8_t *flags, uint8_t *staged_state);
+/** Feature 12 edit flags and empty-field state; return -EBUSY with outputs unchanged if settings are busy. */
+int zf_control_staging_status(uint8_t *flags, uint8_t *staged_state);
 
 #endif

@@ -21,11 +21,10 @@ DEFINE_FFF_GLOBALS;
 FAKE_VOID_FUNC(zf_board_identity_snapshot, zf_identity_t *);
 FAKE_VOID_FUNC(zf_board_config_snapshot, zf_config_t *);
 FAKE_VOID_FUNC(zf_board_memory_snapshot, zf_memory_inventory_t *);
-FAKE_VALUE_FUNC(const uint8_t *, zf_settings_ble_key, uint8_t *);
 FAKE_VOID_FUNC(zf_led_status, uint8_t *, bool *);
 FAKE_VALUE_FUNC(bool, zf_usb_device_configured);
 FAKE_VOID_FUNC(zf_telemetry_report, uint8_t, bool, bool, uint8_t, uint8_t *);
-FAKE_VOID_FUNC(zf_control_staging_status, uint8_t *, uint8_t *);
+FAKE_VALUE_FUNC(int, zf_control_staging_status, uint8_t *, uint8_t *);
 FAKE_VOID_FUNC(zf_storage_report, uint8_t, uint8_t *);
 FAKE_VALUE_FUNC(bool, zf_storage_msc_available);
 FAKE_VOID_FUNC(zf_benchmark_report, uint8_t, uint8_t *);
@@ -35,23 +34,40 @@ static bool ble_failed;
 static bool locked;
 static uint8_t saved_ssid[ZF_SSID_MAX_BYTES];
 static uint8_t saved_ssid_length;
+static uint8_t saved_key_length;
 static unsigned ssid_calls;
 static unsigned expected_calls;
 static uint8_t stage_flags;
 static uint8_t staged_state;
 
-const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
+int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, uint8_t *password_length)
 {
-	zassert_true(locked);
 	++ssid_calls;
-	*length = saved_ssid_length;
-	return *length ? saved_ssid : NULL;
+	zassert_is_null(password, "reports must not request stored passwords");
+	if (ssid) {
+		memcpy(ssid, saved_ssid, sizeof(saved_ssid));
+	}
+	if (ssid_length) {
+		*ssid_length = saved_ssid_length;
+	}
+	if (password_length) {
+		*password_length = 0;
+	}
+	return 0;
 }
 
-static void stage_status(uint8_t *flags, uint8_t *state)
+int zf_settings_read_ble_key(uint8_t *key, uint8_t *length)
+{
+	zassert_is_null(key, "reports must not request stored keys");
+	*length = saved_key_length;
+	return 0;
+}
+
+static int stage_status(uint8_t *flags, uint8_t *state)
 {
 	*flags = stage_flags;
 	*state = staged_state;
+	return 0;
 }
 
 static void before(void *fixture)
@@ -60,7 +76,6 @@ static void before(void *fixture)
 	RESET_FAKE(zf_board_identity_snapshot);
 	RESET_FAKE(zf_board_config_snapshot);
 	RESET_FAKE(zf_board_memory_snapshot);
-	RESET_FAKE(zf_settings_ble_key);
 	RESET_FAKE(zf_led_status);
 	RESET_FAKE(zf_usb_device_configured);
 	RESET_FAKE(zf_telemetry_report);
@@ -73,6 +88,7 @@ static void before(void *fixture)
 	ble_failed = false;
 	locked = false;
 	saved_ssid_length = 0;
+	saved_key_length = 0;
 	ssid_calls = 0;
 	expected_calls = 0;
 	stage_flags = 0;
@@ -135,13 +151,13 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_preserves_ble_and_staged_key_stat
 	uint8_t ssid[] = {'h', 'o', 'm', 'e'};
 
 	ble_state = ZF_BLE_CONNECTED;
-	expected_calls = 2;
+	expected_calls = 1;
 	memcpy(saved_ssid, ssid, sizeof(ssid));
 	saved_ssid_length = sizeof(ssid);
 	stage_flags = flags;
 	staged_state = staged;
 	zf_control_staging_status_fake.custom_fake = stage_status;
-	zf_settings_ble_key_fake.return_val = (const uint8_t *)"x";
+	saved_key_length = 1;
 
 	zassert_equal(ZF_WIRELESS_SIZE, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
 	zassert_equal(0, out[1]);
@@ -158,7 +174,6 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_preserves_ble_and_staged_key_stat
 	}
 	zassert_equal(staged, out[47]);
 	zassert_equal(1, zf_control_staging_status_fake.call_count);
-	zassert_equal(1, zf_settings_ble_key_fake.call_count);
 }
 
 ZTEST(wifi_disabled, test_disabled_wifi_report_does_not_hide_ble_start_failure)
@@ -166,7 +181,7 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_does_not_hide_ble_start_failure)
 	uint8_t out[ZF_WIRELESS_SIZE];
 
 	ble_failed = true;
-	expected_calls = 2;
+	expected_calls = 1;
 
 	zassert_equal(ZF_WIRELESS_SIZE, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
 	zassert_equal(0, out[1]);
@@ -174,5 +189,4 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_does_not_hide_ble_start_failure)
 	zassert_equal(ZF_BLE_OFF, out[3]);
 	zassert_equal(0, out[4]);
 	zassert_equal(1, zf_control_staging_status_fake.call_count);
-	zassert_equal(1, zf_settings_ble_key_fake.call_count);
 }

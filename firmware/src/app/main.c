@@ -17,7 +17,8 @@
 
 int main(void)
 {
-	uint8_t length;
+	uint8_t ssid_length;
+	uint8_t key_length;
 	bool wifi_enabled;
 	bool ble_enabled;
 	int64_t settings_started;
@@ -26,10 +27,20 @@ int main(void)
 	zf_board_init();
 	settings_started = k_uptime_get();
 	err = zf_settings_load();
+	int status_err = zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL);
+
+	if (!status_err) {
+		status_err = zf_settings_read_ble_key(NULL, &key_length);
+	}
+
+	if (status_err) {
+		printk("Boot settings unavailable (%d)\n", status_err);
+		return status_err;
+	}
 	zf_app_lock();
 	zf_control_init();
-	wifi_enabled = zf_settings_wifi_ssid(&length) != NULL && (ZF_RADIO_MASK & ZF_WIRELESS_WIFI);
-	ble_enabled = zf_settings_ble_key(&length) != NULL && (ZF_RADIO_MASK & ZF_WIRELESS_BLE);
+	wifi_enabled = ssid_length != 0 && (ZF_RADIO_MASK & ZF_WIRELESS_WIFI);
+	ble_enabled = key_length != 0 && (ZF_RADIO_MASK & ZF_WIRELESS_BLE);
 	zf_app_unlock();
 	printk("ZephyrForge %s (%s)\n", ZEPHYRFORGE_VERSION, zf_board_serial());
 	printk("Boot settings load: %lld ms\n", (long long)(k_uptime_get() - settings_started));

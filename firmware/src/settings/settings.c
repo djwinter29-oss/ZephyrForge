@@ -6,7 +6,6 @@
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/sys/util.h>
-#include "app/runtime.h"
 
 #include <errno.h>
 #include <string.h>
@@ -67,10 +66,9 @@ DT_FOREACH_STATUS_OKAY(zephyr_mapped_partition, READ_ONLY_MAPPED)
 DT_FOREACH_STATUS_OKAY(fixed_partitions, READ_ONLY_FIXED_TABLE)
 DT_FOREACH_STATUS_OKAY(fixed_subpartitions, READ_ONLY_SUBPARTITION_TABLE)
 
-/* Zero represents absent credentials. All state is protected by the application lock. */
+/* Zero represents absent credentials. Flash drivers must not reenter settings while this mutex is held. */
+static K_MUTEX_DEFINE(settings_mutex);
 static struct settings_record config;
-static bool flash_busy;
-static bool wifi_retry_blocked;
 
 static void clear_sensitive(void *buffer, size_t size)
 {
@@ -195,69 +193,74 @@ static int read_settings(struct settings_record *loaded)
 	return 0;
 }
 
-const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
+int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, uint8_t *password_length)
 {
-	*length = config.ssid_length;
-	return *length ? config.ssid : NULL;
+	if (k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
+		return -EBUSY;
+	}
+	if (ssid) {
+		memcpy(ssid, config.ssid, sizeof(config.ssid));
+	}
+	if (ssid_length) {
+		*ssid_length = config.ssid_length;
+	}
+	if (password) {
+		memcpy(password, config.password, sizeof(config.password));
+		password[ZF_WIFI_PASSWORD_MAX] = '\0';
+	}
+	if (password_length) {
+		*password_length = config.password_length;
+	}
+	k_mutex_unlock(&settings_mutex);
+	return 0;
 }
 
-bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length)
+int zf_settings_read_ble_key(uint8_t *key, uint8_t *length)
 {
-	bool changed;
-
-	if (flash_busy || length > sizeof(config.ssid) || (!ssid && length)) {
-		return false;
+	if (k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
+		return -EBUSY;
 	}
-	changed = length != config.ssid_length || (length && memcmp(config.ssid, ssid, length) != 0);
-	if (changed || !length) {
-		clear_sensitive(config.password, sizeof(config.password));
-		config.password_length = 0;
-	}
-	if (changed) {
-		wifi_retry_blocked = true;
+	if (key) {
+		memcpy(key, config.key, sizeof(config.key));
 	}
 	if (length) {
-		memmove(config.ssid, ssid, length);
+		*length = config.key_length;
 	}
-	memset(config.ssid + length, 0, sizeof(config.ssid) - length);
-	config.ssid_length = length;
+	k_mutex_unlock(&settings_mutex);
+	return 0;
+}
+
+bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
+			    const uint8_t *password, uint8_t password_length)
+{
+	if (ssid_length > sizeof(config.ssid) || (!ssid && ssid_length) ||
+	    !password_valid(password, password_length) || (!ssid_length && password_length) ||
+	    k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
+		return false;
+	}
+	if (ssid_length) {
+		memmove(config.ssid, ssid, ssid_length);
+	}
+	memset(config.ssid + ssid_length, 0, sizeof(config.ssid) - ssid_length);
+	if (password_length) {
+		memmove(config.password, password, password_length);
+	}
+	clear_sensitive(config.password + password_length, sizeof(config.password) - password_length);
+	config.ssid_length = ssid_length;
+	config.password_length = password_length;
+	k_mutex_unlock(&settings_mutex);
 	return true;
 }
 
-const uint8_t *zf_settings_wifi_password(uint8_t *length)
+bool zf_settings_clear_wifi(void)
 {
-	*length = config.password_length;
-	return *length ? config.password : NULL;
-}
-
-bool zf_settings_set_wifi_password(const uint8_t *password, uint8_t length)
-{
-	if (flash_busy || !password_valid(password, length) || (length && !config.ssid_length)) {
-		return false;
-	}
-	if (length) {
-		memmove(config.password, password, length);
-	}
-	clear_sensitive(config.password + length, sizeof(config.password) - length);
-	config.password_length = length;
-	wifi_retry_blocked = true;
-	return true;
-}
-
-bool zf_settings_wifi_retry_blocked(void)
-{
-	return wifi_retry_blocked;
-}
-
-const uint8_t *zf_settings_ble_key(uint8_t *length)
-{
-	*length = config.key_length;
-	return *length ? config.key : NULL;
+	return zf_settings_write_wifi(NULL, 0, NULL, 0);
 }
 
 bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length)
 {
-	if (flash_busy || length > sizeof(config.key) || (!key && length)) {
+	if (length > sizeof(config.key) || (!key && length) ||
+	    k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
 		return false;
 	}
 	if (length) {
@@ -265,27 +268,22 @@ bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length)
 	}
 	clear_sensitive(config.key + length, sizeof(config.key) - length);
 	config.key_length = length;
+	k_mutex_unlock(&settings_mutex);
 	return true;
 }
 
-bool zf_settings_reset_defaults(void)
+/** @brief Reset cached credentials; caller holds settings_mutex. */
+static void reset_defaults(void)
 {
-	if (flash_busy) {
-		return false;
-	}
 	memset(&config, 0, sizeof(config));
-	wifi_retry_blocked = true;
-	return true;
 }
 
-int zf_settings_save(void)
+int zf_settings_save(uint8_t *ssid_length, uint8_t *key_length)
 {
 	struct settings_write_block block = {0};
 	int err;
 
-	zf_app_lock();
-	if (flash_busy) {
-		zf_app_unlock();
+	if (k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
 		return -EBUSY;
 	}
 	block.record = config;
@@ -294,18 +292,21 @@ int zf_settings_save(void)
 	sys_put_le16(sizeof(block.record), block.record.size);
 	sys_put_le32(crc32_ieee((const uint8_t *)&block.record, offsetof(struct settings_record, crc)),
 		     block.record.crc);
-	flash_busy = true;
-	zf_app_unlock();
 	err = settings_write((const uint8_t *)&block);
 	clear_sensitive(&block, sizeof(block));
-	zf_app_lock();
 	if (err) {
-		memset(&config, 0, sizeof(config));
-		err = err < 0 ? err : -EIO;
+		reset_defaults();
+		err = err < 0 && err != -EBUSY ? err : -EIO;
 	}
-	wifi_retry_blocked = err != 0;
-	flash_busy = false;
-	zf_app_unlock();
+	if (!err) {
+		if (ssid_length) {
+			*ssid_length = config.ssid_length;
+		}
+		if (key_length) {
+			*key_length = config.key_length;
+		}
+	}
+	k_mutex_unlock(&settings_mutex);
 	return err;
 }
 
@@ -314,19 +315,12 @@ int zf_settings_load(void)
 	struct settings_record loaded;
 	int err;
 
-	zf_app_lock();
-	if (flash_busy) {
-		zf_app_unlock();
+	if (k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
 		return -EBUSY;
 	}
-	flash_busy = true;
-	zf_app_unlock();
 	err = read_settings(&loaded);
-	zf_app_lock();
 	config = loaded;
-	wifi_retry_blocked = err != 0;
-	flash_busy = false;
-	zf_app_unlock();
 	clear_sensitive(&loaded, sizeof(loaded));
+	k_mutex_unlock(&settings_mutex);
 	return err;
 }

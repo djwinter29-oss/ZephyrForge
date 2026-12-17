@@ -35,9 +35,35 @@ NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_IN
 void zf_app_lock(void) { zassert_ok(k_mutex_lock(&app_mutex, K_FOREVER)); }
 void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
 void zf_app_wakeup(void) {}
-const uint8_t *zf_settings_wifi_ssid(uint8_t *length) { *length = 0; return NULL; }
-const uint8_t *zf_settings_wifi_password(uint8_t *length) { *length = 0; return NULL; }
-bool zf_settings_wifi_retry_blocked(void) { return false; }
+int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, uint8_t *password_length)
+{
+	if (ssid) {
+		memset(ssid, 0, ZF_SSID_MAX_BYTES);
+	}
+	if (ssid_length) {
+		*ssid_length = 0;
+	}
+	if (password_length) {
+		*password_length = 0;
+	}
+	if (password) {
+		memset(password, 0, ZF_WIFI_PASSWORD_SIZE);
+	}
+	return 0;
+}
+
+bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
+			    const uint8_t *password, uint8_t password_length)
+{
+	ARG_UNUSED(ssid);
+	ARG_UNUSED(ssid_length);
+	ARG_UNUSED(password);
+	ARG_UNUSED(password_length);
+	zassert_unreachable("unexpected Wi-Fi edit");
+	return false;
+}
+
+bool zf_settings_clear_wifi(void) { return zf_settings_write_wifi(NULL, 0, NULL, 0); }
 
 struct net_if *zf_test_wifi_iface(void) { return net_if_get_default(); }
 
@@ -186,6 +212,7 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 
 	zassert_not_null(iface);
 	zf_wifi_init(false);
+	zf_wifi_settings_complete(-EIO);
 
 	connect_error = -ETIMEDOUT;
 	start_test();
