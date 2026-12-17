@@ -63,5 +63,5 @@ def make_hid_client(reports=None):
     client._control_lock = threading.RLock()
     client._wireless_active = False
     client._tested_generation = None
-    client._tested_at = None
+    client._tested_id = None
     return client

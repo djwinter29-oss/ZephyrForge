@@ -20,7 +20,7 @@ void expect_wifi_test_active(bool result);
 void strict_wifi_scan_active(void);
 void expect_wifi_scan_active(bool result);
 void expect_wifi_test_joined(bool result);
-void expect_wifi_test_start(const uint8_t *ssid, uint8_t length, const char *password, int result);
+void expect_wifi_connect(int result);
 void expect_wifi_test_cancel(void);
 void expect_wifi_scan_start(int result);
 void expect_wifi_scan_entry(int result);

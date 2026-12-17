@@ -21,7 +21,7 @@ typedef enum {
 	ZF_WIFI_DRIVER_CONNECT, /**< Request association with the supplied profile. */
 	ZF_WIFI_DRIVER_SCAN, /**< Request a driver scan. */
 	ZF_WIFI_DRIVER_VERIFY_UP, /**< Require association and a preferred IPv4 address. */
-	ZF_WIFI_DRIVER_VERIFY_DOWN, /**< Require a confirmed disconnected interface and no preferred IPv4 address. */
+	ZF_WIFI_DRIVER_VERIFY_DOWN, /**< Require a confirmed down interface and no preferred IPv4 address. */
 } zf_wifi_driver_action_t;
 
 /** Credential profile passed to one connect request; callers wipe it after dispatch. */
@@ -57,7 +57,7 @@ typedef void (*zf_wifi_driver_scan_cb_t)(const uint8_t *ssid, uint8_t ssid_lengt
  */
 void zf_wifi_driver_listen(struct net_if *iface, zf_wifi_driver_event_cb_t on_event, zf_wifi_driver_scan_cb_t on_scan);
 
-/** Positive result indicating a successful status query confirmed the interface is disconnected. */
+/** Positive result: a successful query confirmed a disconnected, inactive or disabled interface. */
 enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
 
 /**

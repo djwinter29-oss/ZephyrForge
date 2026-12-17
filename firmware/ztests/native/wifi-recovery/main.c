@@ -173,6 +173,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 0, "unsaved Wi-Fi edits must not reach the driver");
+	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "unsaved Wi-Fi edits must not arm automatic retries");
 	zf_wifi_settings_complete(0);
 	zassert_ok(zf_wifi_set_password((const uint8_t *)"old-password", 12));
 	zf_wifi_settings_complete(-EBUSY);
@@ -181,7 +182,11 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 0, "a rejected reload must not clear the password-edit guard");
+	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a rejected reload must leave retries paused");
+	zf_wifi_settings_complete(-EIO);
+	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a failed reload must leave retries paused");
 	zf_wifi_settings_complete(0);
+	zassert_true(zf_wifi_next_deadline() <= k_uptime_get(), "a successful reload must resume the saved join");
 	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"saved", 5));
 	zassert_equal(0, strcmp(settings_password, "old-password"), "an unchanged SSID must retain its password");
 	zassert_equal(-EINVAL, zf_wifi_set_ssid(NULL, 5));
@@ -244,6 +249,20 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(wireless_state(), 2, "saved connection should reach connected before link-loss test");
+
+	unsigned int connects_before_cancel = connect_requests;
+	unsigned int disconnects_before_cancel = disconnect_requests;
+
+	zassert_ok(zf_wifi_connect());
+	zassert_true(zf_wifi_test_active());
+	zf_wifi_test_cancel();
+	for (int i = 0; i < 20; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(wireless_state(), ZF_WIFI_CONNECTED, "canceling an undispatched test must keep the saved link");
+	zassert_equal(connect_requests, connects_before_cancel);
+	zassert_equal(disconnect_requests, disconnects_before_cancel);
 
 	unsigned int disconnects_before_link_loss = disconnect_requests;
 

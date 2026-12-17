@@ -400,9 +400,7 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 
 static void test_wifi(const request_t *request, result_t *result, int64_t now_ms)
 {
-	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t ssid_length;
-	char password[ZF_WIFI_PASSWORD_SIZE];
 
 	(void)request;
 	(void)now_ms;
@@ -413,17 +411,21 @@ static void test_wifi(const request_t *request, result_t *result, int64_t now_ms
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_NOTHING_STAGED);
 		return;
 	}
-	if (zf_settings_read_wifi(ssid, &ssid_length, password, NULL) != 0) {
+	if (zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL) != 0) {
 		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
 		return;
 	}
 	if (!ssid_length || password_required) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 	} else {
-		int err = zf_wifi_test_start(ssid, ssid_length, password);
+		int err = zf_wifi_connect();
 
-		if (err == -EBUSY) {
+		if (err == -EAGAIN) {
+			finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
+		} else if (err == -EBUSY) {
 			finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_TEST_ACTIVE);
+		} else if (err == -EINVAL) {
+			finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 		} else if (err != 0) {
 			finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 		} else {
@@ -431,9 +433,6 @@ static void test_wifi(const request_t *request, result_t *result, int64_t now_ms
 			test_pending = true;
 			finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 		}
-	}
-	for (volatile char *byte = password; byte < password + sizeof(password); ++byte) {
-		*byte = 0;
 	}
 }
 

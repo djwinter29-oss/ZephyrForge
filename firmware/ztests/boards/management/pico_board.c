@@ -81,7 +81,7 @@ ZTEST(pico_board, test_image_advertises_pico_with_settings_but_no_led_or_radios)
 ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_hardware)
 {
 	const uint8_t opcodes[] = {ZF_OP_LED, ZF_OP_STAGE_SSID, ZF_OP_STAGE_PASSWORD, ZF_OP_STAGE_KEY,
-				   ZF_OP_TEST_WIFI, ZF_OP_CANCEL_TEST, ZF_OP_SCAN, ZF_OP_SCAN_ENTRY};
+				   ZF_OP_TEST_WIFI, ZF_OP_SCAN, ZF_OP_SCAN_ENTRY};
 
 	for (size_t i = 0; i < sizeof(opcodes); i++) {
 		uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, (uint8_t)(i + 1), opcodes[i]};
@@ -90,14 +90,17 @@ ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_ha
 		zassert_true(zf_control_usb_set(payload, sizeof(payload), 0));
 		zf_control_usb_get(result);
 		zassert_equal(opcodes[i], result[2]);
-		zassert_equal(ZF_STATUS_UNSUPPORTED, result[3]);
-		zassert_equal(ZF_ERROR_CAPABILITY, result[4]);
+		zassert_equal(ZF_STATUS_UNSUPPORTED, result[3], "opcode %u", opcodes[i]);
+		zassert_equal(ZF_ERROR_CAPABILITY, result[4], "opcode %u", opcodes[i]);
 	}
 	zassert_equal(0, write_calls);
 }
 
 ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 {
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 1, ZF_OP_CANCEL_TEST};
+	uint8_t result[ZF_CONTROL_SIZE];
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t length;
 
 	memset(flash, 0xff, sizeof(flash));
@@ -107,7 +110,13 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
 	zassert_equal(0, zf_settings_save());
 	zassert_equal(1, write_calls);
-	zassert_ok(zf_settings_load());
-	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"edited", 6, NULL, 0));
+	zassert_true(zf_control_usb_set(payload, sizeof(payload), 0));
+	zf_control_usb_get(result);
+	zassert_equal(ZF_STATUS_COMPLETED, result[3]);
+	zassert_equal(ZF_ERROR_NONE, result[4]);
+	zassert_ok(zf_settings_read_wifi(ssid, &length, NULL, NULL));
 	zassert_equal(4, length);
+	zassert_mem_equal(ssid, "home", length);
+	zassert_equal(1, write_calls, "discard must reload without writing flash");
 }

@@ -51,7 +51,7 @@ FAKE_VALUE_FUNC(int, zf_led_request, uint8_t);
 FAKE_VALUE_FUNC(bool, zf_wifi_test_active);
 FAKE_VALUE_FUNC(bool, zf_wifi_scan_active);
 FAKE_VALUE_FUNC(bool, zf_wifi_test_joined);
-FAKE_VALUE_FUNC(int, zf_wifi_test_start, const uint8_t *, uint8_t, const char *);
+FAKE_VALUE_FUNC(int, zf_wifi_connect);
 FAKE_VOID_FUNC(zf_wifi_test_cancel);
 FAKE_VALUE_FUNC(int, zf_wifi_scan_start);
 FAKE_VALUE_FUNC(int, zf_wifi_scan_entry, uint16_t, uint8_t, uint8_t *, uint8_t *, int8_t *, uint8_t *);
@@ -71,13 +71,11 @@ FAKE_VALUE_FUNC(int, zf_benchmark_request, bool, uint32_t);
 static unsigned reboot_expected;
 static unsigned led_expected;
 static unsigned joined_expected;
-static unsigned test_start_expected;
+static unsigned connect_expected;
 static unsigned cancel_expected;
 static unsigned scan_start_expected;
 static unsigned scan_entry_expected;
 static uint8_t led_colour;
-static uint8_t test_length;
-static const char *test_password;
 static uint8_t scan_ssid[ZF_SSID_MAX_BYTES];
 static size_t scan_ssid_size;
 static const uint8_t *scan_length;
@@ -156,15 +154,6 @@ static int fake_benchmark(bool start, uint32_t size)
 }
 #endif
 
-static int fake_test_start(const uint8_t *ssid, uint8_t length, const char *password)
-{
-	(void)ssid;
-	zassert_equal(test_start_expected, zf_wifi_test_start_fake.call_count);
-	zassert_equal(length, test_length);
-	zassert_str_equal(password, test_password);
-	return zf_wifi_test_start_fake.return_val;
-}
-
 static int fake_scan_entry(uint16_t generation, uint8_t index, uint8_t *ssid, uint8_t *length,
 			   int8_t *rssi, uint8_t *security)
 {
@@ -194,7 +183,7 @@ void reset_control_fakes(void)
 	RESET_FAKE(zf_wifi_test_active);
 	RESET_FAKE(zf_wifi_scan_active);
 	RESET_FAKE(zf_wifi_test_joined);
-	RESET_FAKE(zf_wifi_test_start);
+	RESET_FAKE(zf_wifi_connect);
 	RESET_FAKE(zf_wifi_test_cancel);
 	RESET_FAKE(zf_wifi_scan_start);
 	RESET_FAKE(zf_wifi_scan_entry);
@@ -211,14 +200,13 @@ void reset_control_fakes(void)
 	zf_benchmark_request_fake.custom_fake = fake_benchmark;
 #endif
 	FFF_RESET_HISTORY();
-	reboot_expected = led_expected = joined_expected = test_start_expected = 0;
+	reboot_expected = led_expected = joined_expected = connect_expected = 0;
 	cancel_expected = scan_start_expected = scan_entry_expected = 0;
 	memset(&test_active, 0, sizeof(test_active));
 	memset(&scan_active, 0, sizeof(scan_active));
 	zf_led_request_fake.custom_fake = fake_led;
 	zf_wifi_test_active_fake.custom_fake = fake_test_active;
 	zf_wifi_scan_active_fake.custom_fake = fake_scan_active;
-	zf_wifi_test_start_fake.custom_fake = fake_test_start;
 	zf_wifi_scan_entry_fake.custom_fake = fake_scan_entry;
 }
 
@@ -227,7 +215,7 @@ void verify_control_fakes(void)
 	zassert_equal(reboot_expected, zf_board_schedule_reboot_fake.call_count);
 	zassert_equal(led_expected, zf_led_request_fake.call_count);
 	zassert_equal(joined_expected, zf_wifi_test_joined_fake.call_count);
-	zassert_equal(test_start_expected, zf_wifi_test_start_fake.call_count);
+	zassert_equal(connect_expected, zf_wifi_connect_fake.call_count);
 	zassert_equal(cancel_expected, zf_wifi_test_cancel_fake.call_count);
 	zassert_equal(scan_start_expected, zf_wifi_scan_start_fake.call_count);
 	zassert_equal(scan_entry_expected, zf_wifi_scan_entry_fake.call_count);
@@ -309,13 +297,10 @@ void expect_wifi_test_joined(bool result)
 	zf_wifi_test_joined_fake.return_val = result;
 }
 
-void expect_wifi_test_start(const uint8_t *ssid, uint8_t length, const char *password, int result)
+void expect_wifi_connect(int result)
 {
-	(void)ssid;
-	zassert_equal(test_start_expected++, zf_wifi_test_start_fake.call_count);
-	test_length = length;
-	test_password = password;
-	zf_wifi_test_start_fake.return_val = result;
+	zassert_equal(connect_expected++, zf_wifi_connect_fake.call_count);
+	zf_wifi_connect_fake.return_val = result;
 }
 
 void expect_wifi_test_cancel(void)

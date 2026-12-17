@@ -107,15 +107,6 @@ enum owner {
 	ZF_WIFI_OWNER_TEST, /**< Candidate join or connection. */
 };
 
-/** Candidate command phase, retained until replaced or canceled. */
-enum command {
-	ZF_WIFI_COMMAND_IDLE, /**< No candidate command result is active. */
-	ZF_WIFI_COMMAND_QUEUED, /**< Waiting for the interface to be released. */
-	ZF_WIFI_COMMAND_TESTING, /**< Candidate join is in progress. */
-	ZF_WIFI_COMMAND_JOINED, /**< Candidate join succeeded. */
-	ZF_WIFI_COMMAND_FAILED, /**< Candidate join failed. */
-};
-
 /** Deferred follow-up for the managed link, separate from an executing driver request. */
 enum link_work {
 	ZF_WIFI_LINK_WORK_IDLE, /**< No deferred link operation. */
@@ -124,12 +115,14 @@ enum link_work {
 	ZF_WIFI_LINK_WORK_VERIFY_DOWN, /**< Disconnection should be verified. */
 };
 
-/** Scan driver ownership, independent of the host-visible result. */
-enum scan_driver {
-	ZF_WIFI_SCAN_DRIVER_IDLE, /**< No scan owns the driver. */
-	ZF_WIFI_SCAN_DRIVER_PENDING, /**< Scan admitted but not dispatched. */
-	ZF_WIFI_SCAN_DRIVER_ACTIVE, /**< Scan dispatched to the driver. */
-	ZF_WIFI_SCAN_DRIVER_QUARANTINED, /**< Timed out locally; awaiting driver completion. */
+/** Scan lifecycle and retained result, including timed-out driver ownership. */
+enum scan_phase {
+	SCAN_IDLE, /**< No scan has been admitted. */
+	SCAN_QUEUED, /**< Scan admitted but not dispatched. */
+	SCAN_ACTIVE, /**< Scan dispatched to the driver. */
+	SCAN_QUARANTINED, /**< Failed locally; driver completion is still pending. */
+	SCAN_COMPLETE, /**< Driver finished successfully; sorted results are retained. */
+	SCAN_FAILED, /**< Driver ownership released; no results are available. */
 };
 
 /** Event-queue messages consumed by the poll loop. */
@@ -150,10 +143,9 @@ static struct net_if *iface;
 
 /** Completion of the single outstanding driver request, protected by wifi_lock. */
 struct request_result {
-	zf_wifi_driver_action_t action; /**< Operation that finished. */
+	zf_wifi_driver_action_t action; /**< Completed operation, or NONE after consumption. */
 	uint32_t generation; /**< Connection, disconnect verification or scan generation. */
 	int status; /**< Driver request result. */
-	bool pending; /**< The poll loop has not consumed this result. */
 };
 
 /* Poll consumes the result before dispatching another request, so one slot cannot be overwritten. */
@@ -176,28 +168,29 @@ static enum link_work link_work;
 static int64_t link_verify_at;
 static bool interface_cleanup_pending;
 
-static enum command command;
+/* Retained Feature 12 outcome; TESTING is queued until the explicit request owns the link. */
+static uint8_t test_state;
 static uint8_t join_detail;
 static zf_wifi_network_t test;
 static uint8_t test_generation;
 
 /** Scan lifecycle; wifi_lock protects both lifecycle and result table. */
 static struct {
-	enum scan_driver driver; /**< Driver ownership phase. */
+	enum scan_phase phase; /**< Lifecycle phase and retained outcome. */
 	int64_t deadline_ms; /**< Active scan deadline in monotonic milliseconds. */
 	uint16_t generation; /**< Nonzero generation of the last admitted scan. */
-	uint8_t state; /**< Host-visible ZF_SCAN_* state. */
 } scan_policy;
 static zf_wifi_scan_table_t scan;
 
 /*
- * Link and owner track the observed station; link_work records its deferred follow-up. Scan state is host-visible,
- * while scan driver ownership prevents a timed-out scan from overlapping a later driver operation.
+ * Link and owner track the observed station; link_work records its deferred follow-up.
+ * A quarantined scan retains driver ownership until completion, without publishing late results.
  */
 
 static bool scan_driver_busy(void)
 {
-	return scan_policy.driver != ZF_WIFI_SCAN_DRIVER_IDLE;
+	return scan_policy.phase == SCAN_QUEUED || scan_policy.phase == SCAN_ACTIVE ||
+	       scan_policy.phase == SCAN_QUARANTINED;
 }
 
 static void schedule_retry(int64_t now)
@@ -209,6 +202,12 @@ static void schedule_retry(int64_t now)
 /* Drop the current link; its disconnect event is then ignored as an expected leave. */
 static void release_link(void)
 {
+	if (owner == ZF_WIFI_OWNER_TEST && link != LINK_DOWN) {
+		connect_quarantined = true;
+		if (link != LINK_LEAVING) {
+			leave_deadline = 0;
+		}
+	}
 	owner = ZF_WIFI_OWNER_NONE;
 	if (link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
 		link_work = ZF_WIFI_LINK_WORK_IDLE;
@@ -220,13 +219,7 @@ static void release_link(void)
 
 static void fail_test(uint8_t detail, int64_t now)
 {
-	if (link != LINK_DOWN) {
-		connect_quarantined = true;
-		if (link != LINK_LEAVING) {
-			leave_deadline = 0;
-		}
-	}
-	command = ZF_WIFI_COMMAND_FAILED;
+	test_state = ZF_WIFI_TEST_FAILED;
 	join_detail = detail;
 	memset(test.password, 0, sizeof(test.password));
 	release_link();
@@ -244,20 +237,44 @@ static void saved_failed(uint8_t detail, int64_t now)
 	schedule_retry(now);
 }
 
+/** Finish a rejected request without scheduling a disconnect. */
+static void connect_rejected(uint8_t detail, int64_t now)
+{
+	link = LINK_DOWN;
+	if (owner == ZF_WIFI_OWNER_TEST) {
+		fail_test(detail, now);
+	} else {
+		saved_failed(detail, now);
+	}
+}
+
+static void verify_disconnect(int64_t now)
+{
+	link = LINK_LEAVING;
+	link_work = ZF_WIFI_LINK_WORK_VERIFY_DOWN;
+	leave_deadline = now + LEAVE_TIMEOUT_MS;
+}
+
+/** Select a disconnect without changing deferred-work or quarantine ownership. */
+static zf_wifi_driver_action_t disconnect_link(int64_t now)
+{
+	link = LINK_LEAVING;
+	leave_deadline = now + LEAVE_TIMEOUT_MS;
+	return ZF_WIFI_DRIVER_DISCONNECT;
+}
+
 static void link_up(void)
 {
 	link = LINK_UP;
-	if (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_TESTING) {
-		command = ZF_WIFI_COMMAND_JOINED;
+	if (owner == ZF_WIFI_OWNER_TEST) {
+		test_state = ZF_WIFI_TEST_JOINED;
 		join_detail = ZF_WIRELESS_DETAIL_NONE;
 		LOG_INF("Wi-Fi test joined");
-	} else if (owner == ZF_WIFI_OWNER_SAVED) {
+	} else {
 		wifi_state = ZF_WIFI_CONNECTED;
 		saved_detail = ZF_WIRELESS_DETAIL_NONE;
 		retry_delay = RETRY_DELAY_MS;
 		LOG_INF("Wi-Fi connected");
-	} else {
-		link_work = ZF_WIFI_LINK_WORK_LEAVE;
 	}
 }
 
@@ -270,11 +287,11 @@ static void link_down(int64_t now)
 		connect_quarantined = false;
 		link_work = ZF_WIFI_LINK_WORK_IDLE;
 	}
-	if (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_TESTING) {
+	if (owner == ZF_WIFI_OWNER_TEST && test_state == ZF_WIFI_TESTING) {
 		fail_test(ZF_WIRELESS_DETAIL_NONE, now);
-	} else if (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_JOINED) {
+	} else if (owner == ZF_WIFI_OWNER_TEST && test_state == ZF_WIFI_TEST_JOINED) {
 		owner = ZF_WIFI_OWNER_NONE;
-		command = ZF_WIFI_COMMAND_FAILED;
+		test_state = ZF_WIFI_TEST_FAILED;
 		join_detail = ZF_WIRELESS_DETAIL_LINK_LOST;
 		wifi_state = saved_enabled ? ZF_WIFI_FAILED : ZF_WIFI_OFF;
 		schedule_retry(now);
@@ -289,15 +306,14 @@ static void link_down(int64_t now)
 
 static void finish_scan(int status)
 {
-	if (scan_policy.driver != ZF_WIFI_SCAN_DRIVER_ACTIVE &&
-	    scan_policy.driver != ZF_WIFI_SCAN_DRIVER_QUARANTINED) {
+	if (scan_policy.phase == SCAN_QUARANTINED) {
+		scan_policy.phase = SCAN_FAILED;
 		return;
 	}
-	scan_policy.driver = ZF_WIFI_SCAN_DRIVER_IDLE;
-	if (scan_policy.state != ZF_SCAN_RUNNING) {
+	if (scan_policy.phase != SCAN_ACTIVE) {
 		return;
 	}
-	scan_policy.state = status == 0 ? ZF_SCAN_COMPLETE : ZF_SCAN_FAILED;
+	scan_policy.phase = status == 0 ? SCAN_COMPLETE : SCAN_FAILED;
 	if (status != 0) {
 		scan.count = 0;
 		LOG_WRN("Wi-Fi scan failed: %d", status);
@@ -350,7 +366,7 @@ static void driver_event(zf_wifi_driver_event_t event, int status)
 static void driver_scan_result(const uint8_t *ssid, uint8_t ssid_length, int8_t rssi, uint8_t security)
 {
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	if (scan_policy.state == ZF_SCAN_RUNNING && scan_policy.driver == ZF_WIFI_SCAN_DRIVER_ACTIVE) {
+	if (scan_policy.phase == SCAN_ACTIVE) {
 		zf_wifi_scan_table_add(&scan, ssid, ssid_length, rssi, security);
 	}
 	k_mutex_unlock(&wifi_lock);
@@ -377,18 +393,14 @@ static void apply_events(int64_t now)
 		case EVENT_DOWN_CONNECTING:
 			if (link == LINK_LEAVING) {
 				break;
-			} else if (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_TESTING) {
+			} else if (owner == ZF_WIFI_OWNER_TEST && link == LINK_CONNECTING) {
 				fail_test(ZF_WIRELESS_DETAIL_NONE, now);
 			} else {
 				link_down(now);
 			}
 			break;
 		case EVENT_DISCONNECT_FAILED:
-			link_work = ZF_WIFI_LINK_WORK_VERIFY_DOWN;
-			if (link != LINK_LEAVING) {
-				link = LINK_LEAVING;
-			}
-			leave_deadline = now + LEAVE_TIMEOUT_MS;
+			verify_disconnect(now);
 			break;
 		default:
 			break;
@@ -408,10 +420,10 @@ static void apply_request_result(int64_t now)
 {
 	struct request_result result = request_result;
 
-	if (!result.pending) {
+	if (result.action == ZF_WIFI_DRIVER_NONE) {
 		return;
 	}
-	request_result.pending = false;
+	request_result.action = ZF_WIFI_DRIVER_NONE;
 	switch (result.action) {
 	case ZF_WIFI_DRIVER_VERIFY_UP:
 		if (result.generation == connection_generation && owner != ZF_WIFI_OWNER_NONE) {
@@ -443,24 +455,19 @@ static void apply_request_result(int64_t now)
 		break;
 	case ZF_WIFI_DRIVER_DISCONNECT:
 		if (result.status != 0 && link == LINK_LEAVING) {
-			link_work = ZF_WIFI_LINK_WORK_VERIFY_DOWN;
-			leave_deadline = now + LEAVE_TIMEOUT_MS;
+			verify_disconnect(now);
 		}
 		break;
 	case ZF_WIFI_DRIVER_CONNECT:
 		if (result.status != 0 && result.generation == connection_generation &&
 		    link == LINK_CONNECTING && owner != ZF_WIFI_OWNER_NONE) {
-			link = LINK_DOWN;
-			if (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_TESTING) {
-				fail_test(ZF_WIRELESS_DETAIL_TIMEOUT, now);
-			} else if (owner == ZF_WIFI_OWNER_SAVED) {
-				saved_failed(ZF_WIRELESS_DETAIL_NONE, now);
-			}
+			connect_rejected(result.status == -ETIMEDOUT ? ZF_WIRELESS_DETAIL_TIMEOUT :
+					 ZF_WIRELESS_DETAIL_NONE, now);
 		}
 		break;
 	case ZF_WIFI_DRIVER_SCAN:
 		if (result.status != 0 && result.generation == scan_policy.generation &&
-		    scan_policy.driver == ZF_WIFI_SCAN_DRIVER_ACTIVE && scan_policy.state == ZF_SCAN_RUNNING) {
+		    scan_policy.phase == SCAN_ACTIVE) {
 			finish_scan(result.status);
 		}
 		break;
@@ -492,11 +499,10 @@ static void apply_timeouts(int64_t now)
 	if (link == LINK_LEAVING && link_work != ZF_WIFI_LINK_WORK_LEAVE &&
 	    now >= leave_deadline) {
 		LOG_WRN("Wi-Fi disconnect not confirmed; checking interface state");
-		link_work = ZF_WIFI_LINK_WORK_VERIFY_DOWN;
-		leave_deadline = now + LEAVE_TIMEOUT_MS;
+		verify_disconnect(now);
 	}
 	if (link == LINK_CONNECTING && now >= connect_deadline) {
-		if (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_TESTING) {
+		if (owner == ZF_WIFI_OWNER_TEST) {
 			fail_test(ZF_WIRELESS_DETAIL_TIMEOUT, now);
 		} else if (owner == ZF_WIFI_OWNER_SAVED) {
 			saved_failed(ZF_WIRELESS_DETAIL_TIMEOUT, now);
@@ -504,10 +510,8 @@ static void apply_timeouts(int64_t now)
 			LOG_WRN("Wi-Fi connect timed out");
 		}
 	}
-	if (scan_policy.state == ZF_SCAN_RUNNING && scan_policy.driver == ZF_WIFI_SCAN_DRIVER_ACTIVE &&
-	    now >= scan_policy.deadline_ms) {
-		scan_policy.state = ZF_SCAN_FAILED;
-		scan_policy.driver = ZF_WIFI_SCAN_DRIVER_QUARANTINED;
+	if (scan_policy.phase == SCAN_ACTIVE && now >= scan_policy.deadline_ms) {
+		scan_policy.phase = SCAN_QUARANTINED;
 		scan.count = 0;
 		LOG_ERR("Wi-Fi scan timed out; driver remains quarantined until completion or reboot");
 	}
@@ -523,16 +527,31 @@ static void start_connect(enum owner next, int64_t now)
 	connect_deadline = now + CONNECT_TIMEOUT_MS;
 }
 
+static int read_network(zf_wifi_network_t *network)
+{
+	int err = zf_settings_read_wifi(network->ssid, &network->ssid_length, network->password, NULL);
+
+	if (err) {
+		return err;
+	}
+	return network->ssid_length ? 0 : -EINVAL;
+}
+
 /** Whether lifecycle ownership permits a saved-network attempt, independent of its retry timer. */
 static bool saved_join_allowed(void)
 {
-	return saved_enabled && iface != NULL && owner == ZF_WIFI_OWNER_NONE && link == LINK_DOWN &&
+	return saved_enabled && !retry_blocked && iface != NULL && owner == ZF_WIFI_OWNER_NONE && link == LINK_DOWN &&
 	       !connect_quarantined && link_work != ZF_WIFI_LINK_WORK_VERIFY_UP &&
-	       (command == ZF_WIFI_COMMAND_IDLE || command == ZF_WIFI_COMMAND_FAILED) && !scan_driver_busy();
+	       test_state != ZF_WIFI_TESTING && !scan_driver_busy();
 }
 
 static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *network)
 {
+	enum owner next;
+
+	if (test_state == ZF_WIFI_TESTING && owner == ZF_WIFI_OWNER_SAVED && link != LINK_LEAVING) {
+		release_link();
+	}
 	if (link == LINK_LEAVING) {
 		if (link_work == ZF_WIFI_LINK_WORK_VERIFY_DOWN) {
 			link_work = ZF_WIFI_LINK_WORK_IDLE;
@@ -543,17 +562,14 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 		}
 		if (link_work == ZF_WIFI_LINK_WORK_LEAVE && now >= leave_deadline) {
 			link_work = ZF_WIFI_LINK_WORK_IDLE;
-			leave_deadline = now + LEAVE_TIMEOUT_MS;
-			return ZF_WIFI_DRIVER_DISCONNECT;
+			return disconnect_link(now);
 		}
 		return ZF_WIFI_DRIVER_NONE;
 	}
 	if (link_work == ZF_WIFI_LINK_WORK_LEAVE) {
 		if (link != LINK_DOWN) {
 			link_work = ZF_WIFI_LINK_WORK_IDLE;
-			link = LINK_LEAVING;
-			leave_deadline = now + LEAVE_TIMEOUT_MS;
-			return ZF_WIFI_DRIVER_DISCONNECT;
+			return disconnect_link(now);
 		}
 		if (!connect_quarantined) {
 			link_work = ZF_WIFI_LINK_WORK_IDLE;
@@ -566,9 +582,7 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 		if (link_work != ZF_WIFI_LINK_WORK_LEAVE) {
 			link_work = ZF_WIFI_LINK_WORK_IDLE;
 		}
-		link = LINK_LEAVING;
-		leave_deadline = now + LEAVE_TIMEOUT_MS;
-		return ZF_WIFI_DRIVER_DISCONNECT;
+		return disconnect_link(now);
 	}
 	if (link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
 		if (now < link_verify_at) {
@@ -577,49 +591,37 @@ static zf_wifi_driver_action_t next_action(int64_t now, zf_wifi_network_t *netwo
 		link_work = ZF_WIFI_LINK_WORK_IDLE;
 		return ZF_WIFI_DRIVER_VERIFY_UP;
 	}
-	if (scan_policy.driver == ZF_WIFI_SCAN_DRIVER_PENDING) {
+	if (scan_policy.phase == SCAN_QUEUED) {
 		if (link == LINK_CONNECTING && owner == ZF_WIFI_OWNER_SAVED) {
 			/* A join in progress blocks scanning; resume the saved network once the scan ends. */
 			owner = ZF_WIFI_OWNER_NONE;
 			retry_at = now;
-			link = LINK_LEAVING;
-			leave_deadline = now + LEAVE_TIMEOUT_MS;
-			return ZF_WIFI_DRIVER_DISCONNECT;
+			return disconnect_link(now);
 		}
-		scan_policy.driver = ZF_WIFI_SCAN_DRIVER_ACTIVE;
+		scan_policy.phase = SCAN_ACTIVE;
 		scan_policy.deadline_ms = now + ZF_WIFI_DRIVER_SCAN_TIMEOUT_MS;
 		return ZF_WIFI_DRIVER_SCAN;
 	}
-	if (command == ZF_WIFI_COMMAND_QUEUED) {
-		if (link != LINK_DOWN) {
-			owner = ZF_WIFI_OWNER_NONE;
-			if (link_work == ZF_WIFI_LINK_WORK_VERIFY_UP) {
-				link_work = ZF_WIFI_LINK_WORK_IDLE;
-			}
-			link = LINK_LEAVING;
-			leave_deadline = now + LEAVE_TIMEOUT_MS;
-			return ZF_WIFI_DRIVER_DISCONNECT;
-		}
-		start_connect(ZF_WIFI_OWNER_TEST, now);
-		command = ZF_WIFI_COMMAND_TESTING;
+	if (test_state == ZF_WIFI_TESTING && owner == ZF_WIFI_OWNER_NONE) {
 		*network = test;
-		return ZF_WIFI_DRIVER_CONNECT;
-	}
-	if (saved_join_allowed() && now >= retry_at) {
-		int err = retry_blocked ? -EBUSY :
-			zf_settings_read_wifi(network->ssid, &network->ssid_length, network->password, NULL);
+		memset(test.password, 0, sizeof(test.password));
+		next = ZF_WIFI_OWNER_TEST;
+	} else if (saved_join_allowed() && now >= retry_at) {
+		int err = read_network(network);
 
-		if (err || network->ssid_length == 0) {
-			wifi_state = err ? ZF_WIFI_CONNECTING : ZF_WIFI_OFF;
+		if (err) {
+			wifi_state = err == -EINVAL ? ZF_WIFI_OFF : ZF_WIFI_CONNECTING;
 			retry_at = now + RETRY_DELAY_MS;
 			return ZF_WIFI_DRIVER_NONE;
 		}
-		retry_at = RETRY_NONE;
 		wifi_state = ZF_WIFI_CONNECTING;
-		start_connect(ZF_WIFI_OWNER_SAVED, now);
-		return ZF_WIFI_DRIVER_CONNECT;
+		next = ZF_WIFI_OWNER_SAVED;
+	} else {
+		return ZF_WIFI_DRIVER_NONE;
 	}
-	return ZF_WIFI_DRIVER_NONE;
+	retry_at = RETRY_NONE;
+	start_connect(next, now);
+	return ZF_WIFI_DRIVER_CONNECT;
 }
 
 /* Driver requests block for the whole association on AIROC, so they get a queue of their own. */
@@ -637,28 +639,26 @@ static void request_wakeup_handler(struct k_work *work)
 
 K_WORK_DEFINE(request_wakeup_work, request_wakeup_handler);
 
-static void perform_request(zf_wifi_driver_action_t action, zf_wifi_network_t *network, uint32_t generation)
+static void request_handler(struct k_work *work)
 {
-	int err = zf_wifi_driver_request(action, iface, action == ZF_WIFI_DRIVER_CONNECT ? network : NULL);
+	zf_wifi_driver_action_t action = request_action;
+	int err;
 
+	ARG_UNUSED(work);
+	err = zf_wifi_driver_request(action, iface, action == ZF_WIFI_DRIVER_CONNECT ? &request_network : NULL);
 	if (action == ZF_WIFI_DRIVER_CONNECT) {
-		memset(network, 0, sizeof(*network));
+		memset(&request_network, 0, sizeof(request_network));
 	}
 	if (err != 0 && action != ZF_WIFI_DRIVER_VERIFY_UP && action != ZF_WIFI_DRIVER_VERIFY_DOWN) {
 		LOG_ERR("Wi-Fi request %d failed: %d", action, err);
 	}
 	k_mutex_lock(&wifi_lock, K_FOREVER);
 	request_result = (struct request_result){
-		.action = action, .generation = generation, .status = err, .pending = true,
+		.action = action, .generation = request_generation, .status = err,
 	};
 	k_mutex_unlock(&wifi_lock);
 	zf_app_wakeup();
-}
-
-static void request_handler(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	perform_request(request_action, &request_network, request_generation);
+	/* Wake again after request_work becomes idle, so the poll loop can dispatch its follow-up. */
 	if (k_work_submit_to_queue(&request_queue, &request_wakeup_work) < 0) {
 		LOG_ERR("Wi-Fi request wakeup queue unavailable");
 	}
@@ -704,12 +704,7 @@ void zf_wifi_poll(void)
 			LOG_ERR("Wi-Fi request queue unavailable");
 			if (action == ZF_WIFI_DRIVER_CONNECT) {
 				memset(&request_network, 0, sizeof(request_network));
-				link = LINK_DOWN;
-				if (owner == ZF_WIFI_OWNER_TEST) {
-					fail_test(ZF_WIRELESS_DETAIL_RADIO, now);
-				} else {
-					saved_failed(ZF_WIRELESS_DETAIL_RADIO, now);
-				}
+				connect_rejected(ZF_WIRELESS_DETAIL_RADIO, now);
 			} else if (action == ZF_WIFI_DRIVER_SCAN) {
 				finish_scan(-EIO);
 			} else if (action == ZF_WIFI_DRIVER_VERIFY_UP) {
@@ -739,15 +734,13 @@ int64_t zf_wifi_next_deadline(void)
 	if (!request_busy && saved_join_allowed()) {
 		deadline = retry_at;
 	}
-	if (link == LINK_CONNECTING &&
-	    (owner == ZF_WIFI_OWNER_SAVED ||
-	     (owner == ZF_WIFI_OWNER_TEST && command == ZF_WIFI_COMMAND_TESTING))) {
+	if (link == LINK_CONNECTING && owner != ZF_WIFI_OWNER_NONE) {
 		deadline = MIN(deadline, connect_deadline);
 	}
 	if (link == LINK_LEAVING && (link_work != ZF_WIFI_LINK_WORK_LEAVE || !request_busy)) {
 		deadline = MIN(deadline, leave_deadline);
 	}
-	if (scan_policy.state == ZF_SCAN_RUNNING && scan_policy.driver == ZF_WIFI_SCAN_DRIVER_ACTIVE) {
+	if (scan_policy.phase == SCAN_ACTIVE) {
 		deadline = MIN(deadline, scan_policy.deadline_ms);
 	}
 	if (!request_busy && link != LINK_LEAVING) {
@@ -799,7 +792,7 @@ bool zf_wifi_test_active(void)
 	bool active;
 
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	active = command == ZF_WIFI_COMMAND_QUEUED || command == ZF_WIFI_COMMAND_TESTING;
+	active = test_state == ZF_WIFI_TESTING;
 	k_mutex_unlock(&wifi_lock);
 	return active;
 }
@@ -809,7 +802,7 @@ bool zf_wifi_test_joined(void)
 	bool joined;
 
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	joined = command == ZF_WIFI_COMMAND_JOINED;
+	joined = test_state == ZF_WIFI_TEST_JOINED;
 	k_mutex_unlock(&wifi_lock);
 	return joined;
 }
@@ -824,56 +817,55 @@ bool zf_wifi_scan_active(void)
 	return active;
 }
 
-int zf_wifi_test_start(const uint8_t *ssid, uint8_t ssid_length, const char *password)
+int zf_wifi_connect(void)
 {
-	size_t password_length = 0;
+	zf_wifi_network_t network = {0};
+	int err;
 
-	if (!ssid || !ssid_length || ssid_length > ZF_SSID_MAX_BYTES || !password) {
-		return -EINVAL;
-	}
-	while (password_length < ZF_WIFI_PASSWORD_SIZE && password[password_length]) {
-		++password_length;
-	}
-	if (password_length > ZF_WIFI_PASSWORD_MAX || (password_length && password_length < 8)) {
-		return -EINVAL;
-	}
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	if (scan_driver_busy() || connect_quarantined) {
-		k_mutex_unlock(&wifi_lock);
-		return -EBUSY;
+	if (test_state == ZF_WIFI_TESTING || scan_driver_busy() || connect_quarantined) {
+		err = -EBUSY;
+		goto out;
+	}
+	err = read_network(&network);
+	if (err) {
+		if (err == -EBUSY) {
+			err = -EAGAIN;
+		}
+		goto out;
 	}
 	if (++test_generation == 0) {
 		++test_generation;
 	}
-	memset(&test, 0, sizeof(test));
-	memcpy(test.ssid, ssid, ssid_length);
-	test.ssid_length = ssid_length;
-	memcpy(test.password, password, password_length);
+	test = network;
 	if (iface == NULL) {
-		command = ZF_WIFI_COMMAND_FAILED;
+		test_state = ZF_WIFI_TEST_FAILED;
 		join_detail = ZF_WIRELESS_DETAIL_RADIO;
 		memset(test.password, 0, sizeof(test.password));
-		k_mutex_unlock(&wifi_lock);
-		return -ENODEV;
+		err = -ENODEV;
+		goto out;
 	}
-	command = ZF_WIFI_COMMAND_QUEUED;
+	if (owner == ZF_WIFI_OWNER_TEST) {
+		release_link();
+	}
+	test_state = ZF_WIFI_TESTING;
 	join_detail = ZF_WIRELESS_DETAIL_NONE;
 	retry_at = RETRY_NONE;
+out:
 	k_mutex_unlock(&wifi_lock);
-	zf_app_wakeup();
-	return 0;
+	for (volatile char *byte = network.password; byte < network.password + sizeof(network.password); ++byte) {
+		*byte = 0;
+	}
+	if (!err) {
+		zf_app_wakeup();
+	}
+	return err;
 }
 
 void zf_wifi_test_cancel(void)
 {
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	if (owner == ZF_WIFI_OWNER_TEST && link != LINK_DOWN) {
-		connect_quarantined = true;
-		if (link != LINK_LEAVING) {
-			leave_deadline = 0;
-		}
-	}
-	command = ZF_WIFI_COMMAND_IDLE;
+	test_state = ZF_WIFI_OFF;
 	memset(&test, 0, sizeof(test));
 	if (owner == ZF_WIFI_OWNER_TEST || (owner == ZF_WIFI_OWNER_NONE && link != LINK_DOWN)) {
 		release_link();
@@ -894,15 +886,14 @@ int zf_wifi_scan_start(void)
 		k_mutex_unlock(&wifi_lock);
 		return -ENODEV;
 	}
-	if (connect_quarantined || scan_driver_busy()) {
+	if (test_state == ZF_WIFI_TESTING || connect_quarantined || scan_driver_busy()) {
 		k_mutex_unlock(&wifi_lock);
 		return -EBUSY;
 	}
 	if (++scan_policy.generation == 0) {
 		++scan_policy.generation;
 	}
-	scan_policy.state = ZF_SCAN_RUNNING;
-	scan_policy.driver = ZF_WIFI_SCAN_DRIVER_PENDING;
+	scan_policy.phase = SCAN_QUEUED;
 	memset(&scan, 0, sizeof(scan));
 	k_mutex_unlock(&wifi_lock);
 	zf_app_wakeup();
@@ -919,7 +910,7 @@ int zf_wifi_scan_entry(uint16_t generation, uint8_t index, uint8_t *ssid, uint8_
 		k_mutex_unlock(&wifi_lock);
 		return -EBUSY;
 	}
-	if (scan_policy.state != ZF_SCAN_COMPLETE || generation != scan_policy.generation) {
+	if (scan_policy.phase != SCAN_COMPLETE || generation != scan_policy.generation) {
 		k_mutex_unlock(&wifi_lock);
 		return -ESTALE;
 	}
@@ -958,26 +949,14 @@ int zf_wifi_status(zf_wireless_t *status)
 	const uint8_t *shown_ssid = test.ssid_length ? test.ssid : ssid;
 	uint8_t shown_length = test.ssid_length ? test.ssid_length : ssid_length;
 
-	switch (command) {
-	case ZF_WIFI_COMMAND_QUEUED:
-	case ZF_WIFI_COMMAND_TESTING:
-		status->wifi_state = ZF_WIFI_TESTING;
-		status->detail = ZF_WIRELESS_DETAIL_NONE;
-		break;
-	case ZF_WIFI_COMMAND_JOINED:
-		status->wifi_state = ZF_WIFI_TEST_JOINED;
-		status->detail = ZF_WIRELESS_DETAIL_NONE;
-		break;
-	case ZF_WIFI_COMMAND_FAILED:
-		status->wifi_state = ZF_WIFI_TEST_FAILED;
-		status->detail = join_detail;
-		break;
-	default:
+	if (test_state != ZF_WIFI_OFF) {
+		status->wifi_state = test_state;
+		status->detail = test_state == ZF_WIFI_TEST_FAILED ? join_detail : ZF_WIRELESS_DETAIL_NONE;
+	} else {
 		status->wifi_state = wifi_state;
 		if (saved_detail != ZF_WIRELESS_DETAIL_NONE) {
 			status->detail = saved_detail;
 		}
-		break;
 	}
 	if (link == LINK_UP && iface != NULL) {
 		ipv4_address(status->ipv4);
@@ -986,9 +965,24 @@ int zf_wifi_status(zf_wireless_t *status)
 	if (shown_length) {
 		memcpy(status->ssid, shown_ssid, shown_length);
 	}
-	status->scan_state = scan_policy.state;
+	switch (scan_policy.phase) {
+	case SCAN_IDLE:
+		status->scan_state = ZF_SCAN_IDLE;
+		break;
+	case SCAN_QUEUED:
+	case SCAN_ACTIVE:
+		status->scan_state = ZF_SCAN_RUNNING;
+		break;
+	case SCAN_COMPLETE:
+		status->scan_state = ZF_SCAN_COMPLETE;
+		break;
+	case SCAN_QUARANTINED:
+	case SCAN_FAILED:
+		status->scan_state = ZF_SCAN_FAILED;
+		break;
+	}
 	status->scan_generation = scan_policy.generation;
-	status->scan_count = scan_policy.state == ZF_SCAN_COMPLETE ? scan.count : 0;
+	status->scan_count = scan_policy.phase == SCAN_COMPLETE ? scan.count : 0;
 	status->test_generation = test_generation;
 	bool configured = ssid_length != 0;
 
@@ -997,6 +991,61 @@ int zf_wifi_status(zf_wireless_t *status)
 }
 
 #else
+
+void zf_wifi_init(bool enabled)
+{
+	(void)enabled;
+}
+
+void zf_wifi_poll(void)
+{
+}
+
+int64_t zf_wifi_next_deadline(void)
+{
+	return INT64_MAX;
+}
+
+bool zf_wifi_test_active(void)
+{
+	return false;
+}
+
+bool zf_wifi_test_joined(void)
+{
+	return false;
+}
+
+bool zf_wifi_scan_active(void)
+{
+	return false;
+}
+
+int zf_wifi_connect(void)
+{
+	return -ENOTSUP;
+}
+
+void zf_wifi_test_cancel(void)
+{
+}
+
+int zf_wifi_scan_start(void)
+{
+	return -ENOTSUP;
+}
+
+int zf_wifi_scan_entry(uint16_t generation, uint8_t index, uint8_t *ssid, uint8_t *ssid_length,
+		       int8_t *rssi, uint8_t *security)
+{
+	(void)generation;
+	(void)index;
+	(void)ssid;
+	(void)ssid_length;
+	(void)rssi;
+	(void)security;
+	return -ENOTSUP;
+}
 
 int zf_wifi_status(zf_wireless_t *status)
 {

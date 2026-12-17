@@ -453,10 +453,10 @@ and key configuration reflect the current settings cache, not necessarily a veri
 
 Wi-Fi detail values: `0` no reason supplied; `1` interface/radio initialization unavailable;
 `2` reserved network-not-found; `3` reserved password-rejected; `4` reserved no-DHCP-address;
-`5` timeout or join could not start; `6` tested link lost; `7`-`255` reserved.
-The current Zephyr driver does not supply the 802.11 join reason, so wrong passwords and missing APs may both
-report Failed/detail `0`. A Bluetooth startup failure can appear as detail `1` in saved-network status when
-no Wi-Fi detail takes precedence. This is not a dedicated BLE error field.
+`5` connection timeout; `6` tested link lost; `7`-`255` reserved.
+The current Zephyr driver does not supply the 802.11 join reason, so wrong passwords, missing APs and other
+unclassified driver failures may report Failed/detail `0`. A Bluetooth startup failure can appear as detail `1` in
+saved-network status when no Wi-Fi detail takes precedence. This is not a dedicated BLE error field.
 Hosts MUST interpret state and detail together; detail `0` does not make a Failed state successful.
 
 Bits 2-3 of `flags` are zero.
@@ -608,13 +608,17 @@ Changing either Wi-Fi field invalidates the successful test; changing the Blueto
 Edits have no expiry. Saving without testing is permitted.
 Automatic saved-network retries wait until Wi-Fi edits are saved or discarded.
 
+Opcode `9` makes a real connection using a copy of the current cached pair, with the same association and IPv4
+verification as an automatic connection. It does not write settings to flash.
+
 Opcode `10` cancels a test and reloads the flash record, discarding all unsaved settings.
 Reload runs asynchronously and may return Pending. A read or validation failure returns Failed and loads defaults;
 hosts MUST report the failure rather than claiming the previous credentials were restored.
 If a candidate connection is still being processed by the driver, a replacement test is Busy until its disconnect
 is confirmed by a successful disconnect result or a driver-status check; ambiguous results are reconciled before
-admission resumes. A delayed connection event is accepted only when the interface is connected and has a current
-IPv4 address.
+admission resumes. Driver-status confirmation requires a successful query reporting a disconnected, inactive or
+disabled interface with no preferred IPv4 address. A delayed connection event is accepted only when the interface
+is connected and has a current IPv4 address.
 During a scan it leaves the scan running.
 Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the

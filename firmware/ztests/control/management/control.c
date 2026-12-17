@@ -525,7 +525,7 @@ ZTEST(control, test_busy_save_and_reboot_failure_preserve_edit_metadata)
 	memcpy(saved, flash, sizeof(saved));
 	assert_result(stage(ZF_OP_STAGE_PASSWORD, "unsaved-password", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	assert_result(stage(ZF_OP_STAGE_KEY, "", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	expect_wifi_test_start((const uint8_t *)"home", 4, "unsaved-password", 0);
+	expect_wifi_connect(0);
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	expect_wifi_test_joined(true);
 	zf_control_tick(5);
@@ -652,7 +652,7 @@ ZTEST(control, test_wifi_test_starts_candidate_and_marks_tested)
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT,
 		      ZF_DETAIL_NOTHING_STAGED);
 	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
-	expect_wifi_test_start((const uint8_t *)"home", 4, "password", 0);
+	expect_wifi_connect(0);
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	expect_wifi_test_joined(true);
 	zf_control_tick(5);
@@ -662,10 +662,15 @@ ZTEST(control, test_wifi_test_starts_candidate_and_marks_tested)
 		      ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	zf_control_staging_status(&flags, &staged_state);
 	zassert_equal(0xE0, flags);
-	expect_wifi_test_start(NULL, 4, "password", -EIO);
+	expect_wifi_connect(-EIO);
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
-	expect_wifi_test_start(NULL, 4, "password", -EBUSY);
+	expect_wifi_connect(-EBUSY);
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_TEST_ACTIVE);
+	expect_wifi_connect(-EAGAIN);
+	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
+	expect_wifi_connect(-EINVAL);
+	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT,
+		      ZF_DETAIL_PAIR_INCOMPLETE);
 }
 
 ZTEST(control, test_wifi_test_and_scan_busy)
@@ -724,7 +729,7 @@ ZTEST(control, test_discard_reports_flash_read_failure)
 	uint8_t staged_state;
 
 	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
-	expect_wifi_test_start((const uint8_t *)"home", 4, "password", 0);
+	expect_wifi_connect(0);
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	expect_wifi_test_joined(true);
 	zf_control_tick(5);

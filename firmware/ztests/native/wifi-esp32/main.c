@@ -77,6 +77,8 @@ static uint8_t wireless_state(void)
 }
 
 static struct net_if *wifi_iface;
+static const char *settings_ssid = "candidate";
+static const char *settings_password = "password";
 
 static void iface_init(struct net_if *iface)
 {
@@ -94,15 +96,17 @@ int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, u
 {
 	if (ssid) {
 		memset(ssid, 0, ZF_SSID_MAX_BYTES);
+		memcpy(ssid, settings_ssid, strlen(settings_ssid));
 	}
 	if (ssid_length) {
-		*ssid_length = 0;
+		*ssid_length = strlen(settings_ssid);
 	}
 	if (password_length) {
-		*password_length = 0;
+		*password_length = strlen(settings_password);
 	}
 	if (password) {
 		memset(password, 0, ZF_WIFI_PASSWORD_SIZE);
+		memcpy(password, settings_password, strlen(settings_password));
 	}
 	return 0;
 }
@@ -169,14 +173,30 @@ int net_mgmt_NET_REQUEST_WIFI_DISCONNECT(uint64_t request, struct net_if *iface,
 
 ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_result)
 {
+	const enum wifi_iface_state down_states[] = {
+		WIFI_STATE_DISCONNECTED, WIFI_STATE_INTERFACE_DISABLED, WIFI_STATE_INACTIVE,
+	};
 	struct in_addr address;
 	int admission = -EBUSY;
 
 	wifi_iface = net_if_get_default();
 	zassert_not_null(wifi_iface);
+	zassert_ok(net_addr_pton(AF_INET, "192.0.2.1", &address));
+	for (size_t i = 0; i < ARRAY_SIZE(down_states); ++i) {
+		station_status.state = down_states[i];
+		zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL),
+			      ZF_WIFI_DRIVER_LINK_DOWN);
+		zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL),
+			   "a positively observed down interface must complete cleanup");
+		zassert_not_null(net_if_ipv4_addr_add(wifi_iface, &address, NET_ADDR_MANUAL, 0));
+		zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EBUSY,
+			      "a retained IPv4 address must prevent cleanup confirmation");
+		zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
+	}
 	log_flush();
 	log_backend_enable(&verification_log, NULL, LOG_LEVEL_WRN);
 	station_status.state = WIFI_STATE_ASSOCIATING;
+	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EBUSY);
 	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EAGAIN);
 	station_status.state = WIFI_STATE_COMPLETED;
 	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EADDRNOTAVAIL);
@@ -187,11 +207,13 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	log_flush();
 	zassert_equal(atomic_get(&verification_warnings), 1, "an actual query error must still warn");
 	log_backend_disable(&verification_log);
+	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EAGAIN,
+		      "a failed query must not confirm cleanup");
 	status_error = 0;
 	status_queries = 0;
 	zf_wifi_init(false);
 	zf_app_lock();
-	zassert_ok(zf_wifi_test_start((const uint8_t *)"candidate", 9, "password"));
+	zassert_ok(zf_wifi_connect());
 	zf_app_unlock();
 	zf_wifi_poll();
 	for (int i = 0; i < 100 && connect_requests == 0; ++i) {
@@ -217,23 +239,25 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	}
 	zf_wifi_poll();
 	zassert_true(status_queries > 0, "ambiguous disconnect must be reconciled using interface status");
+	settings_ssid = "replacement";
+	settings_password = "new-password";
 	zf_app_lock();
-	admission = zf_wifi_test_start((const uint8_t *)"replacement", 11, "new-password");
+	admission = zf_wifi_connect();
 	zf_app_unlock();
 	zassert_equal(admission, -EBUSY, "an associated driver must remain quarantined");
 
-	disconnect_state = WIFI_STATE_DISCONNECTED;
+	disconnect_state = WIFI_STATE_INACTIVE;
 	for (int i = 0; i < 1400 && admission == -EBUSY; ++i) {
 		zf_wifi_poll();
 		zf_app_lock();
-		admission = zf_wifi_test_start((const uint8_t *)"replacement", 11, "new-password");
+		admission = zf_wifi_connect();
 		zf_app_unlock();
 		if (admission == -EBUSY) {
 			k_sleep(K_MSEC(5));
 		}
 	}
 	zassert_equal(admission, 0,
-		      "confirmed disconnect admission=%d, queries=%u, disconnects=%u",
+		      "inactive interface admission=%d, queries=%u, disconnects=%u",
 		      admission, status_queries, disconnect_requests);
 	zassert_equal(disconnect_requests, 2, "still-associated state must trigger a later disconnect attempt");
 
@@ -255,7 +279,7 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	zassert_equal(wireless_state(), 6, "the failed candidate must leave a terminal result");
 
 	zf_app_lock();
-	zassert_ok(zf_wifi_test_start((const uint8_t *)"replacement", 11, "new-password"));
+	zassert_ok(zf_wifi_connect());
 	zf_app_unlock();
 	unsigned int connects_before_join = connect_requests;
 	zf_wifi_poll();

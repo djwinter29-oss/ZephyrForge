@@ -35,7 +35,7 @@ class CommandInvariantTests(unittest.TestCase):
     def ready(self, *, cleanup=True):
         client = make_hid_client()
         client._expected_serial_number = None
-        client._device.feature_reports[2] = [configuration_report()]
+        client._device.feature_reports[2] = [configuration_report(), configuration_report()]
         configuration = client.read_configuration()
         monitor = make_monitor(client, {
             "connected": True, "hardware": client.identity, "settings_supported": True,
@@ -180,10 +180,13 @@ class CommandInvariantTests(unittest.TestCase):
         for wireless, mismatch in ((False, "settings"), (True, "settings"), (True, "commit")):
             with self.subTest(wireless=wireless, mismatch=mismatch):
                 client, monitor = self.ready()
-                board = {"system_clock_mhz": 160, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False}
+                board = {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False}
                 if wireless:
-                    client._device.feature_reports[12] = [wireless_status(), wireless_status()]
-                saved_clock = 240 if mismatch == "settings" else 160
+                    client._device.feature_reports[12] = [
+                        wireless_status(wifi=0, flags=0, ssid=b""),
+                        wireless_status(wifi=0, flags=0, ssid=b""),
+                    ]
+                saved_clock = 240 if mismatch == "settings" else 0
                 result = bytearray(hid_control_result(opcode=ControlOpcode.SAVE_SETTINGS))
                 result[6:8] = saved_clock.to_bytes(2, "little")
                 result[8] = 0
@@ -200,7 +203,7 @@ class CommandInvariantTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 503)
                 snapshot = monitor.snapshot()
                 self.assertTrue(snapshot["reboot_pending"])
-                self.assertFalse(snapshot["command_outcome_uncertain"])
+                self.assertTrue(snapshot["command_outcome_uncertain"])
                 self.assertEqual(snapshot["control_result"]["status"], "completed")
                 self.assertEqual(snapshot["board_configuration"], initial_configuration)
                 for route, payload in (("wireless/cancel", None), ("reboot", {"confirm": True}), ("settings", board)):
@@ -213,7 +216,10 @@ class CommandInvariantTests(unittest.TestCase):
                 with self.subTest(opcode=opcode, outcome=outcome):
                     client, monitor = self.ready()
                     if outcome == "uncertain":
-                        client._device.get_feature_report = Mock(side_effect=OSError("lost result"))
+                        responses = [OSError("lost result")]
+                        if opcode == ControlOpcode.SAVE_SETTINGS:
+                            responses.insert(0, configuration_report())
+                        client._device.get_feature_report = Mock(side_effect=responses)
                         expected = CommandOutcomeUncertain
                     else:
                         client._device.feature_reports[20] = [hid_control_result(
@@ -221,7 +227,7 @@ class CommandInvariantTests(unittest.TestCase):
                             error=1 if outcome == "refused" else 6)]
                         expected = BoardConflict
                     command = (lambda: monitor.set_settings({
-                        "system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False,
+                        "system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False,
                     })) if opcode == ControlOpcode.SAVE_SETTINGS else monitor.reboot
                     with self.assertRaises(expected):
                         command()
@@ -230,7 +236,7 @@ class CommandInvariantTests(unittest.TestCase):
                     self.assertEqual(len(client._device.sent), 1)
 
     def test_confirmed_save_and_reboot_block_every_further_command(self):
-        settings = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False}
+        settings = {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0, "tcp_cli_enabled": False}
         for opcode in (ControlOpcode.SAVE_SETTINGS, ControlOpcode.REBOOT):
             with self.subTest(opcode=opcode):
                 client, monitor = self.ready()
@@ -554,7 +560,7 @@ class ConfigurationInvariantTests(unittest.TestCase):
                     self.assertIsNone(status["error"])
                     self.assertIn(str(failure), status["settings_message"])
                     for command in (lambda: monitor.reboot(), lambda: monitor.cancel_wireless_test(),
-                                    lambda: monitor.set_settings({"system_clock_mhz": 240, "sdcard_profile": 0,
+                                    lambda: monitor.set_settings({"system_clock_mhz": 0, "sdcard_profile": 0,
                                                                   "radios": 0})):
                         with self.assertRaises(BoardConflict):
                             command()

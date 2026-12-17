@@ -108,19 +108,6 @@ jobs:
               -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay"
           done
 
-      - name: Check settings writer selection
-        run: |
-          config="$FIRMWARE_BUILD/zephyr/.config"
-          if [[ "$BOARD" == esp32* ]]; then
-            grep -Fxq 'CONFIG_ZF_SETTINGS_SAVE=y' "$config" || {
-              echo "Expected the settings writer in the default $BOARD image." >&2
-              exit 1
-            }
-          elif grep -Fxq 'CONFIG_ZF_SETTINGS_SAVE=y' "$config"; then
-            echo "Unexpected settings writer in the $BOARD image." >&2
-            exit 1
-          fi
-
       - name: Collect firmware, build identity and dependency licenses
         if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')
         run: bash zephyrforge/tools/release/package-firmware.sh
@@ -150,7 +137,6 @@ jobs:
           - {args: "--board esp32s3 --without bluetooth", title: "ESP32-S3 without Bluetooth"}
           - {args: "--board esp32s3 --without usb-msc", title: "ESP32-S3 without USB MSC"}
           - {args: "--board esp32s3 --without benchmark", title: "ESP32-S3 without benchmark"}
-          - {args: "--board esp32s3 --without settings-save", title: "ESP32-S3 without settings save"}
           - {args: "--board esp32s3 --without led --without cpu-load --without temperature",
              title: "ESP32-S3 without LED and telemetry sensors"}
           - {args: "--board esp32s3 --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
@@ -158,9 +144,8 @@ jobs:
                     --ssh-authorized-key zephyrforge/firmware/ztests/native/ssh-shell/authorized.pem",
              title: "ESP32-S3 with SSH and UART diagnostics (test public key)"}
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led
-                    --without cpu-load --without temperature --without settings-save",
+                    --without cpu-load --without temperature",
              title: "ESP32-S3 minimal USB HID"}
-          - {args: "--board pico --with settings-save", title: "Pico with settings save"}
           - {args: "--board pico_w --storage none --without wifi", title: "Pico W without Wi-Fi"}
     env:
       ZEPHYRFORGE_VERSION: ${{ inputs.version }}

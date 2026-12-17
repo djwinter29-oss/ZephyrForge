@@ -80,7 +80,7 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(status["led_colour"], colour)
             self.assertEqual(status["led_on"], colour != 0)
             command = build_control_command_report(7, 1, arguments=bytes((colour,)))
-            self.assertEqual(command[:6], bytes((20, 1, 7, 1, 0, colour)))
+            self.assertEqual(command[:6], bytes((20, 2, 7, 1, 0, colour)))
         self.assertIsNone(parse_status_report(telemetry_report(), identity)["led_colour"])
         with self.assertRaises(ValueError):
             parse_status_report(telemetry_report(led_flags=4, flags=0x0D), self.identity)
@@ -111,7 +111,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_benchmark_command_encodes_size_and_requires_valid_action(self):
         request = build_control_command_report(7, 4, arguments=struct.pack("<BI", 1, 1024))
-        self.assertEqual(request[:10], bytes((20, 1, 7, 4, 0, 1, 0, 4, 0, 0)))
+        self.assertEqual(request[:10], bytes((20, 2, 7, 4, 0, 1, 0, 4, 0, 0)))
         for action, size in ((1, 0), (1, 1025), (0, 1), (2, 32)):
             with self.subTest(action=action, size=size), self.assertRaises(ValueError):
                 build_control_command_report(7, 4, arguments=struct.pack("<BI", action, size))
@@ -368,21 +368,23 @@ class ProtocolTests(unittest.TestCase):
 
     def test_msc_commands_require_confirmed_return_and_zero_unused_arguments(self):
         self.assertEqual(build_control_command_report(9, ControlOpcode.MSC, arguments=b"\x01"),
-                         bytes([20, 1, 9, 3, 0, 1]) + bytes(63))
+                         bytes([20, 2, 9, 3, 0, 1]) + bytes(63))
         self.assertEqual(build_control_command_report(10, ControlOpcode.MSC, flags=1),
-                         bytes([20, 1, 10, 3, 1]) + bytes(64))
+                         bytes([20, 2, 10, 3, 1]) + bytes(64))
         for flags, arguments in ((0, b"\0"), (1, b"\x01"), (1, b"\x02"), (0, b"\x01\x01")):
             with self.subTest(flags=flags, arguments=arguments), self.assertRaises(ValueError):
                 build_control_command_report(1, ControlOpcode.MSC, flags=flags, arguments=arguments)
 
     def test_control_commands_use_report_20_and_validate_profile_fields(self):
-        settings = {"system_clock_mhz": 160, "sdcard_profile": 0, "radios": 3, "tcp_cli_enabled": False}
+        settings = {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 3, "tcp_cli_enabled": False}
         self.assertEqual(build_settings_command_report(settings, 2),
-                         bytes([20, 1, 2, 5, 0, 160, 0, 0, 3]) + bytes(60))
-        self.assertEqual(build_settings_command_report(settings, 2, commit=True)[4], 2)
+                         bytes([20, 2, 2, 5, 0]) + bytes(64))
+        self.assertEqual(build_settings_command_report(settings, 2, commit=True),
+                         build_settings_command_report(settings, 2))
         self.assertEqual(build_control_command_report(4, ControlOpcode.REBOOT, flags=1),
-                         bytes([20, 1, 4, 2, 1]) + bytes(64))
-        for invalid in ({**settings, "system_clock_mhz": 200}, {**settings, "sdcard_profile": 1},
+                         bytes([20, 2, 4, 2, 1]) + bytes(64))
+        for invalid in ({**settings, "system_clock_mhz": 160}, {**settings, "system_clock_mhz": 200},
+                        {**settings, "sdcard_profile": 1},
                         {**settings, "tcp_cli_enabled": True}, {**settings, "radios": 4},
                         {**settings, 1: True, "unknown": True},
                         {"system_clock_mhz": 100, "sdcard_profile": 0, "radios": 0}):
@@ -422,7 +424,7 @@ class ProtocolTests(unittest.TestCase):
                          {"system_clock_mhz": 80, "sdcard_profile": 0, "radios": 2, "tcp_cli_enabled": False})
         self.assertIsNone(result["proof"])
         for malformed in (
-            bytes([20, 1, 0, 5, 2, 0]) + bytes(63),
+            bytes([20, 2, 0, 5, 2, 0]) + bytes(63),
             control_result(5, 3, 5),
             result_report(4),
             result_report(8),

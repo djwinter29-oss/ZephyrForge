@@ -11,9 +11,8 @@
 static uint8_t flash_record[ZF_SETTINGS_RECORD_SIZE];
 static unsigned expected_reboots;
 
-/* Built with settings and the BLE-only radio override, ZF_RADIO_MASK=2u. The image
- * starts Bluetooth but never Wi-Fi, so Wi-Fi opcodes must be refused at capability admission, exactly
- * as the STAGE_KEY twin refuses BLE opcodes when the BLE bit is clear. */
+/* Built with settings and the BLE-only radio override, ZF_RADIO_MASK=2u. Wi-Fi radio operations
+ * are refused at capability admission; settings discard is independent of radio support. */
 
 int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
@@ -84,15 +83,15 @@ static const uint8_t *usb(uint8_t opcode, const uint8_t *args, size_t args_size)
 ZTEST(ble_only_board, test_wifi_radio_opcodes_are_unsupported_on_ble_only_mask)
 {
 	static const uint8_t opcodes[] = {ZF_OP_STAGE_SSID, ZF_OP_STAGE_PASSWORD, ZF_OP_TEST_WIFI,
-					  ZF_OP_CANCEL_TEST, ZF_OP_SCAN, ZF_OP_SCAN_ENTRY};
+					  ZF_OP_SCAN, ZF_OP_SCAN_ENTRY};
 	uint8_t args[64] = {4, 'h', 'o', 'm', 'e'};
 
 	for (size_t i = 0; i < sizeof(opcodes); ++i) {
 		const uint8_t *result = usb(opcodes[i], args, sizeof(args));
 
 		zassert_equal(opcodes[i], result[2], "opcode echo");
-		zassert_equal(ZF_STATUS_UNSUPPORTED, result[3]);
-		zassert_equal(ZF_ERROR_CAPABILITY, result[4]);
+		zassert_equal(ZF_STATUS_UNSUPPORTED, result[3], "opcode %u", opcodes[i]);
+		zassert_equal(ZF_ERROR_CAPABILITY, result[4], "opcode %u", opcodes[i]);
 	}
 }
 

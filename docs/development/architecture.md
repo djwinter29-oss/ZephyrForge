@@ -52,7 +52,7 @@ The [USB HID](../reference/usb-hid.md), [Bluetooth LE](../reference/bluetooth-le
 | Diagnostic shells, when built | UART and authenticated SSH inspection without application mutations |
 
 Board configuration defines hardware identity and wiring; build-time module selection determines available services.
-Settings are loaded at boot even when the image does not include a settings writer. An omitted radio is not advertised
+Settings are loaded at boot, and every image includes the settings writer. An omitted radio is not advertised
 and cannot be restored by a runtime switch. Hosts use reported capabilities, including runtime MSC availability,
 rather than assuming every board has the same services. Storage mounts existing FAT volumes without automatic
 formatting and grants exclusive card ownership to firmware or USB. See [build options](firmware-build.md#optional-modules)

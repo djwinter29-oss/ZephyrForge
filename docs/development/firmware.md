@@ -33,8 +33,9 @@ Firmware LED tests live at `tests/firmware/`; opt-in firmware hardware checks li
 
 Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
 Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
-Disabled-service stubs belong in their service header. Select each module through its `CONFIG_ZF_*` symbol;
-see [optional modules](firmware-build.md#optional-modules).
+Disabled-service stubs belong in their service header unless the service is always compiled; in that case, keep
+the disabled implementations in the service source and leave declarations in the header.
+Select each module through its `CONFIG_ZF_*` symbol; see [optional modules](firmware-build.md#optional-modules).
 The Pico W random source is suitable for noncryptographic network identifiers only; authentication challenges
 must use a cryptographically secure source.
 
@@ -160,8 +161,9 @@ build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 
 - The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
-  and scan completion during queue overflow.
-- The ESP32-style suite checks disconnect reconciliation and paced retries after a failed status observation.
+  scan completion during queue overflow, and wakeup-driven follow-up dispatch after a request becomes idle.
+- The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
+  query-failure guards, and paced retries after an uncertain status observation.
 - The recovery suite checks explicit cleanup after AIROC interface-down, including queue overflow, and fences
   saved-network joins while a timed-out scan still owns the driver.
 
