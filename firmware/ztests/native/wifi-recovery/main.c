@@ -23,7 +23,7 @@ static unsigned int scan_requests;
 static unsigned int disconnect_requests;
 static const char *settings_ssid = "saved";
 static const char *settings_password = "old-password";
-static bool settings_changed;
+static bool settings_retry_blocked;
 
 static void iface_init(struct net_if *iface)
 {
@@ -47,7 +47,7 @@ const uint8_t *zf_settings_wifi_password(uint8_t *length)
 	*length = (uint8_t)strlen(settings_password);
 	return *length ? (const uint8_t *)settings_password : NULL;
 }
-bool zf_settings_wifi_changed(void) { return settings_changed; }
+bool zf_settings_wifi_retry_blocked(void) { return settings_retry_blocked; }
 
 static zf_wireless_t scan_snapshot(void)
 {
@@ -130,7 +130,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	wifi_iface = net_if_get_default();
 	zassert_not_null(wifi_iface);
 	k_sleep(K_MSEC(1));
-	settings_changed = true;
+	settings_retry_blocked = true;
 	zf_wifi_init(true);
 	for (int i = 0; i < 20; ++i) {
 		zf_wifi_poll();
@@ -138,7 +138,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	}
 	zassert_equal(connect_requests, 0, "unsaved Wi-Fi edits must not reach the driver");
 	zf_app_lock();
-	settings_changed = false;
+	settings_retry_blocked = false;
 	zf_app_unlock();
 	for (int i = 0; i < 1200 && connect_requests == 0; ++i) {
 		zf_wifi_poll();

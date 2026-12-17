@@ -587,7 +587,7 @@ void zf_wifi_poll(void)
 		k_mutex_unlock(&wifi_lock);
 		zf_app_lock();
 		uint8_t password_length;
-		bool changed = zf_settings_wifi_changed();
+		bool retry_blocked = zf_settings_wifi_retry_blocked();
 		const uint8_t *ssid = zf_settings_wifi_ssid(&network.ssid_length);
 		const uint8_t *password = zf_settings_wifi_password(&password_length);
 
@@ -602,10 +602,10 @@ void zf_wifi_poll(void)
 		if (owner != ZF_WIFI_OWNER_SAVED || link != LINK_CONNECTING || connection_generation != saved_generation) {
 			memset(&network, 0, sizeof(network));
 			action = ZF_WIFI_DRIVER_NONE;
-		} else if (changed || network.ssid_length == 0) {
+		} else if (retry_blocked || network.ssid_length == 0) {
 			owner = ZF_WIFI_OWNER_NONE;
 			link = LINK_DOWN;
-			wifi_state = changed ? ZF_WIFI_CONNECTING : ZF_WIFI_OFF;
+			wifi_state = retry_blocked ? ZF_WIFI_CONNECTING : ZF_WIFI_OFF;
 			retry_at = now + RETRY_DELAY_MS;
 			memset(&network, 0, sizeof(network));
 			action = ZF_WIFI_DRIVER_NONE;

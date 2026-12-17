@@ -19,8 +19,10 @@
 #include <stdint.h>
 
 #include "protocol/management_protocol.h"
-/** NUL-terminated Wi-Fi passphrase storage size, including its terminator. */
-#define ZF_WIFI_PASSWORD_SIZE 64u
+/** Maximum length-delimited Wi-Fi passphrase length in bytes. */
+#define ZF_WIFI_PASSWORD_MAX 63u
+/** Wi-Fi passphrase buffer size for consumers requiring a trailing NUL. */
+#define ZF_WIFI_PASSWORD_SIZE (ZF_WIFI_PASSWORD_MAX + 1u)
 /** Maximum Bluetooth credential length in bytes. */
 #define ZF_BLE_KEY_MAX 63u
 /** Serialized record size in bytes. */
@@ -31,15 +33,17 @@
  *
  * An erased, invalid or unreadable record loads complete defaults. Call without the application lock,
  * in a thread where blocking is permitted.
- * @return 0 on success or erased flash, -EBUSY during flash I/O, -EBADMSG for invalid flash, or a read error.
+ * @return 0 on success or erased flash, -EBUSY if another operation owns flash I/O (cache unchanged),
+ * -EBADMSG for invalid flash, or a read error. A busy flash read returns -EIO after loading defaults.
  */
 int zf_settings_load(void);
 /**
  * @brief Synchronously persist the current RAM settings as one record.
  *
  * The caller must not hold the application lock. During flash I/O setters reject changes and readers see the
- * current RAM settings. A failed write resets the RAM settings to defaults. The single-copy write is not
- * power-loss atomic.
+ * current RAM settings. If another settings operation owns flash I/O, admission returns -EBUSY without
+ * changing the cache. Any failure after admission resets the RAM settings to defaults, including flash-driver
+ * errors. The single-copy write is not power-loss atomic.
  * @return 0 on success, otherwise a negative errno.
  */
 int zf_settings_save(void);
@@ -70,8 +74,13 @@ const uint8_t *zf_settings_wifi_password(uint8_t *length);
  * @return false during flash I/O or for an invalid passphrase; the caller must hold the application lock.
  */
 bool zf_settings_set_wifi_password(const uint8_t *password, uint8_t length);
-/** @brief True when Wi-Fi credentials have unsaved changes; caller holds the application lock. */
-bool zf_settings_wifi_changed(void);
+/**
+ * @brief Whether automatic Wi-Fi joins must wait; caller holds the application lock.
+ *
+ * Latched by SSID changes, accepted password edits, defaults resets and failed flash I/O. Only a successful
+ * load or save clears it; restoring previous values manually does not.
+ */
+bool zf_settings_wifi_retry_blocked(void);
 /**
  * @brief Borrow the Bluetooth credential while holding the application lock.
  * @param length Receives the byte length.

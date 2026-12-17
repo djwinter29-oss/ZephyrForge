@@ -2,126 +2,149 @@
 
 [Documentation](../README.md) / Reference / Boot settings
 
-For an application change, read [RAM copy lifecycle](#ram-copy-lifecycle) and [Using the API](#using-the-api).
-For tooling or image compatibility, use [record format](#record-format) and [flash reservation](#flash-reservation).
+Settings use one mutable RAM cache and one flash record: edit the cache, reload to discard, and save to persist.
+
+- [Lifecycle](#ram-copy-lifecycle): boot, edits, discard, save and reboot.
+- [API usage](#using-the-api): locking, borrowed data and errors.
+- [Persistence](#saving): flash writes, verification and power-loss limits.
+- [Record format](#record-format) and [flash reservation](#flash-reservation): compatibility and board safety.
 
 ## Scope and conventions
-
-The device keeps wireless credentials in one flash record. A successful save stores one verified record for the
-next boot. The presence of an SSID enables automatic Wi-Fi connection; the presence of a Bluetooth credential
-enables Bluetooth at boot. Wi-Fi reads cached credentials together for each automatic connection attempt.
-Each non-busy save attempts a flash write, even when the RAM copy matches the record. The wire encoding is HID
-Feature report `2` and Feature report `20` opcode `5` in the [USB HID specification](usb-hid.md).
-For provisioning steps, use the [wireless guide](../guides/wireless.md).
-
-All record offsets and sizes are in bytes. Multibyte integers are little-endian.
-SSID, Wi-Fi password and Bluetooth credential fields are length-delimited bytes.
-The persistent record version is independent of HID/BLE payload versions and firmware semantic version.
-
-Capitalized requirement words follow the [protocol convention](usb-hid.md#scope-and-conventions).
 
 | Setting | Values | Default | Applied when |
 | --- | --- | --- | --- |
 | Wi-Fi SSID and passphrase | See [record format](#record-format) | None | Boot policy and each automatic connection attempt |
 | Bluetooth credential | 0–63 opaque bytes | None | Bluetooth initialization at boot |
 
-An erased, missing or invalid record uses these defaults.
+SSID presence enables automatic Wi-Fi joining; Bluetooth credential presence enables Bluetooth at boot.
+These are configuration decisions, not proof that radio initialization succeeded.
 
-Raspberry Pi Pico images save the same record format and keep the devicetree build clock. W variants apply the
-saved Wi-Fi credentials, masking out BLE; non-W variants start no radios. Edits remain in RAM until saved.
+All targets use the same record format. Raspberry Pi Pico W variants apply Wi-Fi credentials, masking out BLE;
+non-W variants start no radios. STM32 images also save settings but start no radios. Settings saving has not been
+qualified on Pico or STM32 hardware.
 
-STM32 images also save settings. Blackpill and NUCLEO retain their 96 MHz and
-480 MHz build clocks respectively, and start no radios. Settings saving has not been qualified on
-Pico or STM32 hardware.
+For provisioning, use the [wireless guide](../guides/wireless.md). The [USB HID specification](usb-hid.md) owns
+configuration Report `2`, wireless Report `12` and control Report `20`; this page defines persistence, not a separate
+wire protocol. Capitalized requirement words follow its [protocol convention](usb-hid.md#scope-and-conventions).
 
 ## RAM copy lifecycle
 
-The settings service keeps one mutable RAM copy. Setters update it directly. `zf_settings_load()` reloads it from
-flash, discarding unsaved changes; `zf_settings_save()` writes it. Boot-time service decisions are not proof that
-radio initialization succeeded.
+| Operation | RAM cache | Flash |
+| --- | --- | --- |
+| Boot or reload | Complete validated record, or complete defaults if erased, invalid or unreadable | Read only |
+| Accepted edit | Requested value; changing the SSID also clears its password | Unchanged |
+| Rejected edit or busy load/save admission | Unchanged | Unchanged by the rejected operation |
+| Successful save | Current values retained | Written and verified |
+| Failed admitted save | Complete defaults | May retain an older record, contain the new record, or be invalid |
 
-```mermaid
-stateDiagram-v2
-    [*] --> Defaults: static zero initialization
-    Defaults --> Loaded: boot reads and validates flash
-    Loaded --> Changed: setter accepts a value
-    Changed --> Changed: further setters
-    Changed --> Loaded: load reloads flash
-    Changed --> Saved: save writes and verifies flash
-    Changed --> Defaults: accepted save fails
-```
+Settings reports read this cache, not flash. Pending values or defaults in a report do not confirm persistence.
 
-A setter that rejects an out-of-range value returns `false` without changing the copy.
+### Boot sequence
+
+Call `zf_settings_load()` before settings consumers start; see the
+[startup order](../development/architecture.md#lifecycle-and-failure-handling). Loading reads the record at the
+partition start and validates it as a whole. Fields MUST NOT be applied partially, and loading MUST NOT write flash.
+Invalid records and read failures return an error and are logged at boot.
+
+Previous development records are incompatible; upgrading loads defaults and requires reconfiguring credentials.
+
+### Editing, testing and discarding
+
+Management opcodes `6`–`8` edit the cache directly. Opcode `9` tests its Wi-Fi credentials without saving.
+Opcode `10` cancels the test and reloads flash, discarding **all** unsaved settings, not just Wi-Fi edits.
+
+If reload fails, defaults replace the cache and obsolete edit metadata is cleared, but the operation reports Failed.
+If work submission or admission fails before reload, cached edits remain.
+
+Automatic Wi-Fi joins read a consistent credential snapshot. They are blocked after SSID changes, accepted password
+edits, defaults resets or failed settings flash I/O. This is a latch, not a comparison with flash: even writing the
+same password blocks retries. Only a successful load or save clears it.
 
 ### Save and reboot
 
-Each writer MUST validate every requested value before changing the RAM copy. The management save operation writes
-the current copy and attempts to schedule a reboot whether the save succeeds or fails. A failed accepted save resets
-the current RAM copy to defaults, including when work submission fails before flash I/O starts. The single flash
-record may nevertheless still be valid (for example, if the write failed before erasing it), so boot validates the
-record and loads it if valid; otherwise boot loads complete defaults.
-If independently invoked settings flash I/O is already active, the reset is rejected and logged rather than changing
-the cache during that operation.
+Management opcode `5` attempts a reboot after every accepted save attempt, whether saving succeeds or fails.
+Settings handles failure within its save operation; management resets defaults if work submission fails before
+that operation starts. If independent settings flash I/O is active, a defaults reset is rejected and logged rather
+than modifying its cache.
 
-- Opcodes `6`-`8` edit the RAM copy directly; opcode `9` tests its Wi-Fi credentials without saving.
-- Opcode `10` cancels a test and reloads the record, discarding all unsaved settings. It reports reload errors.
-- Automatic Wi-Fi retries wait while the cached Wi-Fi credentials have unsaved changes.
-- A failed save reported with detail `32` means reboot was scheduled; the host MUST NOT replay the save.
-- Failed/detail `31` means flash save succeeded but reboot scheduling failed.
+| Management result | Meaning |
+| --- | --- |
+| Completed | Flash save verified and reboot scheduled |
+| Failed, detail `31` | Flash save verified, but reboot scheduling failed |
+| Failed, detail `32` | Save failed, but reboot scheduled |
+| Failed, no reboot-pending detail | Save and reboot scheduling both failed |
 
-A failed flash write does not prove that flash is unchanged: an erase can complete before programming fails.
-The RAM copy becomes defaults, while the next boot decides what to load by validating flash. If both saving and
-reboot scheduling fail, opcode `5` reports Failed without a reboot-pending detail. Hosts MUST reconcile device state
-and MUST NOT replay an uncertain or failed save automatically.
+A failed save does not determine the next boot's configuration. Boot validates the actual flash record and loads it
+if valid; otherwise it uses defaults. Hosts MUST reconcile failures and MUST NOT automatically replay failed or
+uncertain saves.
 
-Settings reports read the RAM cache, not flash. During a save they can show the pending values; after a failed save
-they show defaults, even if a valid older record remains on flash. A report alone does not confirm persistence.
+## Using the API
 
-## Boot sequence
+The public API provides load, save, credential getters/setters, a defaults reset and the Wi-Fi retry-blocking query.
+The low-level save API does not schedule reboot.
 
-Boot reads and validates the record before any settings consumer starts. Later consumers use the same RAM copies;
-the [architecture reference](../development/architecture.md#lifecycle-and-failure-handling) defines startup order.
+### Locking and borrowed data
 
-`zf_settings_load()` reads 173 bytes from the partition start. Erased, invalid or unreadable records load defaults,
-which include no credentials. Invalid records and read failures return an error and are logged at boot.
-Previous development records are invalid; upgrading loads defaults and requires reconfiguring credentials.
+- After boot initialization, callers MUST hold the application lock for getters, setters, defaults reset and the
+  retry-blocking query. Boot getters may be read without it before concurrent consumers start.
+- Getters return borrowed pointer/length pairs. A pointer MUST NOT be used after releasing the lock.
+  Passwords are not necessarily NUL-terminated; consumers needing strings use a 64-byte buffer for at most 63 bytes.
+- Call load and save **without** the application lock, in a thread where blocking is permitted. They acquire it
+  internally, release it during flash I/O, and reject concurrent settings operations.
+- During flash I/O, setters reject changes and readers continue to see the current cache. Temporary I/O snapshots
+  do not constitute a second editable cache.
 
-A record is valid only if all of these hold: magic `EFCF`, version `1`, size `173`, matching CRC-32, SSID
-length at most 32, an empty or 8–63 byte non-NUL password, Bluetooth credential length at most 63, and zero
-padding in each credential field. A password requires an SSID. Fields MUST NOT be applied partially. Loading MUST
-NOT write flash. An erased partition (`0xFF`) loads defaults.
+### Validation and errors
+
+Each writer MUST validate all requested values before changing the cache and check every setter's boolean result.
+Setters and defaults reset return `false` when flash I/O is active; setters also return `false` for invalid input.
+
+| API outcome | Return value |
+| --- | --- |
+| Load valid or erased flash; save succeeds | `0` |
+| Load/save rejected because settings flash I/O is already active | `-EBUSY`; cache unchanged |
+| Load detects an invalid record | `-EBADMSG` |
+| Flash driver fails | Negative errno; unexpected positive errors become `-EIO` |
+
+Load reserves `-EBUSY` for admission failure. A busy flash read instead returns `-EIO`, distinguishing a failed read
+that loaded defaults from a rejected operation that left the cache unchanged.
 
 ## Saving
 
-`zf_settings_save()` is the only runtime firmware settings writer.
-For each save, settings prepares the header and CRC in a temporary buffer, erases the first settings sector
-(4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
-writes the 173-byte record in a zero-padded 256-byte buffer, and verifies it in 32-byte readback chunks. The write
-fails before erase if the page does not fit the partition or the driver's write alignment does not divide 256 bytes.
-The build rejects a settings partition that overlaps any read-only partition on the same flash device. A failed
-write resets the current RAM copy to defaults.
+`zf_settings_save()` is the only runtime firmware settings writer. Every admitted save attempts flash I/O, even
+when the cache matches flash or contains defaults; this can repair an erased or invalid record.
 
-The Zephyr ESP32 flash driver suspends the cache and serializes SPI-flash access while erasing and programming, so
-other threads and radio interrupts may be delayed. Management runs the synchronous settings save on a dedicated
-work queue. The record is copied under the application mutex; erase, write and verification run without it.
-USB holds the completed save result until it is read; new USB SET requests are rejected at the transfer level while
-the save is pending or that result is unread. Every save may initially report Pending. The encoded record
-and verification scratch buffer are cleared after use.
+The persistence operation:
+
+1. Copies the cache and prepares the record header and CRC.
+2. Checks that the first erase page starts at the partition boundary, fits within it and holds the write buffer.
+   The driver's write alignment must divide 256 bytes and align with the page start.
+3. Erases that page, writes the record in a zero-padded 256-byte buffer, then reads it back in 32-byte chunks.
+4. Requires a byte-for-byte match of the entire padded buffer and clears credential-bearing scratch buffers.
+
+Management runs this blocking operation on a dedicated work queue. The Zephyr ESP32 flash driver suspends the cache
+and serializes SPI-flash access while erasing and programming, so other threads and radio interrupts may be delayed.
+Management save and discard may initially report Pending; USB holds the terminal result until read and rejects
+new SET requests while the operation is pending or that result is unread.
 
 Flash operations that reach erase/program emit an informational duration entry. It spans erase, programming and
 verification; it excludes lock acquisition, flash-area opening and transport response delivery. This is observability,
 not a response-time guarantee; measure complete host response and concurrent read delay using the
 [qualification procedure](../validation/firmware-qualification.md).
 
-Every non-busy save attempts flash I/O, including when the RAM settings match the record or contain defaults. This
-can repair an erased or invalid record. Success requires a successful erase, write, readback and byte-for-byte match
-of the padded buffer.
+### Power loss and write lifetime
+
+There is a single copy: saving is **not power-loss atomic**. An interrupted erase/program can destroy the old record.
+Even a reported failure does not prove flash is unchanged, because programming or verification can fail after erase.
+The lifecycle above defines recovery; old values are not guaranteed to survive.
+
+One sector and no wear leveling are used because saves are infrequent user actions. If old values must survive power
+loss, or writes become frequent, upgrade to a dual-sector journal or Zephyr ZMS/NVS.
 
 ## Record format
 
-Little-endian, 173 bytes at the start of the settings sector.
-Encoders MUST produce the fixed layout below; decoders MUST reject an unsupported version, invalid field,
-incorrect size or CRC mismatch and load complete defaults.
+The record occupies 173 bytes at the start of the settings sector. Offsets and sizes below are bytes; multibyte
+integers are little-endian. Credential fields are length-delimited and unused field bytes MUST be zero.
 
 | Offset | Size | Content |
 | --- | --- | --- |
@@ -138,9 +161,17 @@ incorrect size or CRC mismatch and load complete defaults.
 
 An empty SSID disables automatic Wi-Fi connection and clears the password; an empty password with a nonempty SSID
 selects an open network. An empty Bluetooth credential disables Bluetooth. SSIDs and Bluetooth credentials may
-include zero bytes; passwords may not. The credential is not currently used to authenticate Bluetooth: the current
-Bluetooth service exposes public device information. USB password input is stricter than storage and requires
-printable ASCII.
+include zero bytes; passwords may not. A nonempty password requires a nonempty SSID. USB password input is stricter
+than storage and requires printable ASCII.
+
+Validation MUST check magic, version, record size, CRC, credential lengths, the SSID/password relationship and zero
+padding. An erased record contains only `0xFF` bytes. No fields from an invalid record may be applied.
+The persistent record version is independent of HID/BLE payload versions and firmware semantic version.
+After release, incompatible format changes MUST increment it and explicitly define migration or default-reset
+behavior; they MUST NOT silently reinterpret a previous record.
+
+The Bluetooth credential is not currently used to authenticate Bluetooth: the current Bluetooth service exposes
+public device information.
 
 CRC-32 uses the reflected IEEE polynomial `0xEDB88320`, initial value `0xFFFFFFFF` and final XOR `0xFFFFFFFF`.
 It covers bytes 0-168; the result occupies bytes 169-172 in little-endian order.
@@ -150,26 +181,19 @@ credential authenticity.
 Flash is **unencrypted**. Physical, UART-download or JTAG access can recover credentials, and erasing settings
 clears them. ESP32-S3 flash encryption is not enabled by this starter.
 
-**Power loss.** There is a single copy. Interrupted erase/program can destroy the old record; preservation of old
-values is not guaranteed. At next boot, the device loads a complete valid record if one remains, otherwise complete
-defaults with no credentials, so neither automatic Wi-Fi connection nor Bluetooth starts.
-
-One sector and no wear leveling are used because saves are infrequent user actions. If old
-values must survive a power loss, or writes become frequent, upgrade to a dual-sector journal or Zephyr ZMS/NVS.
-After release, an incompatible record-format change MUST increment the record version and explicitly define
-migration or default-reset behavior; it MUST NOT silently reinterpret a previous record.
-
 ## Flash reservation
 
 The record lives at offset `0` of the devicetree `storage_partition`. On the `esp32s3_devkitc/esp32s3/procpu`
 target, the N16R8 partition layout reserves one 4 KiB sector at `0xFB0000`.
 The separate SSH key partition is described in the [diagnostic shell guide](../guides/console.md#key-storage-and-recovery).
 The offset comes from board configuration, not a fixed application address.
+The build rejects overlap with any read-only partition on the same flash device.
 
 - The build uses ESP simple boot, so the image is flashed at `CONFIG_FLASH_LOAD_OFFSET` (`0x0`).
   Build validation rejects a firmware image that would reach `storage_partition`.
 - The standard flashing procedure avoids a full-chip erase, so normal uploads keep saved settings. A full-chip
   erase, or a different partition table, clears them.
+
 A board or partition table without `storage_partition` does not build.
 
 On the Raspberry Pi Pico boards, `storage_partition` starts at `0x100000`, directly after the 1 MiB code partition,
@@ -194,24 +218,7 @@ This removes all saved settings, including wireless credentials. Do not erase th
 
 The CPU clock is selected in the board's build-time devicetree configuration, not in settings. Select a clock
 supported by the SoC and board; changing it requires rebuilding and reflashing. Report `3` exposes the running clock.
-
-## Using the API
-
-The settings API provides load, direct RAM updates and save operations.
-Call `zf_settings_load()` during boot before settings consumers start; later calls reload the cache.
-Later callers MUST acquire the application lock for mutable-cache getters and setters and check each setter's boolean
-result, including `zf_settings_reset_defaults()`. Boot getters may be read without the lock after initialization.
-Call save and load without holding the lock, in a thread where blocking is permitted. Both serialize cache access
-and release the lock for flash I/O. Load replaces the RAM copy with the validated record, or defaults if the
-record cannot be read or validated, and returns an error for those failures or concurrent flash I/O. Flash records are
-validated on every load, so invalid data is never applied to the live cache. A failed flash write
-leaves defaults in RAM.
-The low-level save API does not schedule reboot; the control dispatcher schedules reboot after every accepted save
-attempt, whether writing succeeds or fails. A save that succeeds but cannot schedule reboot reports Failed/detail `31`;
-a failed save that does schedule reboot reports Failed/detail `32`.
-
-The header exposes length-delimited SSID, Wi-Fi password and Bluetooth credential accessors. Borrowed pointers
-remain valid only while the caller holds the application lock.
+Pico images retain the devicetree build clock; Blackpill and NUCLEO use 96 MHz and 480 MHz respectively.
 
 ## Specification history
 

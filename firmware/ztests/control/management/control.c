@@ -714,9 +714,55 @@ ZTEST(control, test_discard_reports_flash_read_failure)
 	expect_wifi_test_cancel();
 	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 	zassert_equal(0, copy_ssid(ssid));
-	zassert_true(zf_settings_wifi_changed());
+	zassert_true(zf_settings_wifi_retry_blocked());
 	zf_control_staging_status(&flags, &staged_state);
 	zassert_equal(0, flags & 0x80);
+}
+
+ZTEST(control, test_failed_discard_clears_obsolete_pair_requirement)
+{
+	static const int errors[] = {-EIO, -EBUSY, 0};
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t flags;
+	uint8_t staged_state;
+
+	for (size_t i = 0; i < ARRAY_SIZE(errors); ++i) {
+		read_result = 0;
+		zassert_ok(zf_settings_load());
+		zf_control_init();
+		assert_result(stage(ZF_OP_STAGE_SSID, "lab", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+		read_result = errors[i];
+		if (!read_result) {
+			flash[0] = 0;
+		}
+		expect_wifi_test_cancel();
+		assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+		zassert_equal(0, copy_ssid(ssid));
+		zf_control_staging_status(&flags, &staged_state);
+		zassert_equal(0, flags);
+		zassert_equal(0, staged_state);
+		expect_board_schedule_reboot(0);
+		assert_result(usb(ZF_OP_SAVE, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	}
+}
+
+ZTEST(control, test_discard_submission_failure_preserves_pending_pair)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	uint8_t flags;
+	uint8_t staged_state;
+
+	assert_result(stage(ZF_OP_STAGE_SSID, "lab", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zf_test_settings_work_fail(-EIO);
+	expect_wifi_test_cancel();
+	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+	zassert_equal(3, copy_ssid(ssid));
+	zassert_mem_equal("lab", ssid, 3);
+	zf_control_staging_status(&flags, &staged_state);
+	zassert_equal(0x10, flags);
+	zf_test_settings_work_fail(0);
+	assert_result(usb(ZF_OP_SAVE, 0, NULL, 0, 0),
+		      ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 }
 
 ZTEST(control, test_changed_ssid_clears_password_and_requires_explicit_replacement)
@@ -865,8 +911,8 @@ ZTEST(control, test_stage_accepts_maximum_length_ssid_and_password)
 	memset(args + 1, 'a', ZF_SSID_MAX_BYTES);
 	result = usb(ZF_OP_STAGE_SSID, 0, args, sizeof(args), 0);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	args[0] = ZF_WIFI_PASSWORD_SIZE - 1;
-	memset(args + 1, 'p', ZF_WIFI_PASSWORD_SIZE - 1);
+	args[0] = ZF_WIFI_PASSWORD_MAX;
+	memset(args + 1, 'p', ZF_WIFI_PASSWORD_MAX);
 	result = usb(ZF_OP_STAGE_PASSWORD, 0, args, sizeof(args), 0);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 }

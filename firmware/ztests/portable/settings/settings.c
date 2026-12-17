@@ -316,6 +316,37 @@ ZTEST(settings, test_reload_discards_unsaved_credentials)
 	check_password("password");
 }
 
+ZTEST(settings, test_wifi_retry_block_stays_latched_until_successful_io)
+{
+	save_valid_record();
+	zassert_false(zf_settings_wifi_retry_blocked());
+	zassert_true(set_password("password"));
+	zassert_true(zf_settings_wifi_retry_blocked());
+	zassert_true(set_ssid("other"));
+	zassert_true(set_ssid("lab"));
+	zassert_true(set_password("password"));
+	zassert_true(zf_settings_wifi_retry_blocked());
+	zassert_ok(zf_settings_load());
+	zassert_false(zf_settings_wifi_retry_blocked());
+
+	read_result = -EBUSY;
+	zassert_equal(-EIO, zf_settings_load());
+	assert_defaults();
+	zassert_true(zf_settings_wifi_retry_blocked());
+	read_result = 0;
+	zassert_ok(zf_settings_load());
+	zassert_false(zf_settings_wifi_retry_blocked());
+
+	write_result = -EIO;
+	zassert_equal(-EIO, save_settings());
+	zassert_true(zf_settings_wifi_retry_blocked());
+	write_result = 0;
+	zassert_ok(save_settings());
+	zassert_false(zf_settings_wifi_retry_blocked());
+	zassert_true(zf_settings_reset_defaults());
+	zassert_true(zf_settings_wifi_retry_blocked());
+}
+
 ZTEST(settings, test_reload_reports_invalid_or_unreadable_flash_and_loads_defaults)
 {
 	save_valid_record();
@@ -425,6 +456,28 @@ ZTEST(settings, test_corrupted_crc_loads_defaults)
 {
 	save_valid_record();
 	flash[169] ^= 1u;
+	zassert_equal(-EBADMSG, zf_settings_load());
+	assert_defaults();
+}
+
+ZTEST(settings, test_decode_rejects_oversized_password)
+{
+	save_valid_record();
+	flash[41] = ZF_WIFI_PASSWORD_MAX + 1;
+	memset(flash + 42, 'p', ZF_WIFI_PASSWORD_MAX);
+	/* Keep all claimed password bytes nonzero, including the following key length. */
+	flash[105] = 1;
+	reseal();
+	zassert_equal(-EBADMSG, zf_settings_load());
+	assert_defaults();
+}
+
+ZTEST(settings, test_decode_rejects_password_without_ssid)
+{
+	save_valid_record();
+	flash[8] = 0;
+	memset(flash + 9, 0, ZF_SSID_MAX_BYTES);
+	reseal();
 	zassert_equal(-EBADMSG, zf_settings_load());
 	assert_defaults();
 }

@@ -167,7 +167,7 @@ HTTP 409 because forced saves are unavailable.
 Success returns `{"settings":{"system_clock_mhz":0,"sdcard_profile":0,"radios":3}}`; the compatibility field
 `tcp_cli_enabled` may also be present. The firmware schedules a reboot after every accepted save attempt, including a
 failed flash write.
-See [boot settings](boot-settings.md#saving) for save and recovery behavior.
+See [boot settings](boot-settings.md#save-and-reboot) for save and recovery behavior.
 
 ## Wireless
 

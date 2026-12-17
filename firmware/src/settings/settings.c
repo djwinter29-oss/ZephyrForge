@@ -29,7 +29,7 @@ struct settings_record {
 	uint8_t ssid_length; /**< SSID length in bytes. */
 	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< SSID bytes, zero-padded. */
 	uint8_t password_length; /**< Wi-Fi password length in bytes. */
-	uint8_t password[ZF_WIFI_PASSWORD_SIZE - 1]; /**< Password bytes, zero-padded. */
+	uint8_t password[ZF_WIFI_PASSWORD_MAX]; /**< Password bytes, zero-padded. */
 	uint8_t key_length; /**< Bluetooth credential length in bytes. */
 	uint8_t key[ZF_BLE_KEY_MAX]; /**< Bluetooth credential bytes, zero-padded. */
 	uint8_t crc[4]; /**< CRC-32 of the preceding record bytes. */
@@ -67,7 +67,10 @@ DT_FOREACH_STATUS_OKAY(zephyr_mapped_partition, READ_ONLY_MAPPED)
 DT_FOREACH_STATUS_OKAY(fixed_partitions, READ_ONLY_FIXED_TABLE)
 DT_FOREACH_STATUS_OKAY(fixed_subpartitions, READ_ONLY_SUBPARTITION_TABLE)
 
-static bool wifi_changed;
+/* Zero represents absent credentials. All state is protected by the application lock. */
+static struct settings_record config;
+static bool flash_busy;
+static bool wifi_retry_blocked;
 
 static void clear_sensitive(void *buffer, size_t size)
 {
@@ -76,18 +79,6 @@ static void clear_sensitive(void *buffer, size_t size)
 	while (size--) {
 		*bytes++ = 0;
 	}
-}
-
-static int settings_read(uint8_t *record, size_t size)
-{
-	const struct flash_area *area;
-	int err = flash_area_open(SETTINGS_PARTITION, &area);
-
-	if (!err) {
-		err = flash_area_read(area, 0, record, size);
-		flash_area_close(area);
-	}
-	return err;
 }
 
 static int settings_write(const uint8_t record[SETTINGS_WRITE_SIZE])
@@ -136,10 +127,6 @@ close:
 	return err;
 }
 
-/* Zero represents absent credentials. */
-static struct settings_record config;
-static bool flash_busy;
-
 static bool zero(const uint8_t *data, size_t size)
 {
 	while (size--) {
@@ -152,7 +139,7 @@ static bool zero(const uint8_t *data, size_t size)
 
 static bool password_valid(const uint8_t *password, uint8_t length)
 {
-	return length == 0 || (password && length >= 8 && length < ZF_WIFI_PASSWORD_SIZE &&
+	return length == 0 || (password && length >= 8 && length <= ZF_WIFI_PASSWORD_MAX &&
 			       memchr(password, 0, length) == NULL);
 }
 
@@ -164,11 +151,13 @@ static bool record_valid(const struct settings_record *record)
 		return false;
 	}
 	if (record->ssid_length > sizeof(record->ssid) ||
-	    !zero(record->ssid + record->ssid_length, sizeof(record->ssid) - record->ssid_length) ||
 	    !password_valid(record->password, record->password_length) ||
 	    (!record->ssid_length && record->password_length) ||
+	    record->key_length > sizeof(record->key)) {
+		return false;
+	}
+	if (!zero(record->ssid + record->ssid_length, sizeof(record->ssid) - record->ssid_length) ||
 	    !zero(record->password + record->password_length, sizeof(record->password) - record->password_length) ||
-	    record->key_length > sizeof(record->key) ||
 	    !zero(record->key + record->key_length, sizeof(record->key) - record->key_length)) {
 		return false;
 	}
@@ -177,10 +166,20 @@ static bool record_valid(const struct settings_record *record)
 
 static int read_settings(struct settings_record *loaded)
 {
-	int err = settings_read((uint8_t *)loaded, sizeof(*loaded));
+	const struct flash_area *area;
+	int err = flash_area_open(SETTINGS_PARTITION, &area);
 
+	if (!err) {
+		err = flash_area_read(area, 0, loaded, sizeof(*loaded));
+		flash_area_close(area);
+	}
 	if (err) {
 		memset(loaded, 0, sizeof(*loaded));
+		if (err == -EBUSY) {
+			/* Reserve -EBUSY for admission failures that leave the cache unchanged. */
+			LOG_ERR("Settings flash read busy; defaults loaded");
+			return -EIO;
+		}
 		return err < 0 ? err : -EIO;
 	}
 	if (!record_valid(loaded)) {
@@ -204,19 +203,21 @@ const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
 
 bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length)
 {
+	bool changed;
+
 	if (flash_busy || length > sizeof(config.ssid) || (!ssid && length)) {
 		return false;
 	}
-	if (length != config.ssid_length || (length && memcmp(config.ssid, ssid, length) != 0)) {
+	changed = length != config.ssid_length || (length && memcmp(config.ssid, ssid, length) != 0);
+	if (changed || !length) {
 		clear_sensitive(config.password, sizeof(config.password));
 		config.password_length = 0;
-		wifi_changed = true;
+	}
+	if (changed) {
+		wifi_retry_blocked = true;
 	}
 	if (length) {
 		memmove(config.ssid, ssid, length);
-	} else {
-		clear_sensitive(config.password, sizeof(config.password));
-		config.password_length = 0;
 	}
 	memset(config.ssid + length, 0, sizeof(config.ssid) - length);
 	config.ssid_length = length;
@@ -239,13 +240,13 @@ bool zf_settings_set_wifi_password(const uint8_t *password, uint8_t length)
 	}
 	clear_sensitive(config.password + length, sizeof(config.password) - length);
 	config.password_length = length;
-	wifi_changed = true;
+	wifi_retry_blocked = true;
 	return true;
 }
 
-bool zf_settings_wifi_changed(void)
+bool zf_settings_wifi_retry_blocked(void)
 {
-	return wifi_changed;
+	return wifi_retry_blocked;
 }
 
 const uint8_t *zf_settings_ble_key(uint8_t *length)
@@ -273,7 +274,7 @@ bool zf_settings_reset_defaults(void)
 		return false;
 	}
 	memset(&config, 0, sizeof(config));
-	wifi_changed = true;
+	wifi_retry_blocked = true;
 	return true;
 }
 
@@ -302,7 +303,7 @@ int zf_settings_save(void)
 		memset(&config, 0, sizeof(config));
 		err = err < 0 ? err : -EIO;
 	}
-	wifi_changed = err != 0;
+	wifi_retry_blocked = err != 0;
 	flash_busy = false;
 	zf_app_unlock();
 	return err;
@@ -323,7 +324,7 @@ int zf_settings_load(void)
 	err = read_settings(&loaded);
 	zf_app_lock();
 	config = loaded;
-	wifi_changed = err != 0;
+	wifi_retry_blocked = err != 0;
 	flash_busy = false;
 	zf_app_unlock();
 	clear_sensitive(&loaded, sizeof(loaded));

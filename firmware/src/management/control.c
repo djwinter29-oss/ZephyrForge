@@ -197,9 +197,6 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 	password_required = false;
 	pair_tested = false;
 	if (err) {
-		if (!zf_settings_reset_defaults()) {
-			LOG_ERR("Cannot reset settings to defaults while flash I/O is active");
-		}
 		if (!reboot_err) {
 			pending = PENDING_REBOOT;
 		}
@@ -238,7 +235,7 @@ static void save_worker(struct k_work *work)
 	zf_app_lock();
 	pending = PENDING_NONE;
 	if (discard) {
-		if (!err) {
+		if (err != -EBUSY) {
 			edits = 0;
 			password_required = false;
 			pair_tested = false;
@@ -303,6 +300,9 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	err = submit_settings_work();
 	if (err < 0) {
 		pending = PENDING_NONE;
+		if (!zf_settings_reset_defaults()) {
+			LOG_ERR("Cannot reset settings to defaults while flash I/O is active");
+		}
 		save_complete(result, err, commit_mask);
 		usb_save_result_unread = true;
 	}
@@ -318,7 +318,7 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 	if (request->opcode == ZF_OP_STAGE_SSID && length > ZF_SSID_MAX_BYTES) {
 		detail = ZF_DETAIL_SSID_LENGTH;
 	} else if (request->opcode == ZF_OP_STAGE_PASSWORD) {
-		if (length >= ZF_WIFI_PASSWORD_SIZE || (length && length < 8)) {
+		if (length > ZF_WIFI_PASSWORD_MAX || (length && length < 8)) {
 			detail = ZF_DETAIL_PASSWORD;
 		} else {
 			for (uint8_t i = 1; i <= length; ++i) {
