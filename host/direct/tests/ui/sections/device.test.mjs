@@ -7,15 +7,6 @@ import { withDocument, snapshot } from "../../support/view.mjs";
 import { deriveDashboardViewModel } from "../../../web/js/ui/sections/status-model.mjs";
 import { deriveDeviceViewModel } from "../../../web/js/ui/sections/device.mjs";
 
-test("boot settings errors remain distinct from unavailable health", () => {
-  const state = snapshot();
-  assert.equal(deriveDeviceViewModel(state).text["boot-settings-source"], "--");
-  state.hardware.boot_settings_source = "read_error";
-  assert.equal(deriveDeviceViewModel(state).text["boot-settings-source"], "Read failed; defaults active");
-  state.hardware.boot_settings_source = "invalid";
-  assert.equal(deriveDeviceViewModel(state).text["boot-settings-source"], "Invalid record; defaults active");
-});
-
 test("module memory keeps PSRAM separate from SRAM and unavailable flash unknown",
   () => withDocument((el, renderStatus) => {
   const state = snapshot();

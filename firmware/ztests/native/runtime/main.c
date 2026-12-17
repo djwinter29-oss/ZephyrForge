@@ -25,6 +25,7 @@ K_SEM_DEFINE(job_release, 0, 1);
 K_THREAD_STACK_DEFINE(discard_stack, 2048);
 static struct k_thread discard_thread;
 extern struct k_mutex app_lock;
+extern void zf_test_settings_reboot(void);
 
 ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_section)
 {
@@ -181,7 +182,7 @@ static void discard_settings(void *a, void *b, void *c)
 	ARG_UNUSED(a);
 	ARG_UNUSED(b);
 	ARG_UNUSED(c);
-	discard_result = zf_settings_discard();
+	discard_result = zf_settings_load();
 	k_sem_give(&discard_done);
 }
 
@@ -303,7 +304,7 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zf_app_unlock();
 	zassert_equal(zf_settings_save(), -EBUSY);
-	zassert_equal(zf_settings_discard(), -EBUSY);
+	zassert_equal(zf_settings_load(), -EBUSY);
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(reboots, 1);
@@ -326,7 +327,10 @@ ZTEST(runtime, test_successful_settings_save_schedules_reboot)
 	zf_app_lock();
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
-	zf_settings_load();
+	zf_app_unlock();
+	zf_test_settings_reboot();
+	zassert_ok(zf_settings_load());
+	zf_app_lock();
 	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
 	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_80MHZ);
 	zf_app_unlock();
@@ -346,7 +350,7 @@ ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurren
 	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
 	k_mutex_unlock(&app_lock);
 	zassert_equal(-EBUSY, zf_settings_save());
-	zassert_equal(-EBUSY, zf_settings_discard());
+	zassert_equal(-EBUSY, zf_settings_load());
 	k_sem_give(&flash_release);
 	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
 	zassert_ok(discard_result);
@@ -503,8 +507,9 @@ static void before(void *fixture)
 	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size));
 	flash_area_close(area);
+	zf_test_settings_reboot();
+	zassert_ok(zf_settings_load());
 	zf_app_lock();
-	zf_settings_load();
 	zf_control_init();
 	zf_app_unlock();
 	flash_reads = 0;

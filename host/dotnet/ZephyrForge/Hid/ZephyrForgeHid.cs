@@ -105,9 +105,6 @@ internal sealed class ZephyrForgeHid : IHidClient
         if (hardware.MemoryReportSupported)
             hardware = HidProtocol.ParseMemoryInventory(
                 readFeature(HidProtocol.MemoryReportId, HidProtocol.MemoryPayloadSize + 1), hardware);
-        if (hardware.SettingsHealthSupported)
-            hardware = HidProtocol.ParseSettingsHealth(
-                readFeature(HidProtocol.SettingsHealthReportId, HidProtocol.SettingsHealthPayloadSize + 1), hardware);
         return hardware;
     }
 

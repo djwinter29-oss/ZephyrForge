@@ -14,7 +14,7 @@ export const FIELDS = Object.freeze({
   "command-arguments": "command arguments", "control-request": "control request", "control-result": "control result",
   "transport-result": "transport result", "result-detail": "result detail",
   "completed-result-data": "completed result data", "result-data": "result data",
-  "device-selection": "device selection", "boot-settings": "boot settings", "settings-health": "settings health",
+  "device-selection": "device selection", "boot-settings": "boot settings",
   "control-key": "Control key (64 hex digits)",
 });
 

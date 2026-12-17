@@ -144,7 +144,7 @@ struct boot_settings {
 static struct settings config;
 static struct boot_settings boot;
 static bool flash_busy;
-static zf_settings_source_t boot_source;
+static bool boot_loaded;
 
 static bool zero(const uint8_t *data, size_t size)
 {
@@ -217,44 +217,24 @@ static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct setting
 	return true;
 }
 
-static int read_settings(struct settings *loaded, zf_settings_source_t *loaded_source)
+static int read_settings(struct settings *loaded)
 {
 	uint8_t record[ZF_SETTINGS_RECORD_SIZE];
-	zf_settings_source_t result;
 	int err = settings_read(record, sizeof(record));
 
 	memset(loaded, 0, sizeof(*loaded));
 	if (err) {
-		result = ZF_SETTINGS_READ_ERROR;
 		err = err < 0 ? err : -EIO;
-	} else if (decode(record, loaded)) {
-		result = ZF_SETTINGS_SAVED;
-	} else {
+	} else if (!decode(record, loaded)) {
 		bool erased = true;
 
 		for (size_t i = 0; i < sizeof(record); ++i) {
 			erased &= record[i] == 0xffu;
 		}
-		result = erased ? ZF_SETTINGS_DEFAULTS : ZF_SETTINGS_INVALID;
 		err = erased ? 0 : -EBADMSG;
-	}
-	if (loaded_source) {
-		*loaded_source = result;
 	}
 	clear_sensitive(record, sizeof(record));
 	return err;
-}
-
-void zf_settings_load(void)
-{
-	(void)read_settings(&config, &boot_source);
-	boot.sysclk = config.sysclk;
-	boot.disabled = config.disabled;
-}
-
-zf_settings_source_t zf_settings_boot_source(void)
-{
-	return boot_source;
 }
 
 zf_sysclk_profile_t zf_settings_sysclk(void)
@@ -384,7 +364,7 @@ int zf_settings_save(void)
 	return err;
 }
 
-int zf_settings_discard(void)
+int zf_settings_load(void)
 {
 	struct settings loaded;
 	int err;
@@ -396,11 +376,23 @@ int zf_settings_discard(void)
 	}
 	flash_busy = true;
 	zf_app_unlock();
-	err = read_settings(&loaded, NULL);
+	err = read_settings(&loaded);
 	zf_app_lock();
 	config = loaded;
+	if (!boot_loaded) {
+		boot_loaded = true;
+		boot.sysclk = config.sysclk;
+		boot.disabled = config.disabled;
+	}
 	flash_busy = false;
 	zf_app_unlock();
 	clear_sensitive(&loaded, sizeof(loaded));
 	return err;
 }
+
+#if defined(CONFIG_ZTEST)
+void zf_test_settings_reboot(void)
+{
+	boot_loaded = false;
+}
+#endif

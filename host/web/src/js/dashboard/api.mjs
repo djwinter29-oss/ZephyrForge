@@ -6,8 +6,7 @@
 /**
  * @typedef {{product_name?: string, capabilities?: number, board_model?: string | number, mcu_id?: number, mcu?: string,
  * firmware_version?: string, serial_number?: string, ram_reserved_bytes?: number, ram_total_bytes?: number,
- * psram_total_bytes?: number | null, psram_reserved_bytes?: number | null, flash_total_bytes?: number | null,
- * boot_settings_source?: string | null}} Hardware
+ * psram_total_bytes?: number | null, psram_reserved_bytes?: number | null, flash_total_bytes?: number | null}} Hardware
  * @typedef {{led_available?: boolean, led_on?: boolean, system_clock_hz?: number, uptime_milliseconds?: number,
  * uptime_ms?: number, cpu_usage_core0_basis_points?: number | null, cpu_usage_core1_basis_points?: number | null,
  * led_colour?: number | null, cdc_open?: boolean, temperature_valid?: boolean,
@@ -167,8 +166,6 @@ function diagnosticFields(result) {
   const fields = (names, valid) => names.split(" ").map(name => [name, valid]);
   const hardware = /** @type {Hardware | null | undefined} */ (clean(result.hardware, "hardware", [
     ...fields("product_name mcu firmware_version serial_number", text),
-    ["boot_settings_source", value => value === null || typeof value === "string"
-      && ["erased", "saved", "read_error", "invalid"].includes(value)],
     ...fields("mcu_id", numeric),
     ...fields("ram_reserved_bytes ram_total_bytes", numeric),
     ...fields("psram_total_bytes psram_reserved_bytes flash_total_bytes", value => value === null || numeric(value)),

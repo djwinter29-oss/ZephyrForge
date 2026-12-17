@@ -55,10 +55,13 @@ void zf_app_wakeup(void)
 
 static void before(void *fixture)
 {
+	extern void zf_test_settings_reboot(void);
+
 	(void)fixture;
 	reset_board_fakes();
 	memset(flash, 0xFF, sizeof(flash));
 	write_calls = 0;
+	zf_test_settings_reboot();
 	zf_settings_load();
 	zf_control_init();
 }
@@ -100,6 +103,7 @@ ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_ha
 
 ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 {
+	extern void zf_test_settings_reboot(void);
 	uint32_t crc;
 
 	memset(flash, 0, sizeof(flash));
@@ -114,11 +118,13 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 	for (size_t i = 0; i < sizeof(crc); ++i) {
 		flash[144 + i] = (uint8_t)(crc >> (8u * i));
 	}
+	zf_test_settings_reboot();
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_DEFAULT));
 	zassert_equal(0, zf_settings_save());
 	zassert_equal(1, write_calls);
+	zf_test_settings_reboot();
 	zf_settings_load();
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());
 }

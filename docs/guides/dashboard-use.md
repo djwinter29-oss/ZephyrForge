@@ -42,7 +42,7 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |
 
-Hover or focus Product for board/MCU details and boot settings health, or Module memory for SRAM/PSRAM reservations
+Hover or focus Product for board/MCU details, or Module memory for SRAM/PSRAM reservations
 and flash capacity. An invalid settings record or flash read failure means the board started with defaults;
 inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap

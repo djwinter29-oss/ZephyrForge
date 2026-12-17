@@ -58,9 +58,9 @@ from ..reports import (
     parse_status_report,
 )
 from ..reports.common import (
-    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID, SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE,
+    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID,
 )
-from ..reports.identity import parse_memory_inventory_report, parse_settings_health_report
+from ..reports.identity import parse_memory_inventory_report
 from ..reports.common import SELF_TEST_REPORT_ID, BoardConflict, is_object_dict, validate_settings
 from ..reports.common import CAP_SELF_TEST
 from ..reports.storage import parse_benchmark_report
@@ -224,9 +224,6 @@ class ZephyrForgeHid:
             identity["psram_total_bytes"] = inventory["psram_total_bytes"]
             identity["psram_reserved_bytes"] = inventory["psram_reserved_bytes"]
             identity["flash_total_bytes"] = inventory["flash_total_bytes"]
-        if identity["supported"] is True and identity["settings_health_supported"]:
-            health = self._device.get_feature_report(SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE + 1)
-            identity["boot_settings_source"] = _parse_report(parse_settings_health_report, health)
         self.identity = identity
         if self._expected_serial_number and identity.get("supported"):
             serial_number = identity.get("serial_number")

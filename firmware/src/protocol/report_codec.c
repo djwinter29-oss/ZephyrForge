@@ -36,7 +36,7 @@ void zf_report_encode_identity(const zf_identity_t *identity, uint8_t out[ZF_IDE
 	memcpy(out + 11, identity->firmware, 3);
 	out[14] = identity->mcu;
 	out[15] = identity->board_model;
-	out[16] = ZF_EXT_MEMORY | ZF_EXT_SETTINGS_HEALTH;
+	out[16] = ZF_EXT_MEMORY;
 	out[17] = identity->capabilities;
 	put32(out + 18, identity->ram_total_bytes);
 	put32(out + 22, identity->ram_reserved_bytes);
@@ -54,12 +54,6 @@ void zf_report_encode_memory(const zf_memory_inventory_t *memory, uint8_t out[ZF
 	if (memory->flash_available) {
 		put32(out + 12, memory->flash_total_bytes);
 	}
-}
-
-void zf_report_encode_settings_health(uint8_t source, uint8_t out[ZF_SETTINGS_HEALTH_SIZE])
-{
-	out[0] = 1;
-	out[1] = source;
 }
 
 void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SIZE])

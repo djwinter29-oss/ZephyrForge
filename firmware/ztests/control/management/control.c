@@ -82,6 +82,7 @@ static void before(void *fixture)
 	write_calls = 0;
 	txn = 0;
 	zf_test_settings_work_reset();
+	zf_test_settings_reboot();
 	zf_settings_load();
 	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zassert_true(zf_settings_set_wifi_password("saved-password"));
@@ -429,8 +430,8 @@ ZTEST(control, test_unchanged_usb_save_repairs_invalid_record)
 {
 	const uint8_t args[4] = {0, 0, 0, ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE};
 	flash[0] = 0;
-	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
+	zf_test_settings_reboot();
+	zassert_equal(-EBADMSG, zf_settings_load());
 	expect_board_schedule_reboot(0);
 	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	zassert_equal(1, write_calls);
@@ -510,7 +511,7 @@ ZTEST(control, test_save_queue_and_reboot_failure_reset_cache_to_defaults)
 	zf_settings_wifi_password(password);
 	zassert_str_equal("", password);
 	zassert_false(zf_settings_ble_key_configured());
-	zassert_ok(zf_settings_discard());
+	zassert_ok(zf_settings_load());
 	zassert_equal(4, zf_settings_wifi_ssid_bytes(ssid));
 	zassert_mem_equal("home", ssid, 4);
 	zf_settings_wifi_password(password);

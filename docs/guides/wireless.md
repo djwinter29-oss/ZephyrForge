@@ -62,11 +62,11 @@ credentials.
 Dashboard saves can change radio switches.
 
 The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
-After reconnection, check boot settings health under Product. An invalid record or read failure loads defaults.
+After reconnection, check the board settings. An invalid record or read failure loads defaults.
 A failed write may leave an older valid record or an invalid partial record; boot validates the record before loading
 it. For a read failure, check the [UART log](console.md#uart) and investigate before saving: defaults could overwrite
 an unread record.
-Boot health describes the last boot, not a later save. Do not automatically retry an uncertain save.
+Do not automatically retry an uncertain save.
 
 ## Troubleshooting and recovery
 

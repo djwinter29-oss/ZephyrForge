@@ -23,18 +23,16 @@ int main(void)
 	int err;
 
 	zf_board_init();
-	zf_app_lock();
 	settings_started = k_uptime_get();
-	zf_settings_load();
-	zf_settings_source_t settings_source = zf_settings_boot_source();
+	err = zf_settings_load();
+	zf_app_lock();
 	zf_control_init();
 	radios = zf_settings_boot_radios() & ZF_RADIO_MASK;
 	zf_app_unlock();
 	printk("ZephyrForge %s (%s)\n", ZEPHYRFORGE_VERSION, zf_board_serial());
-	printk("Boot settings load: %lld ms (source %u)\n",
-	       (long long)(k_uptime_get() - settings_started), settings_source);
-	if (settings_source == ZF_SETTINGS_READ_ERROR) {
-		printk("Boot settings read failed; defaults are active\n");
+	printk("Boot settings load: %lld ms\n", (long long)(k_uptime_get() - settings_started));
+	if (err) {
+		printk("Boot settings load failed (%d); defaults are active\n", err);
 	}
 
 	err = zf_sysclk_apply(zf_sysclk_profile_mhz(zf_settings_boot_sysclk()));

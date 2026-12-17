@@ -16,17 +16,12 @@ namespace ZephyrForge.Tests;
 public sealed class ProtocolTests
 {
     [Fact]
-    public void SettingsHealthRequiresAdvertisedValidBootSource()
+    public void LegacySettingsHealthFlagDoesNotPreventIdentityParsing()
     {
         var report = IdentityReport();
-        Assert.False(HidProtocol.ParseIdentityReport(report).SettingsHealthSupported);
         report[17] = 2;
         var identity = HidProtocol.ParseIdentityReport(report);
-        Assert.True(identity.SettingsHealthSupported);
-        Assert.Equal("read_error", HidProtocol.ParseSettingsHealth(new byte[] { 14, 1, 3 }, identity).BootSettingsSource);
-        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseSettingsHealth(new byte[] { 14, 1, 0 }, identity));
-        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseSettingsHealth(new byte[] { 14, 1, 5 }, identity));
-        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseSettingsHealth(new byte[] { 14, 2, 1 }, identity));
+        Assert.Equal("ZephyrForge", identity.ProductName);
     }
 
     [Fact]

@@ -34,8 +34,6 @@ from .common import (
     MCU_NAMES,
     MEMORY_REPORT_ID,
     MEMORY_PAYLOAD_SIZE,
-    SETTINGS_HEALTH_REPORT_ID,
-    SETTINGS_HEALTH_PAYLOAD_SIZE,
     PRODUCT_NAMES,
     REPORT_VERSION,
 )
@@ -104,19 +102,10 @@ def parse_identity_report(report: bytes | bytearray | list[int]) -> HardwareIden
         "ram_total_bytes": ram_total,
         "ram_reserved_bytes": ram_reserved,
         "memory_report_supported": bool(payload[16] & 1),
-        "settings_health_supported": bool(payload[16] & 2),
-        "boot_settings_source": None,
         "psram_total_bytes": None,
         "psram_reserved_bytes": None,
         "flash_total_bytes": None,
     }
-
-def parse_settings_health_report(report: bytes | bytearray | list[int]) -> str:
-    """Decode the advertised boot settings source without treating unknown values as success."""
-    payload = feature_payload(report, SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE)
-    if payload[0] != REPORT_VERSION or payload[1] not in (1, 2, 3, 4):
-        raise ValueError("invalid HID settings health report")
-    return ("erased", "saved", "read_error", "invalid")[payload[1] - 1]
 
 def parse_memory_inventory_report(report: bytes | bytearray | list[int]) -> MemoryInventory:
     """Decode the advertised read-only Feature 13; unavailable components become None."""

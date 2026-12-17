@@ -33,7 +33,7 @@ export const CLOCKS_MHZ = Object.freeze([0, 80, 160, 240]);
 /** ZephyrForge report IDs; Report 11 is conditional on the benchmark capability. */
 export const REPORT = Object.freeze({
   IDENTITY: 1, CONFIG: 2, TELEMETRY: 3, STORAGE: 10, BENCHMARK: 11, WIRELESS: 12, MEMORY: 13,
-  SETTINGS_HEALTH: 14, CONTROL: 20,
+  CONTROL: 20,
 });
 /** Published status reports and how long each sample stays authoritative without a newer one. */
 export const REPORT_LIFETIME_MS = Object.freeze({

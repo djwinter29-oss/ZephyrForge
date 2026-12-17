@@ -32,15 +32,6 @@ function snapshot() {
     msc: { enabled: false, transition_pending: false }, filesystem_format: "exfat" };
 }
 
-test("boot settings errors remain distinct from unavailable health", () => withDocument(el => {
-  renderServerStatus(snapshot());
-  assert.equal(el("#boot-settings-source").textContent, "--");
-  renderServerStatus({ ...snapshot(), hardware: { ...snapshot().hardware, boot_settings_source: "read_error" } });
-  assert.equal(el("#boot-settings-source").textContent, "Read failed; defaults active");
-  renderServerStatus({ ...snapshot(), hardware: { ...snapshot().hardware, boot_settings_source: "invalid" } });
-  assert.equal(el("#boot-settings-source").textContent, "Invalid record; defaults active");
-}));
-
 test("memory summary never infers missing or invalid capacities from the board model", () => withDocument(el => {
   for (const value of [undefined, null, 0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     renderServerStatus({ ...snapshot(), hardware: { ...snapshot().hardware,

@@ -6,7 +6,7 @@
  * disconnect. The only writer of `phase` and its projections `connected` and `reconnecting`.
  */
 import {
-  decodeConfigReport, decodeIdentityReport, decodeMemoryInventory, decodeSettingsHealth,
+  decodeConfigReport, decodeIdentityReport, decodeMemoryInventory,
 } from "../protocol/codec.mjs";
 import { CAP, REPORT } from "../protocol/constants.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
@@ -187,8 +187,6 @@ export class Connection {
       const settings = decodeConfigReport(await read(REPORT.CONFIG), hardware);
       if (hardware.memory_report_supported)
         Object.assign(hardware, decodeMemoryInventory(await read(REPORT.MEMORY)));
-      if (hardware.settings_health_supported)
-        hardware.boot_settings_source = decodeSettingsHealth(await read(REPORT.SETTINGS_HEALTH));
       if (!current()) throw new BoardError(REASON.CONNECTION_CANCELLED);
       this.reconnectUid = hardware.serial_number;
       const recoveryError = s.commands.recoveryError;

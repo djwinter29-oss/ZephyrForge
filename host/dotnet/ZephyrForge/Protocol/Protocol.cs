@@ -12,7 +12,7 @@ public sealed record HardwareInfoResponse(string ProductName, string Mcu, byte M
     string SerialNumber, string? FirmwareVersion = null, ushort ProductId = 0,
     byte BoardModel = 0, byte Capabilities = 0, uint RamTotalBytes = 0, uint RamReservedBytes = 0,
     bool MemoryReportSupported = false, uint? PsramTotalBytes = null, uint? PsramReservedBytes = null,
-    uint? FlashTotalBytes = null, bool SettingsHealthSupported = false, string? BootSettingsSource = null)
+    uint? FlashTotalBytes = null)
 {
     public bool WirelessSupported => (Capabilities & HidProtocol.CapabilityWireless) != 0;
     public bool MscSupported => (Capabilities & HidProtocol.CapabilityMsc) != 0;
@@ -202,8 +202,6 @@ internal static partial class HidProtocol
     public const byte IdentityReportId = 1;
     public const byte MemoryReportId = 13;
     public const int MemoryPayloadSize = 16;
-    public const byte SettingsHealthReportId = 14;
-    public const int SettingsHealthPayloadSize = 2;
     public const byte ConfigurationReportId = 2;
     public const byte TelemetryReportId = 3;
     public const byte StorageReportId = 10;
@@ -318,20 +316,7 @@ internal static partial class HidProtocol
         };
         return new("ZephyrForge", mcu, mcuId, uid,
             $"{payload[11]}.{payload[12]}.{payload[13]}", productId, boardModel,
-            capabilities, ramTotal, ramReserved, MemoryReportSupported: (payload[16] & 1) != 0,
-            SettingsHealthSupported: (payload[16] & 2) != 0);
-    }
-
-    /// <summary>Attach the validated boot-time settings source from the advertised health Feature.</summary>
-    public static HardwareInfoResponse ParseSettingsHealth(ReadOnlySpan<byte> report, HardwareInfoResponse identity)
-    {
-        var payload = FeaturePayload(report, SettingsHealthReportId, SettingsHealthPayloadSize);
-        Require(payload[0] == ReportVersion, "invalid HID settings health");
-        return identity with { BootSettingsSource = payload[1] switch
-        {
-            1 => "erased", 2 => "saved", 3 => "read_error", 4 => "invalid",
-            _ => throw new InvalidDataException("invalid HID settings health")
-        } };
+            capabilities, ramTotal, ramReserved, MemoryReportSupported: (payload[16] & 1) != 0);
     }
 
     /// <summary>Attach boot-sampled capacities and PSRAM reservations from the advertised memory Feature.</summary>

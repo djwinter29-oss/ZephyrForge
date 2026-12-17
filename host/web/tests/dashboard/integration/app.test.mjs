@@ -268,7 +268,7 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.match(identity, /<details[^>]*id="product-information"[\s\S]*?id="product-name"[\s\S]*?<dd id="board-model">/);
   const product = identity.split('id="product-information"')[1].split("</details>")[0];
   assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]),
-    ["board-model", "board-mcu", "boot-settings-source"]);
+    ["board-model", "board-mcu"]);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
   assert.doesNotMatch(html, /memory-inventory-title/);
   assert.doesNotMatch(html, /id="ram-reserved"|id="ram-total"/);

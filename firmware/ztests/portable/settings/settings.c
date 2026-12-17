@@ -72,7 +72,7 @@ int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, 
 		zassert_false(set_ssid("late-change"));
 		zassert_false(zf_settings_set_wifi_password("late-password"));
 		zassert_false(zf_settings_set_ble_key(NULL));
-		zassert_equal(-EBUSY, zf_settings_discard());
+		zassert_equal(-EBUSY, zf_settings_load());
 		zassert_equal(strlen("next-network"), zf_settings_wifi_ssid_bytes(ssid));
 		zassert_mem_equal("next-network", ssid, strlen("next-network"));
 		zf_settings_wifi_password(password);
@@ -130,6 +130,7 @@ static void before(void *fixture)
 	inspect_save = false;
 	zf_test_settings_work_reset();
 	erase_flash();
+	zf_test_settings_reboot();
 	zf_settings_load();
 	read_calls = 0;
 	write_calls = 0;
@@ -151,7 +152,6 @@ ZTEST(settings, test_sysclk_profiles_convert_to_and_from_mhz)
 
 ZTEST(settings, test_erased_flash_loads_defaults_with_both_radios)
 {
-	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_boot_source());
 	assert_defaults();
 	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_boot_radios());
 }
@@ -160,22 +160,21 @@ ZTEST(settings, test_read_error_loads_defaults)
 {
 	save_valid_record();
 	read_result = -EIO;
-	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_READ_ERROR, zf_settings_boot_source());
+	zf_test_settings_reboot();
+	zassert_equal(-EIO, zf_settings_load());
 	assert_defaults();
 }
 
-ZTEST(settings, test_boot_source_distinguishes_invalid_record_and_survives_save)
+ZTEST(settings, test_invalid_record_can_be_repaired)
 {
 	flash[0] = 0;
-	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
+	zf_test_settings_reboot();
+	zassert_equal(-EBADMSG, zf_settings_load());
 	assert_defaults();
 	zassert_true(set_ssid("lab"));
 	zassert_equal(0, save_settings());
-	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
-	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_boot_source());
+	zf_test_settings_reboot();
+	zassert_ok(zf_settings_load());
 }
 
 ZTEST(settings, test_record_layout_matches_documented_offsets)
@@ -224,8 +223,8 @@ ZTEST(settings, test_saved_record_round_trips_and_applies_at_next_boot)
 
 	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_boot_radios());
 	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());
+	zf_test_settings_reboot();
 	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_boot_source());
 	zassert_equal(ZF_WIRELESS_WIFI, zf_settings_boot_radios());
 	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
 	zassert_equal(3, zf_settings_wifi_ssid_bytes(ssid));
@@ -239,8 +238,8 @@ ZTEST(settings, test_legacy_auth_state_is_accepted_but_new_records_reserve_the_b
 	save_valid_record();
 	flash[11] = 3;
 	reseal();
+	zf_test_settings_reboot();
 	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_boot_source());
 	zassert_true(set_ssid("new-network"));
 	zassert_equal(0, save_settings());
 	zassert_equal(0, flash[11]);
@@ -258,8 +257,8 @@ ZTEST(settings, test_legacy_key_and_wifi_credentials_survive_load_and_save)
 	flash[141] = 1;
 	reseal();
 	write_calls = 0;
+	zf_test_settings_reboot();
 	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_boot_source());
 	zassert_equal(0, write_calls);
 	zassert_true(zf_settings_ble_key_configured());
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
@@ -287,8 +286,8 @@ ZTEST(settings, test_decode_rejects_unterminated_password_field)
 	save_valid_record();
 	memset(flash + 45, 'q', ZF_WIFI_PASSWORD_SIZE);
 	reseal();
-	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
+	zf_test_settings_reboot();
+	zassert_equal(-EBADMSG, zf_settings_load());
 	assert_defaults();
 }
 
@@ -303,9 +302,9 @@ ZTEST(settings, test_save_writes_even_when_unchanged_and_repairs_invalid_record)
 	zassert_not_equal(0, memcmp(original, flash, sizeof(flash)));
 
 	flash[0] = 0;
-	zf_settings_load();
+	zf_test_settings_reboot();
+	zassert_equal(-EBADMSG, zf_settings_load());
 	read_calls = 0;
-	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
 	zassert_equal(0, save_settings());
 	zassert_equal(0, read_calls);
 	zassert_equal(2, write_calls);
@@ -327,44 +326,53 @@ ZTEST(settings, test_save_keeps_current_values_visible_while_writing)
 ZTEST(settings, test_failed_save_resets_ram_to_defaults_and_discard_reloads_flash)
 {
 	save_valid_record();
+	zf_test_settings_reboot();
 	zf_settings_load();
 	write_result = -EIO;
 	zassert_true(zf_settings_set_radios(0));
 	zassert_equal(-EIO, save_settings());
 	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_radios());
 	zassert_false(password_configured());
-	zassert_equal(ZF_SETTINGS_SAVED, zf_settings_boot_source());
 	write_result = 0;
-	zassert_ok(zf_settings_discard());
+	zassert_ok(zf_settings_load());
 	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_radios());
 	zassert_true(password_configured());
 }
 
-ZTEST(settings, test_discard_reloads_flash_without_changing_boot_snapshot)
+ZTEST(settings, test_reload_keeps_boot_snapshot)
 {
 	save_valid_record();
-	zassert_true(set_ssid(""));
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
-	zassert_ok(zf_settings_discard());
+	zassert_true(zf_settings_set_radios(ZF_WIRELESS_WIFI));
+	zassert_ok(save_settings());
+	zf_test_settings_reboot();
+	zassert_ok(zf_settings_load());
+	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	zassert_true(zf_settings_set_radios(ZF_WIRELESS_BLE));
+	zassert_ok(save_settings());
+	zassert_true(set_ssid(""));
+	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_DEFAULT));
+	zassert_ok(zf_settings_load());
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	zassert_equal(3, zf_settings_wifi_ssid_bytes(ssid));
 	zassert_mem_equal("lab", ssid, 3);
-	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_sysclk());
-	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());
-	zassert_equal(ZF_SETTINGS_DEFAULTS, zf_settings_boot_source());
+	zassert_equal(ZF_SYSCLK_160MHZ, zf_settings_sysclk());
+	zassert_equal(ZF_WIRELESS_BLE, zf_settings_radios());
+	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
+	zassert_equal(ZF_WIRELESS_WIFI, zf_settings_boot_radios());
 }
 
-ZTEST(settings, test_discard_reports_invalid_or_unreadable_flash_and_loads_defaults)
+ZTEST(settings, test_reload_reports_invalid_or_unreadable_flash_and_loads_defaults)
 {
 	save_valid_record();
 	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
 	read_result = -EIO;
-	zassert_equal(-EIO, zf_settings_discard());
+	zassert_equal(-EIO, zf_settings_load());
 	assert_defaults();
 
 	read_result = 0;
 	flash[0] = 0;
-	zassert_equal(-EBADMSG, zf_settings_discard());
+	zassert_equal(-EBADMSG, zf_settings_load());
 	assert_defaults();
 }
 
@@ -421,8 +429,8 @@ ZTEST(settings, test_corrupted_crc_loads_defaults)
 {
 	save_valid_record();
 	flash[144] ^= 1u;
-	zf_settings_load();
-	zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source());
+	zf_test_settings_reboot();
+	zassert_equal(-EBADMSG, zf_settings_load());
 	assert_defaults();
 }
 
@@ -454,8 +462,8 @@ ZTEST(settings, test_invalid_fields_with_valid_crc_load_defaults)
 		save_valid_record();
 		flash[cases[i].offset] = cases[i].value;
 		reseal();
-		zf_settings_load();
-		zassert_equal(ZF_SETTINGS_INVALID, zf_settings_boot_source(), "invalid field accepted");
+		zf_test_settings_reboot();
+		zassert_equal(-EBADMSG, zf_settings_load(), "invalid field accepted");
 		assert_defaults();
 	}
 }

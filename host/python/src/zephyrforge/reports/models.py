@@ -34,8 +34,6 @@ class SupportedHardwareIdentity(TypedDict):
     ram_total_bytes: int
     ram_reserved_bytes: int
     memory_report_supported: bool
-    settings_health_supported: bool
-    boot_settings_source: str | None
     psram_total_bytes: int | None
     psram_reserved_bytes: int | None
     flash_total_bytes: int | None

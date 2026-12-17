@@ -41,9 +41,9 @@ Pico or STM32 hardware.
 ## RAM copy lifecycle
 
 The settings service keeps one mutable RAM copy and a small boot snapshot of the clock and radio policy that this
-firmware applied. Setters update the mutable copy directly. `zf_settings_discard()` reloads it from flash;
-`zf_settings_save()` writes it. The boot snapshot remains unchanged until the next boot. It is policy, not proof that
-clock or radio initialization succeeded.
+firmware applied. Setters update the mutable copy directly. `zf_settings_load()` reloads it from flash, discarding
+unsaved changes; `zf_settings_save()` writes it. The boot snapshot remains unchanged until the next boot. It is
+policy, not proof that clock or radio initialization succeeded.
 
 ```mermaid
 stateDiagram-v2
@@ -51,7 +51,7 @@ stateDiagram-v2
     Defaults --> Loaded: boot reads and validates flash
     Loaded --> Changed: setter accepts a value
     Changed --> Changed: further setters
-    Changed --> Loaded: discard reloads flash
+    Changed --> Loaded: load reloads flash
     Changed --> Saved: save writes and verifies flash
     Changed --> Defaults: accepted save fails
 ```
@@ -88,16 +88,14 @@ they show defaults, even if a valid older record remains on flash. A report alon
 Boot reads and validates the record before any settings consumer starts. Later consumers use the same RAM copies;
 the [architecture reference](../development/architecture.md#lifecycle-and-failure-handling) defines startup order.
 
-`zf_settings_load()` reads 148 bytes from the partition start. Read failure loads defaults with source
-`READ_ERROR`; an erased record loads defaults with source `DEFAULTS`, a non-erased invalid record loads defaults
-with source `INVALID`, and a valid record uses source `SAVED`. Defaults include no credentials.
-USB Feature `14` reports the boot-time source; a later successful save does not change that boot observation.
+`zf_settings_load()` reads 148 bytes from the partition start. Erased, invalid or unreadable records load defaults,
+which include no credentials. Invalid records and read failures return an error and are logged at boot.
 
 A record is valid only if all of these hold: magic `EFCF`, version `1`, size `148`, matching CRC-32, clock profile
 `0`–`3`, a zero byte 9, no unknown service bits, legacy byte 11 at most `3`, SSID length at most 32 with zero padding,
 an empty or 8–63 byte NUL-terminated passphrase with zero padding, zero reserved bits, and a zero key whenever the
 key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NOT write flash. An erased partition
-(`0xFF`) loads defaults. `zf_settings_boot_source()` reports which case occurred at boot.
+(`0xFF`) loads defaults.
 
 ## Saving
 
@@ -234,15 +232,14 @@ throughput and can increase radio latency.
 
 ## Using the API
 
-The settings API provides explicit boot load, direct RAM updates, save, reload-on-discard and next-boot snapshot
-operations.
-Call `zf_settings_load()` once during boot before settings consumers start.
+The settings API provides load, direct RAM updates, save and boot snapshot operations.
+Call `zf_settings_load()` during boot before settings consumers start; later calls reload the cache.
 Later callers MUST acquire the application lock for mutable-cache getters and setters and check each setter's boolean
 result, including `zf_settings_reset_defaults()`. Boot getters may be read without the lock after initialization.
-Call save and discard without holding the lock, in a thread where blocking is permitted. Both serialize cache access
-and release the lock for flash I/O. Discard replaces the RAM copy with the validated record, or defaults if the
-record cannot be read or validated, and returns an error for those failures or a concurrent save. Flash records are
-validated on every load, including discard, so invalid data is never applied to the live cache. A failed flash write
+Call save and load without holding the lock, in a thread where blocking is permitted. Both serialize cache access
+and release the lock for flash I/O. Load replaces the RAM copy with the validated record, or defaults if the
+record cannot be read or validated, and returns an error for those failures or concurrent flash I/O. Flash records are
+validated on every load, so invalid data is never applied to the live cache. A failed flash write
 leaves defaults in RAM.
 The low-level save API does not schedule reboot; the control dispatcher schedules reboot after every accepted save
 attempt, whether writing succeeds or fails. A save that succeeds but cannot schedule reboot reports Failed/detail `31`;

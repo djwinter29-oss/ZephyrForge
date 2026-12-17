@@ -6,7 +6,7 @@
 - Reports: [identity](#report-id-1-device-identity--capabilities), [configuration](#report-id-2-board-configuration),
   [telemetry](#report-id-3-board-telemetry), [storage](#report-id-10-storage-status),
   [benchmark](#report-id-11-storage-benchmark-status), [wireless](#report-id-12-wireless-status),
-  [memory](#report-id-13-module-memory-inventory), [settings health](#report-id-14-boot-settings-health)
+  [memory](#report-id-13-module-memory-inventory)
 - Control: [request and opcodes](#set-request), [wireless](#wireless-command-rules), [result](#get-result),
   [resource arbitration](#resource-arbitration)
 - [Implement polling and validation](#host-polling-and-validation)
@@ -68,10 +68,10 @@ the interface but do not replace validation of its product ID, report version, l
 | `11` | [Storage benchmark status](#report-id-11-storage-benchmark-status), optional | Input, read-only | Device publishes / host reads | 32 |
 | `12` | [Wireless status](#report-id-12-wireless-status) | Feature, read-only | Host reads | 48 |
 | `13` | [Module memory inventory](#report-id-13-module-memory-inventory) | Feature, read-only | Host reads | 16 |
-| `14` | [Boot settings health](#report-id-14-boot-settings-health) | Feature, read-only | Host reads | 2 |
 | `20` | [Control command & result](#report-id-20-control-command--result) | Feature, read/write | Host writes/reads | 68 |
 
-Report `0` is unused; unassigned IDs have no payload or padding. Feature `20` is the only writable report.
+Report `0` is unused; Report ID `14` is reserved for a removed legacy feature. Unassigned IDs have no payload or
+padding. Feature `20` is the only writable report.
 Read-only status does not perform an action. GET never repeats an operation, consumes a result or clears it.
 Control completion acknowledges validation, completion or admission; Feature `12` reports later Wi-Fi test and
 scan state. MSC handoff and benchmarking use USB-only commands.
@@ -106,7 +106,6 @@ All current report layouts use version `1`, independently of firmware semantic v
 
 Monitor Report `11` only when capability bit 5 is set; it is absent otherwise.
 Read Feature `13` only when identity extension bit 0 advertises memory inventory.
-Read Feature `14` only when identity extension bit 1 advertises boot settings health.
 
 ## Report ID 1: Device identity & capabilities
 
@@ -122,7 +121,7 @@ Read after connection. Identity and capabilities remain stable for that boot.
 | 13 | 1 | `firmware_patch` | Firmware semantic-version patch |
 | 14 | 1 | `mcu` | `1` RP2040, `2` RP2350, `3` ESP32-S3, `4` retired, reserved; never reused, `5` STM32F411, `6` STM32H753 |
 | 15 | 1 | `board_model` | `0` unspecified; `1`-`8` per [board models](#board-models) |
-| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13`, bit 1 Report `14` |
+| 16 | 1 | `capabilities_extension` | Capability bits 8-15; bit 0 advertises Report `13`; bit 1 is reserved |
 | 17 | 1 | `capabilities` | Static capabilities and selected storage transport |
 | 18 | 4 | `ram_total_bytes` | Internal SRAM covered by reservation accounting, not free memory or PSRAM |
 | 22 | 4 | `ram_reserved_bytes` | Statically linked/reserved internal SRAM |
@@ -169,10 +168,10 @@ Exactly one storage capability is set in SD-enabled images; both bits are clear 
 Capability bit 6 independently advertises USB mass-storage ownership control; it is clear when MSC is omitted or
 its USB disk could not register at boot, in which case USB HID management continues without mass storage.
 Custom builds clear wireless bit 7 when both radios are omitted; Report `2` masks next-boot radio flags to services
-built into the image. Identity `capabilities_extension` bits 0 and 1 advertise Reports `13` and `14`; other bits are
-reserved.
-Hosts also accept older firmware without RGB or memory inventory. Unassigned extension bits MUST be transmitted
-as zero and ignored by hosts. Firmware version is diagnostic information, not a substitute for capabilities.
+built into the image. Identity `capabilities_extension` bit 0 advertises Report `13`; other bits are reserved.
+Hosts also accept older firmware without RGB or memory inventory. Reserved extension bit 1 was used by the legacy
+Report `14`; current hosts ignore it. Unassigned extension bits MUST be transmitted as zero and ignored by hosts.
+Firmware version is diagnostic information, not a substitute for capabilities.
 Hosts MUST NOT offer LED, settings-save, MSC or wireless operations whose capability bit is clear. Older images that
 advertise MSC only through Report `2` board flag bit 6 cannot be distinguished reliably from an MSC registration
 failure and are therefore not offered MSC control by current hosts.
@@ -510,19 +509,6 @@ settings capacity. The ESP32-S3 has no on-chip flash: N16R8 module flash is exte
 The Pico boards have no PSRAM; their flash capacity comes from the JEDEC ID of the board's external QSPI flash.
 STM32 boards have no PSRAM; internal flash capacity comes from the factory size register.
 
-## Report ID 14: Boot settings health
-
-When identity extension bit 1 is set, Feature `14` reports the outcome of loading settings at this boot:
-
-| Offset | Size | Meaning |
-| ---: | ---: | --- |
-| 0 | 1 | Layout version `1` |
-| 1 | 1 | `1` erased/defaults, `2` valid saved record, `3` flash read failed/defaults, `4` invalid record/defaults |
-
-Hosts MUST reject unknown values and MUST show unavailable for firmware that does not advertise this report.
-The source is a boot-time observation, not the current flash contents after a later save. It contains no credentials.
-See [boot settings](boot-settings.md) for recovery and persistence limits.
-
 ## Report ID 20: Control command & result
 
 Feature `20` carries reboot, MSC ownership, settings-save, credential-staging, Wi-Fi test and scan commands.
@@ -781,7 +767,7 @@ save attempt tries to schedule reset, even when saving fails. Failed/detail `32`
 was scheduled; boot will load any valid record still present, otherwise defaults. Failed/detail `31` means the save
 succeeded but reset scheduling failed. If both saving and scheduling reset fail, the result is Failed/detail `0`.
 Hosts MUST reconcile settings after a failed or uncertain save and MUST NOT replay opcode `5` automatically. See
-[boot settings](boot-settings.md#saving) for durability and boot-source limitations.
+[boot settings](boot-settings.md#saving) for durability limitations.
 For opcode `2`, Completed means reset was scheduled, not that the host observed reboot.
 After a scheduled opcode `2` or `5` until reset, reset-blocked commands return Busy/detail `29`. Arguments and
 confirmation are still validated first. Read-only reports remain available during the write and after scheduling
