@@ -187,7 +187,7 @@ static void discard_settings(void *a, void *b, void *c)
 
 static uint8_t control(uint8_t opcode, uint8_t argument, uint8_t flags)
 {
-	uint8_t request[ZF_CONTROL_SIZE] = {1, 7};
+	uint8_t request[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 7};
 	uint8_t result[ZF_CONTROL_SIZE];
 
 	request[2] = opcode;
@@ -297,7 +297,7 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_equal(result_status(), ZF_STATUS_PENDING);
-	uint8_t usb_request[ZF_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
+	uint8_t usb_request[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 8, ZF_OP_REBOOT, 1};
 
 	zf_app_lock();
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));

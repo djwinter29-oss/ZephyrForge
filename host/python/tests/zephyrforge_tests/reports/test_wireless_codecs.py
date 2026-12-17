@@ -14,6 +14,20 @@ from zephyrforge_tests.support.wireless_fixtures import BOARD, result, settings,
 
 
 class WirelessReportCodecTests(unittest.TestCase):
+    def test_credential_driven_save_and_key_lengths(self):
+        board = {**BOARD, "system_clock_mhz": 0}
+        command = build_settings_command_report(board, 7, commit=True)
+        self.assertEqual(command[:5], bytes((20, 2, 7, 5, 0)))
+        self.assertEqual(command[5:], bytes(64))
+        for raw in (b"", b"\x00", b"\x00\xff" * 31 + b"\x00"):
+            command = build_wireless_command_report(1, 8, value=raw.hex())
+            self.assertEqual(command[5], len(raw))
+            self.assertEqual(command[6:6 + len(raw)], raw)
+        with self.assertRaises(ValueError):
+            build_wireless_command_report(1, 8, value="aa" * 64)
+        with self.assertRaises(ValueError):
+            build_wireless_command_report(1, 8, value="a")
+
     def test_exact_status_layout_and_opaque_ssid(self):
         raw = b"Wi\0\xff\n" + "網".encode()
         parsed = parse_wireless_status_report(status(ssid=raw))
@@ -28,7 +42,7 @@ class WirelessReportCodecTests(unittest.TestCase):
         self.assertNotIn("age_ms", parsed)
         self.assertNotIn("rssi", parsed)
         command = build_wireless_command_report(9, 6, value=bytes.fromhex(parsed["ssid_hex"]))
-        self.assertEqual(command[:6], bytes((20, 1, 9, 6, 0, len(raw))))
+        self.assertEqual(command[:6], bytes((20, 2, 9, 6, 0, len(raw))))
         self.assertEqual(command[6:6 + len(raw)], raw)
         self.assertEqual(len(command), 69)
         self.assertEqual(parse_wireless_status_report(status(ssid=b"a" * 32))["ssid_hex"], "61" * 32)
@@ -57,7 +71,7 @@ class WirelessReportCodecTests(unittest.TestCase):
         for kwargs in (
             {"wifi": 7}, {"wifi": 4}, {"scan": 1}, {"count": 1},
             {"scan": 1, "generation": 1, "count": 1}, {"scan": 2, "generation": 1, "count": 19},
-            {"flags": 0x13, "staged": 8}, {"staged": 1}, {"flags": 0x13, "staged": 1},
+            {"staged": 8}, {"flags": 0x13, "staged": 8}, {"staged": 1}, {"flags": 0x13, "staged": 1},
             {"flags": 0x83}, {"flags": 5}, {"staged": 16},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
@@ -69,7 +83,6 @@ class WirelessReportCodecTests(unittest.TestCase):
                 parse_wireless_status_report(report)
         clear = parse_wireless_status_report(status(flags=0x33, staged=3))
         self.assertTrue(clear["ssid_staged"] and clear["password_staged"])
-        self.assertEqual(parse_wireless_status_report(status(staged=8))["staged_state"], 8)
 
     def test_staging_limits_and_save_switch_mask(self):
         for opcode, value, size in ((6, b"x" * 32, 32), (6, "", 0), (7, "", 0),

@@ -122,7 +122,6 @@ class WirelessStagedFlags(IntFlag):
     SSID = 1 << 0
     PASSWORD = 1 << 1
     KEY = 1 << 2
-    TESTED_PAIR = 1 << 3
 
 
 class WifiTestDetail(IntEnum):
@@ -180,6 +179,8 @@ SELF_TEST_INPUT_SIZE = SELF_TEST_PAYLOAD_SIZE + 1
 CONTROL_FEATURE_SIZE = CONTROL_PAYLOAD_SIZE + 1
 
 REPORT_VERSION = 1
+WIRELESS_REPORT_VERSION = 2
+CONTROL_REPORT_VERSION = 2
 
 MCU_NAMES = {1: "RP2040", 2: "RP2350", 3: "ESP32-S3", 4: "ESP32-C6", 5: "STM32F411", 6: "STM32H753"}
 
@@ -289,7 +290,7 @@ for _opcode in tuple(ControlOpcode)[5:]:
     OPCODE_STATUSES[_opcode] = {CONTROL_COMPLETED, CONTROL_INVALID, CONTROL_UNSUPPORTED, CONTROL_FAILED}
     if _opcode != ControlOpcode.TCP_PROOF:
         OPCODE_STATUSES[_opcode].add(CONTROL_BUSY)
-    if _opcode in (ControlOpcode.WIFI_TEST, ControlOpcode.WIFI_SCAN):
+    if _opcode in (ControlOpcode.WIFI_TEST, ControlOpcode.WIFI_CANCEL, ControlOpcode.WIFI_SCAN):
         OPCODE_STATUSES[_opcode].add(CONTROL_PENDING)
 
 def report_bytes(report: bytes | bytearray | list[int]) -> bytes:

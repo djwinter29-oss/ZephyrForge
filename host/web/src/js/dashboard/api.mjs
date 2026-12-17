@@ -239,11 +239,11 @@ export function wirelessConfiguration(wireless) {
 
 /** Validate the host-confirmed identity and lifetime of a successfully tested candidate.
  * @param {unknown} result
- * @returns {{remaining_seconds: number, test_generation: number, test_id: string, ipv4?: string}}
+ * @returns {{remaining_seconds: number | null, test_generation: number, test_id: string, ipv4?: string}}
  */
 export function testedWireless(result) {
-  if (!isObject(result) || typeof result.remaining_seconds !== "number"
-    || !Number.isInteger(result.remaining_seconds) || result.remaining_seconds < 1 || result.remaining_seconds > 600
+  if (!isObject(result) || result.remaining_seconds !== null && (typeof result.remaining_seconds !== "number"
+    || !Number.isInteger(result.remaining_seconds) || result.remaining_seconds < 1 || result.remaining_seconds > 600)
     || typeof result.test_generation !== "number" || !Number.isInteger(result.test_generation)
     || result.test_generation < 1 || result.test_generation > 255
     || typeof result.test_id !== "string" || !/^[0-9a-f]{32}$/.test(result.test_id)

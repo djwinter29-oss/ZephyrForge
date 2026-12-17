@@ -34,8 +34,8 @@ advertising-data limit; an oversized name fails the build.
 
 The public service does not initiate pairing, require encryption, or authenticate clients. Anyone nearby can
 observe the advertised name and read the public characteristics. Do not treat the name or serial as a secret or
-an authenticated identity. Bluetooth can be disabled through the saved radio switch over USB.
+an authenticated identity. Bluetooth can be disabled by clearing its saved credential over USB.
 
-Older settings records may contain a legacy Control key; it is retained for record and USB compatibility but is
-not used by Bluetooth. See [boot settings](boot-settings.md#record-format). Future BLE management would require
-LE Secure Connections encryption and appropriate command authorization; the current firmware offers none.
+Bluetooth starts at boot when a credential is present, but the current public service does not use it to authenticate
+clients. See [boot settings](boot-settings.md#record-format). Future BLE management must require LE Secure Connections
+encryption and Control-key authorization; the current firmware offers neither.

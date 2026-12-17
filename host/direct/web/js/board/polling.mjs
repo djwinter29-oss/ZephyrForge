@@ -9,7 +9,7 @@ import {
   decodeBenchmarkReport, decodeStorageReport, decodeTelemetryReport, decodeWireless,
 } from "../protocol/codec.mjs";
 import {
-  CAP, OP, REPORT, REPORT_LIFETIME_MS, SCAN_STATE, STAGED_EXPIRED, WIFI_STATE,
+  CAP, OP, REPORT, REPORT_LIFETIME_MS, SCAN_STATE, WIFI_STATE,
 } from "../protocol/constants.mjs";
 import { OPCODES } from "../protocol/opcodes.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
@@ -85,12 +85,11 @@ export function wirelessLifecycleOutcome(status, pending) {
     if (status.scan_state === SCAN_STATE.COMPLETE) return { kind: "completed", result: status };
   } else {
     if (status.test_generation !== pending.generation) throw new BoardError(REASON.TEST_GENERATION_CHANGED);
-    if (status.state === WIFI_STATE.TEST_FAILED || status.staged_state & STAGED_EXPIRED) {
+    if (status.state === WIFI_STATE.TEST_FAILED) {
       return { kind: "failed", error: new BoardError(REASON.TEST_FAILED, status.detail || null) };
     }
     if (status.state === WIFI_STATE.TEST_JOINED && status.pair_tested) {
-      // No lifetime is transmitted; the board starts a 600 s window on success. Subtract polling latency.
-      return { kind: "completed", result: { ...status, remaining_seconds: 599 } };
+      return { kind: "completed", result: { ...status, remaining_seconds: null } };
     }
   }
   return null;

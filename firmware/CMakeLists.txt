@@ -126,7 +126,6 @@ target_sources(app PRIVATE
   src/app/runtime.c
   src/platform/board.c
   src/management/control.c
-  src/management/credential_stage.c
   src/protocol/report_codec.c
   src/management/report_builder.c
   src/settings/settings.c

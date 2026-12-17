@@ -17,7 +17,7 @@ const PENDING_OPERATION_KEY = "zephyrforge.direct.pending-operation";
 /**
  * @typedef {{flags?: number, args?: ArrayLike<number>, signal?: AbortSignal,
  *   lifecycle?: import("../state/reducer.mjs").WirelessLifecycle,
- *   commitMask?: number, workflow?: symbol}} CommandOptions
+ *   commitMask?: number, settings?: import("../protocol/opcodes.mjs").Settings, workflow?: symbol}} CommandOptions
  * @typedef {Pick<Storage, "getItem" | "setItem" | "removeItem">} PendingStore
  */
 /** @param {unknown} value @returns {value is string} */

@@ -264,7 +264,7 @@ internal sealed class DeviceMonitor : BackgroundService, IDeviceMonitor
                 PublishCommandResult(result.ControlResult);
             }
             var control = result.ControlResult is { } controlResult
-                ? new ControlResultResponse(HidProtocol.ReportVersion, controlResult.TransactionId,
+                ? new ControlResultResponse(HidProtocol.ControlReportVersion, controlResult.TransactionId,
                     (byte)controlResult.Opcode, (byte)controlResult.Status,
                     controlResult.Status.ToString().ToLowerInvariant(), (byte)controlResult.ErrorReason,
                     controlResult.ErrorReason.ToString().ToLowerInvariant(),

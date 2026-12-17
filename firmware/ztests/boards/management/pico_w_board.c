@@ -3,7 +3,6 @@
 #include "settings/settings.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
-#include "management/credential_stage.h"
 #include "../../settings_work_fake.h"
 #include <zephyr/storage/flash_map.h>
 #include "fakes.h"
@@ -83,7 +82,7 @@ ZTEST(pico_w_board, test_w_board_advertises_wifi_and_settings_without_ble_or_led
 
 ZTEST(pico_w_board, test_w_board_admits_wifi_scans_but_rejects_key_staging)
 {
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, 1, ZF_OP_SCAN};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 1, ZF_OP_SCAN};
 	uint8_t result[ZF_CONTROL_SIZE];
 
 	expected_scans = 1;
@@ -105,7 +104,7 @@ ZTEST(pico_w_board, test_w_board_admits_wifi_scans_but_rejects_key_staging)
 
 ZTEST(pico_w_board, test_w_board_accepts_settings_save)
 {
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, 1, ZF_OP_SAVE};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 1, ZF_OP_SAVE};
 	uint8_t result[ZF_CONTROL_SIZE];
 
 	expected_reboots = 1;

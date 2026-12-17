@@ -130,7 +130,8 @@ export function bindWirelessForm({
       select(id).value = radioOn(id) ? "1" : "0";
   };
   const remainingTestSeconds = () => wifiStage
-    ? Math.max(0, wifiStage.remaining_seconds - Math.floor((performance.now() - wifiStage.tested_at) / 1000)) : 0;
+    ? wifiStage.remaining_seconds === null ? 0
+      : Math.max(0, wifiStage.remaining_seconds - Math.floor((performance.now() - wifiStage.tested_at) / 1000)) : 0;
   /** @returns {WirelessPolicyState} */
   const policyState = () => ({
     status, draft, ssid, password, configurationConflict, foreignStage, awaitingPair,
@@ -178,7 +179,8 @@ export function bindWirelessForm({
       : available && !persistent ? "Wi-Fi scans and tests are temporary; settings saving and Bluetooth are unavailable."
       : available ? saveBlockReason() ?? (stagedWifi
         ? expiredTest ? `Wi-Fi test for “${stagedSsid}” expired; test the network again before saving.`
-          : seconds <= 60 ? `Wi-Fi test for “${stagedSsid}” expires in less than one minute. `
+          : wifiStage?.remaining_seconds !== null && seconds <= 60
+            ? `Wi-Fi test for “${stagedSsid}” expires in less than one minute. `
             + "Save now or test the network again."
             : `Wi-Fi “${stagedSsid}” tested and ready to save.`
         : !ready() ? readinessMessage() ?? "" : "") : "";
@@ -188,7 +190,7 @@ export function bindWirelessForm({
       ? readinessMessage() ?? "" : "";
     setStatus("wifi-readiness", readiness);
     el("wifi-readiness").hidden = !readiness;
-    const countdown = stagedWifi
+    const countdown = stagedWifi && wifiStage?.remaining_seconds !== null
       ? expiredTest ? "Test expired; test the network again."
         : `Test expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`
       : "";
@@ -411,13 +413,15 @@ export function bindWirelessForm({
         remaining_seconds: result.remaining_seconds, test_generation: result.test_generation, test_id: result.test_id };
       foreignStage = false;
       clearInterval(stagedTimer ?? undefined);
-      stagedTimer = setInterval(() => {
-        refresh();
-        if (!wirelessTestExpired(policyState())) return;
-        clearInterval(stagedTimer ?? undefined);
-        stagedTimer = null;
-        changed();
-      }, 1000);
+      if (result.remaining_seconds !== null) {
+        stagedTimer = setInterval(() => {
+          refresh();
+          if (!wirelessTestExpired(policyState())) return;
+          clearInterval(stagedTimer ?? undefined);
+          stagedTimer = null;
+          changed();
+        }, 1000);
+      }
       wifiEdited = false;
       enableRadio("settings-wifi");
       clearWifiInputs();

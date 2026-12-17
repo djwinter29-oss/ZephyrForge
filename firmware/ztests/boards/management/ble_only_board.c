@@ -2,7 +2,6 @@
 #include "management/control.h"
 #include "settings/settings.h"
 #include "protocol/report_codec.h"
-#include "management/credential_stage.h"
 #include "../../settings_work_fake.h"
 #include <zephyr/storage/flash_map.h>
 #include "fakes.h"
@@ -72,7 +71,7 @@ static const uint8_t *usb(uint8_t opcode, const uint8_t *args, size_t args_size)
 {
 	static uint8_t result[ZF_CONTROL_SIZE];
 	static uint8_t transaction;
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, ++transaction, opcode, 0};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, ++transaction, opcode, 0};
 
 	if (args_size) {
 		memcpy(payload + 4, args, args_size);

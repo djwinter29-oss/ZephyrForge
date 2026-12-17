@@ -250,8 +250,8 @@ reconnect after reboot to see what boot loaded.
 | 0 | Card detect configured | Set with storage | Set with storage |
 | 1 | RGB LED data GPIO allocated | Set | Clear |
 | 2 | Monitor UART enabled | Set | Set |
-| 3 | Wi-Fi enabled for next boot | Saved switch | Saved switch on W boards; clear on non-W |
-| 4 | BLE enabled for next boot | Saved switch | Clear |
+| 3 | Wi-Fi configured for next boot | SSID present | SSID present on W boards; clear on non-W |
+| 4 | BLE configured for next boot | Bluetooth credential present | Clear |
 | 5 | Reserved | Clear | Clear |
 | 6 | Native USB MSC with explicit ownership handoff | Set when MSC is available | Set when MSC is available |
 | 7 | Reserved | Zero | Zero |
@@ -273,7 +273,7 @@ An enabled UART requires its index and both pins;
 TX/RX MUST both be assigned or both unavailable. Native four-bit SDMMC requires all six storage pins assigned.
 SPI requires its first four pins assigned and its final two slots unassigned.
 
-Wi-Fi and BLE switches default on and represent next-boot policy, not current link state.
+Credential presence represents next-boot policy, not current link state. Defaults contain no credentials.
 Without wireless capability, flag bits 3 and 4 MUST be clear.
 Hosts MUST reject unsupported legacy clock values and inconsistent flags/pins. Report `3` carries the running CPU
 clock; Report `10` carries storage status. The SD profile does not promise a clock rate or performance.
@@ -436,11 +436,11 @@ and key configuration reflect the current settings cache, not necessarily a veri
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
-| 0 | 1 | `version` | Layout version, `1` |
+| 0 | 1 | `version` | Layout version, `2` |
 | 1 | 1 | `wifi_state` | `0` off; `1` connecting; `2` connected; `3` failed; `4` testing/joining; `5` test joined; `6` test failed |
 | 2 | 1 | `detail` | Wi-Fi/test detail enum below |
 | 3 | 1 | `ble_state` | `0` off; `1` advertising; `2` connected |
-| 4 | 1 | `flags` | Bit 0 network configured in cache; bit 1 Control key in cache; bits 2-3 zero; bit 4 SSID staged; bit 5 password staged; bit 6 key staged; bit 7 pair tested |
+| 4 | 1 | `flags` | Bit 0 network configured in cache; bit 1 Control key in cache; bits 2-3 zero; bits 4-6 identify edited SSID, password and key; bit 7 pair tested |
 | 5 | 4 | `ipv4` | Display-order/network-order octets `a.b.c.d`; zero when no connected link |
 | 9 | 1 | `ssid_length` | `0`-`32` bytes |
 | 10 | 32 | `ssid` | Raw active/retained test SSID, otherwise cached SSID; zero-padded |
@@ -448,7 +448,7 @@ and key configuration reflect the current settings cache, not necessarily a veri
 | 43 | 2 | `scan_generation` | Generation of current scan; zero before any scan |
 | 45 | 1 | `scan_count` | `0`-`18`; zero until complete |
 | 46 | 1 | `test_generation` | Zero before a test; then `1`-`255`, skipping zero on wrap |
-| 47 | 1 | `staged_state` | Bit 0 empty SSID; bit 1 empty password; bit 2 empty key; bit 3 staging expired; bits 4-7 zero |
+| 47 | 1 | `staged_state` | Bit 0 edited SSID empty; bit 1 edited password empty; bit 2 edited key empty; bits 3-7 zero |
 | **Total** | **48** | | **49 bytes including report ID** |
 
 Wi-Fi detail values: `0` no reason supplied; `1` interface/radio initialization unavailable;
@@ -460,11 +460,10 @@ no Wi-Fi detail takes precedence. This is not a dedicated BLE error field.
 Hosts MUST interpret state and detail together; detail `0` does not make a Failed state successful.
 
 Bits 2-3 of `flags` are zero.
-Staged flags expose candidate presence and test validity, never passwords or keys.
-An empty SSID implicitly stages an empty password, setting bits 4 and 5.
-`staged_state` bits 0-2 are meaningful only with the matching staged flags.
-When expired bit 3 is set, staged flags 4-7 are clear.
-Pair-tested bit 7 applies to the exact unexpired Wi-Fi pair, not the Control key.
+Edit flags expose field changes and test validity, never passwords or keys.
+An empty SSID also clears the password, setting bits 4 and 5.
+`staged_state` bits 0-2 are meaningful only with the matching edit flags.
+Pair-tested bit 7 applies to the current Wi-Fi pair, not the Control key.
 Saving without testing remains allowed.
 
 Each admitted test advances its nonzero generation, including an immediate test failure.
@@ -524,7 +523,7 @@ SET submits one typed operation; GET returns the latest USB result. Both payload
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
-| 0 | 1 | `version` | Layout version, `1` |
+| 0 | 1 | `version` | Layout version, `2` |
 | 1 | 1 | `transaction_id` | Host-chosen nonzero ID, echoed by GET |
 | 2 | 1 | `opcode` | Assigned operation below |
 | 3 | 1 | `flags` | Opcode-specific; unspecified bits zero |
@@ -539,24 +538,22 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 | `2` | Reboot | Bit 0 confirmation required; other bits zero | All zero |
 | `3` | USB MSC ownership | Enable: `0`; return: bit 0 eject confirmation required | Byte 0: `1` USB, `0` firmware; bytes 1-63 zero |
 | `4` | Optional storage benchmark | `0` | Byte 0 action: `1` start, `0` cancel; bytes 1-4 LE32 size MiB; bytes 5-63 zero |
-| `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-2 zero; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; bytes 4-63 zero |
-| `6` | Stage Wi-Fi SSID | `0` | Byte 0 length; bytes 1-32 raw SSID, length 1-32; remaining bytes zero. Length `0` clears network/password |
-| `7` | Stage Wi-Fi password | `0` | Byte 0 length; bytes 1-63 printable ASCII; remaining bytes zero. Length `0` selects open network, otherwise 8-63 |
-| `8` | Stage legacy Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key. Retained for compatibility; Bluetooth does not use it |
+| `5` | Save settings and reboot | `0`; bit 1 accepted for compatibility; bit 0 returns Unsupported/error `4` | All zero |
+| `6` | Set cached Wi-Fi SSID | `0` | Byte 0 length; bytes 1-32 raw SSID, length 1-32; remaining bytes zero. Length `0` clears network/password |
+| `7` | Set cached Wi-Fi password | `0` | Byte 0 length; bytes 1-63 printable ASCII; remaining bytes zero. Length `0` selects open network, otherwise 8-63 |
+| `8` | Set cached Bluetooth credential | `0` | Byte 0 length; bytes 1-63 raw credential, length 0-63; remaining bytes zero. Length `0` clears it. Current Bluetooth does not use it for authentication |
 | `9` | Test Wi-Fi | `0` | All zero |
-| `10` | Cancel test and discard staging | `0` | All zero |
+| `10` | Cancel test and discard all unsaved settings | `0` | All zero |
 | `11` | Start Wi-Fi scan | `0` | All zero |
 | `12` | Read Wi-Fi scan entry | `0` | Byte 0 index; bytes 1-2 scan generation; bytes 3-63 zero |
 | `13` | Reserved | - | Unsupported/error `4` |
 | Other | Unassigned | - | Unsupported/error `7` |
 
-Reboot requires explicit confirmation and discards staged wireless values and any expiry marker.
-Hosts SHOULD warn when Feature `12` indicates staging or expiry.
-Opcode `5` rejects nonzero legacy clock bytes with Invalid/error `3`, before saving or rebooting.
-Bits for radios omitted from the image must be zero; setting them returns Invalid/error `3`.
-Their saved policy is preserved for a later image that includes them. Save results include only built radios,
-matching Report `2`.
-Switch bit 2 is invalid. Bit 0 returns Unsupported/error `4` before other save-argument validation.
+Reboot requires explicit confirmation and discards unsaved changes.
+Hosts SHOULD warn when Feature `12` indicates edits.
+Opcode `5` rejects nonzero arguments before saving or rebooting. Credentials for radios omitted from the image are
+preserved for a later image that includes them. Save results include only built radios, matching Report `2`.
+Flag bit 0 returns Unsupported/error `4` before other save-argument validation.
 A 64-character hexadecimal raw Wi-Fi PSK is not supported.
 
 ### MSC command rules
@@ -595,49 +592,37 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 ### Wireless command rules
 
-Credential staging, test and scan are USB-only.
+Credential edits, test and scan are USB-only.
 Wireless capability does not imply that either radio is currently enabled or connected.
 The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
 
-Opcodes `6`-`8` stage values in RAM; they do not write flash or reboot.
-Opcode `5` flag bit 1 commits staged wireless values with board settings in one save; every accepted save attempts
-to write and verify the record.
-If unexpired staged values exist and bit 1 is clear, saving is Invalid/error `3`, detail `27`.
-If bit 1 is set after expiry, saving is Invalid with detail `20`; if no staging or expiry marker exists, detail `21`.
-With only an expiry marker and bit 1 clear, a successful settings-only save clears the marker and schedules reboot.
+Opcodes `6`-`8` edit the settings cache immediately; they do not write flash or reboot.
+Every accepted opcode `5` writes and verifies the current cache. Its legacy bit 1 is ignored; new hosts send zero.
 Refresh Features `2` and `12` after reconnection.
 
-Staged secrets are wiped after commit, by opcode `10`, on reboot or after their ten-minute lifetime.
-Expiry retains only a non-secret marker until the next staging command, opcode `10`, a successful save or reboot.
-Staging an empty SSID also stages an empty password.
+Changing the SSID clears the previous password. A changed nonempty SSID requires an explicit password command
+before test or save; an empty password selects an open network. An empty SSID clears the password.
+A nonempty password requires a nonempty SSID. Testing with no Wi-Fi edit is Invalid/detail `21`.
+Edits during a test are Busy/detail `25`; edits during a scan are permitted.
+Changing either Wi-Fi field invalidates the successful test; changing the Bluetooth credential does not.
+Edits have no expiry. Saving without testing is permitted.
+Automatic saved-network retries wait until Wi-Fi edits are saved or discarded.
 
-Testing MUST NOT combine a new SSID with the saved password. If a staged SSID differs from the saved SSID,
-a password MUST also be staged; zero length explicitly selects an open network.
-Forgetting the network with an empty SSID is exempt. The saved password may be used only when the target SSID
-matches byte-for-byte; a password-only update uses the saved SSID.
-Testing an unchanged saved pair with no staged Wi-Fi candidate is Invalid with detail `21`.
-Staging during a test is Busy with detail `25`; staging during a scan is permitted and does not affect the scan.
-Restaging either Wi-Fi field invalidates the successful test for that pair.
-
-Staged values expire ten minutes after the last staging command.
-A successful test restarts the ten-minute save window. Expiry wipes secrets, invalidates test validity,
-disconnects an active candidate link and returns to saved-network policy.
-Opcode `5` with commit and opcode `9` report expiry with detail `20`.
-Saving without testing is permitted.
-
-Opcode `10` cancels a test, discards all staging and expiry, and returns to saved-network policy.
+Opcode `10` cancels a test and reloads the flash record, discarding all unsaved settings.
+Reload runs asynchronously and may return Pending. A read or validation failure returns Failed and loads defaults;
+hosts MUST report the failure rather than claiming the previous credentials were restored.
 If a candidate connection is still being processed by the driver, a replacement test is Busy until its disconnect
 is confirmed by a successful disconnect result or a driver-status check; ambiguous results are reconciled before
 admission resumes. A delayed connection event is accepted only when the interface is connected and has a current
 IPv4 address.
-During a scan it discards staging but leaves the scan running.
+During a scan it leaves the scan running.
 Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the
 18 strongest unique SSIDs. A failed scan publishes zero results. If a scan times out before the driver reports
 completion, another scan remains Busy until that completion arrives, so a delayed result cannot complete a newer scan.
 If the driver never reports completion, reboot is required to recover scan admission; the firmware does not assume
 that a timed-out scan has stopped.
-Scan during a test or another scan, test during scan, and wireless commit during test/scan return Busy
+Scan during a test or another scan, test during scan, and save with edits during test/scan return Busy
 with detail `25` or `26` as applicable.
 
 Opcode `12` requires the index and generation from Feature `12`.
@@ -647,7 +632,7 @@ Scan security bits are privacy bit 0, WPA bit 1 and RSN bit 2.
 RSN identifies a WPA2/WPA3-family advertisement, not verified WPA3 support; enterprise modes are not distinguished.
 Scan results contain no credentials.
 
-Scans and tests may run with the Wi-Fi boot switch off; that switch controls the automatic saved-network join.
+Scans and tests may run without a saved SSID; an SSID controls the automatic saved-network join.
 The ESP32-S3 firmware supports open and WPA2-Personal networks, not WPA3-SAE.
 
 ### GET result
@@ -657,7 +642,7 @@ Unused bytes MUST be zero.
 
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
-| 0 | 1 | `version` | Layout version, `1` |
+| 0 | 1 | `version` | Layout version, `2` |
 | 1 | 1 | `transaction_id` | Latest admitted request ID; zero before any request |
 | 2 | 1 | `opcode` | Latest request opcode; zero before any request |
 | 3 | 1 | `status` | State enum below |
@@ -668,9 +653,8 @@ Unused bytes MUST be zero.
 For Invalid, Busy or Failed, `result_data[0]` is the detail, zero if none; bytes 1-62 are zero.
 For Unsupported, all result data is zero.
 
-Successful opcode `5`: bytes 0-2 zero, byte 3 saved Wi-Fi/BLE mask,
-byte 4 commit mask (bit 0 SSID, bit 1 password, bit 2 Control key), bytes 5-62 zero.
-Commit mask is zero for settings-only saves.
+Successful opcode `5`: bytes 0-2 zero, byte 3 credential-derived Wi-Fi/BLE mask for built radios,
+byte 4 edit mask (bit 0 SSID, bit 1 password, bit 2 Control key), bytes 5-62 zero.
 
 Successful opcode `12`: bytes 0-1 scan generation, byte 2 index, byte 3 SSID length, bytes 4-35 zero-padded SSID,
 byte 36 signed RSSI, byte 37 security bits, bytes 38-62 zero.
@@ -679,7 +663,7 @@ Other successful result data is zero.
 | Status | Allowed error | Meaning |
 | --- | --- | --- |
 | `0` Idle | `0` | No request; ID, opcode and data zero |
-| `1` Pending | `0` | Opcode `5` accepted; its flash write is still running. Poll until a final status |
+| `1` Pending | `0` | Opcode `5` write or opcode `10` reload is running. Poll until a final status |
 | `2` Completed | `0` | Operation finished or MSC/benchmark/Wi-Fi test/scan admitted |
 | `3` Invalid | `1`, `2`, `3` | Malformed request, missing confirmation or invalid argument/state |
 | `4` Unsupported | `4`, `7` | Assigned but unavailable operation, or unassigned opcode |
@@ -702,15 +686,15 @@ Error enum: `0` none; `1` malformed flags/unused arguments; `2` missing confirma
 | `16` | Invalid SSID length | Invalid/error `3`, opcode `6` |
 | `17` | Invalid password length/characters | Invalid/error `3`, opcode `7` |
 | `18` | Invalid Control-key length | Invalid/error `3`, opcode `8` |
-| `19` | Incomplete/unsafe credential pair | Invalid/error `3`, opcodes `5`, `9` |
-| `20` | Staged values expired | Invalid/error `3`, opcodes `5`, `9` |
-| `21` | No eligible staged values | Invalid/error `3`, opcodes `5`, `9` |
+| `19` | Incomplete/unsafe credential pair | Invalid/error `3`, opcodes `5`, `7`, `9` |
+| `20` | Reserved legacy expiry | Not returned |
+| `21` | No eligible Wi-Fi edits | Invalid/error `3`, opcode `9` |
 | `22` | Stale/incomplete scan generation | Invalid/error `3`, opcode `12` |
 | `23` | Scan index out of range | Invalid/error `3`, opcode `12` |
 | `24` | Reserved no-Control-key detail; not emitted by this device | - |
 | `25` | Wi-Fi test active | Busy/error `5`, wireless commit `5` or opcodes `6`-`9`, `11` |
 | `26` | Wi-Fi scan active | Busy/error `5`, wireless commit `5` or opcodes `9`, `11`, `12` |
-| `27` | Staging exists but commit flag is clear | Invalid/error `3`, opcode `5` |
+| `27` | Reserved legacy commit requirement | Not returned |
 | `28` | Reserved legacy BLE staging conflict | Not returned by current firmware |
 | `29` | Reset already scheduled | Busy/error `5`, reset-blocked opcodes `1`-`11` |
 | `30` | Settings write still in progress | Reserved; current USB SETs are rejected before dispatch |
@@ -733,7 +717,7 @@ possible result when the required capability or transport is absent.
 | `5` | Completed, Invalid/error `1` or `3`, Unsupported without settings capability or with force flag, Busy, Failed |
 | `6`-`8` | Completed, Invalid/error `1` or `3`, Busy, Unsupported without the required wireless/radio capability |
 | `9`, `11` | Completed, Invalid/error `1` or `3`, Busy, Failed, Unsupported without wireless capability |
-| `10` | Completed, Invalid/error `1`, Unsupported without wireless capability |
+| `10` | Completed, Invalid/error `1`, Busy, Failed, Unsupported without settings capability |
 | `12` | Completed, Invalid/error `1` or `3`, Busy, Unsupported without wireless capability |
 | `13` | Unsupported/error `4` |
 | Unassigned | Unsupported/error `7` |
@@ -747,16 +731,16 @@ Validation follows these rules:
 3. For supported opcodes, validate flags and unused bytes, then argument ranges and confirmation.
    Credential length/content errors use details `16`-`18`; trailing nonzero bytes are malformed/error `1`.
 4. Check resource conflicts before stateful preconditions: test/scan Busy precedes candidate/scan-state errors.
-   For a save with commit, active test/scan takes precedence over expired or missing staging.
-5. Validate operation state, including staged credential pairs, commit requirements and scan generation/index.
+   For a save with edits, active test/scan takes precedence over an incomplete pair.
+5. Validate operation state, including credential pairs and scan generation/index.
 6. Execute the operation; failures return Failed/error `6`.
 
 Every valid-envelope request updates the USB result slot, including invalid and unsupported operations, except
-while a settings save is pending or its completed result has not yet been read. In those two states, SET is
+while a settings save or reload is pending or its completed result has not yet been read. In those two states, SET is
 rejected at the USB transfer and leaves the result slot unchanged, including an immediate save-submission failure.
-GET continues to return Pending while writing;
-after completion it returns the final save result. That result remains in the slot until a later SET is accepted.
-Reading the final save result releases the SET admission gate; reading Pending does not release it.
+GET continues to return Pending while the operation runs;
+after completion it returns the final result. That result remains in the slot until a later SET is accepted.
+Reading the final result releases the SET admission gate; reading Pending does not release it.
 Hosts MUST reject unknown status/error values and impossible status/error/opcode combinations, not interpret
 them as success.
 
@@ -787,7 +771,7 @@ GET is non-destructive and never extends or restarts an operation.
 ### Resource arbitration
 
 USB callbacks use the control dispatcher under one application mutex.
-USB wireless commit rejects active tests/scans; staging during a test is Busy.
+USB save with edits rejects active tests/scans; editing during a test is Busy.
 These conflicts are rejected, not silently queued for later.
 
 MSC block I/O and media lifecycle work run outside the application mutex and management loop.
@@ -810,8 +794,8 @@ transmission, not optical verification. Color is volatile, starts Off, needs no 
 automatically after an uncertain command. LED requests are independent of storage ownership and benchmark activity.
 Benchmark writes require capability bit 5, USB transport and fresh benchmark/storage state.
 MSC requires Report `1` capability bit 6, USB transport and fresh, settled ownership status.
-For settings-only save, leave flag bit 1 clear; for credential commit, set it explicitly.
-Verify the saved settings and commit mask in the completion result, reconnect to the same UID, and reread
+For save, leave flag bit 1 clear.
+Verify the saved settings and edit mask in the completion result, reconnect to the same UID, and reread
 Features `1`, `2` and `12`.
 
 Report `10` refreshes receipt time for a worker snapshot, not a synchronous probe.
@@ -832,7 +816,8 @@ Prior values MAY be shown only as explicitly historical/stale.
 
 ## Compatibility and versioning
 
-Hosts accept report version `1` only. An incompatible field, size, unit, validation rule or lifecycle change
+Wireless status and control use version `2`; other reports use version `1`. An incompatible field, size, unit,
+validation rule or lifecycle change
 requires an affected report-version increment and coordinated firmware/host updates.
 Capability-selected transports do not change the existing byte layout: native SDMMC assigns bit 4,
 uses all six Report `2` pin slots and bus-mode value `3`; SPI uses bit 3, four assigned pin slots and mode `2`.

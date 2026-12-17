@@ -3,7 +3,6 @@
 #include <zephyr/sys/util.h>
 #include "settings/settings.h"
 #include "protocol/report_codec.h"
-#include "management/credential_stage.h"
 #include <zephyr/storage/flash_map.h>
 #include "control_fakes.h"
 #include "../../settings_work_fake.h"
@@ -12,6 +11,7 @@
 #include <string.h>
 
 static uint8_t flash[ZF_SETTINGS_RECORD_SIZE];
+static int read_result;
 static int write_result;
 static int write_calls;
 static uint8_t txn;
@@ -22,6 +22,9 @@ int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t 
 	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	zassert_false(locked);
+	if (read_result) {
+		return read_result;
+	}
 	memcpy(record, flash, size);
 	return 0;
 }
@@ -109,6 +112,7 @@ static void before(void *fixture)
 	reset_control_fakes();
 	memset(flash, 0xFF, sizeof(flash));
 	write_result = 0;
+	read_result = 0;
 	write_calls = 0;
 	txn = 0;
 	zf_test_settings_work_reset();
@@ -132,14 +136,14 @@ ZTEST_SUITE(control, NULL, NULL, before, after, NULL);
 static const uint8_t *usb(uint8_t opcode, uint8_t flags, const uint8_t *args, size_t args_size, int64_t now)
 {
 	static uint8_t result[ZF_CONTROL_SIZE];
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, ++txn ? txn : ++txn, opcode, flags};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, ++txn ? txn : ++txn, opcode, flags};
 
 	if (args_size) {
 		memcpy(payload + 4, args, args_size);
 	}
 	zassert_true(zf_control_usb_set(payload, sizeof(payload), now));
 	zf_control_usb_get(result);
-	zassert_equal(1, result[0]);
+	zassert_equal(ZF_CONTROL_REPORT_VERSION, result[0]);
 	zassert_equal(payload[1], result[1]);
 	zassert_equal(opcode, result[2]);
 	return result;
@@ -162,13 +166,13 @@ static const uint8_t *stage(uint8_t opcode, const char *text, int64_t now)
 
 ZTEST(control, test_envelope_rejections)
 {
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, 0, ZF_OP_REBOOT, 1};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 0, ZF_OP_REBOOT, 1};
 
 	zassert_false(zf_control_usb_set(payload, sizeof(payload), 0));
 	payload[1] = 1;
-	payload[0] = 2;
-	zassert_false(zf_control_usb_set(payload, sizeof(payload), 0));
 	payload[0] = 1;
+	zassert_false(zf_control_usb_set(payload, sizeof(payload), 0));
+	payload[0] = ZF_CONTROL_REPORT_VERSION;
 	zassert_false(zf_control_usb_set(payload, sizeof(payload) - 1, 0));
 }
 
@@ -177,7 +181,7 @@ ZTEST(control, test_initial_result_is_idle)
 	uint8_t result[ZF_CONTROL_SIZE];
 
 	zf_control_usb_get(result);
-	zassert_equal(1, result[0]);
+	zassert_equal(ZF_CONTROL_REPORT_VERSION, result[0]);
 	zassert_equal(ZF_STATUS_IDLE, result[3]);
 }
 
@@ -403,7 +407,7 @@ ZTEST(control, test_completed_save_result_survives_later_usb_commands)
 {
 	const uint8_t args[4] = {0, 0, 0, 0};
 	uint8_t result[ZF_CONTROL_SIZE];
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, 0x7Fu, ZF_OP_SCAN_ENTRY, 0};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 0x7Fu, ZF_OP_SCAN_ENTRY, 0};
 
 	zf_test_settings_work_defer(true);
 	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
@@ -466,7 +470,7 @@ ZTEST(control, test_staging_is_blocked_while_save_is_in_flight)
 {
 	const uint8_t args[4] = {0, 0, 0, 0};
 	uint8_t result[ZF_CONTROL_SIZE];
-	uint8_t payload[ZF_CONTROL_SIZE] = {1, 0x7Fu, ZF_OP_STAGE_SSID, 0};
+	uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 0x7Fu, ZF_OP_STAGE_SSID, 0};
 
 	zf_test_settings_work_defer(true);
 	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
@@ -479,7 +483,7 @@ ZTEST(control, test_staging_is_blocked_while_save_is_in_flight)
 		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 }
 
-ZTEST(control, test_accepted_commit_survives_staging_expiry_before_worker_runs)
+ZTEST(control, test_accepted_save_preserves_edits_until_worker_runs)
 {
 	const uint8_t args[4] = {0, 0, 0, 0};
 	char password[ZF_WIFI_PASSWORD_SIZE];
@@ -487,9 +491,8 @@ ZTEST(control, test_accepted_commit_survives_staging_expiry_before_worker_runs)
 
 	assert_result(stage(ZF_OP_STAGE_PASSWORD, "accepted-password", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	zf_test_settings_work_defer(true);
-	assert_result(usb(ZF_OP_SAVE, 2, args, sizeof(args), 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
-	expect_wifi_test_cancel();
-	zf_control_tick(ZF_CREDENTIAL_STAGE_LIFETIME_MS);
+	assert_result(usb(ZF_OP_SAVE, 0, args, sizeof(args), 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
+	zf_control_tick(600000);
 	expect_board_schedule_reboot(0);
 	complete_write();
 	zf_control_usb_get(result);
@@ -500,8 +503,8 @@ ZTEST(control, test_accepted_commit_survives_staging_expiry_before_worker_runs)
 
 ZTEST(control, test_save_queue_failure_schedules_reboot_without_a_write)
 {
-	uint8_t save[ZF_CONTROL_SIZE] = {1, 1, ZF_OP_SAVE, 0};
-	uint8_t reboot[ZF_CONTROL_SIZE] = {1, 2, ZF_OP_REBOOT, 1};
+	uint8_t save[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 1, ZF_OP_SAVE, 0};
+	uint8_t reboot[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 2, ZF_OP_REBOOT, 1};
 	uint8_t result[ZF_CONTROL_SIZE];
 
 	zf_test_settings_work_fail(-EIO);
@@ -537,12 +540,25 @@ ZTEST(control, test_save_queue_and_reboot_failure_reset_cache_to_defaults)
 	zassert_str_equal("saved-password", password);
 }
 
-ZTEST(control, test_staged_values_require_commit_flag)
+ZTEST(control, test_edited_values_save_without_commit_flag)
 {
 	const uint8_t args[4] = {0, 0, 0, 0};
 
 	assert_result(stage(ZF_OP_STAGE_PASSWORD, "password", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_COMMIT_FLAG);
+	expect_board_schedule_reboot(0);
+	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zassert_equal(1, write_calls);
+}
+
+ZTEST(control, test_commit_rejects_empty_ssid_with_nonempty_password)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+
+	assert_result(stage(ZF_OP_STAGE_SSID, "", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	assert_result(stage(ZF_OP_STAGE_PASSWORD, "password", 0),
+		      ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
+	zassert_equal(0, write_calls);
+	zassert_equal(0, copy_ssid(ssid));
 }
 
 ZTEST(control, test_commit_new_network_and_key)
@@ -561,7 +577,7 @@ ZTEST(control, test_commit_new_network_and_key)
 	expect_board_schedule_reboot(0);
 	result = usb(ZF_OP_SAVE, 2, args, 4, 0);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	zassert_equal(ZF_COMMIT_SSID | ZF_COMMIT_PASSWORD | ZF_COMMIT_KEY, result[9]);
+	zassert_equal(7, result[9]);
 	zf_settings_load();
 	uint8_t ssid_length = copy_ssid(ssid);
 	copy_password(password);
@@ -574,20 +590,16 @@ ZTEST(control, test_commit_new_network_and_key)
 	}
 }
 
-ZTEST(control, test_commit_without_staged_values_and_after_expiry)
+ZTEST(control, test_edits_do_not_expire)
 {
-	const uint8_t args[4] = {0, 0, 0, 0};
 	uint8_t flags;
 	uint8_t staged_state;
 
-	assert_result(usb(ZF_OP_SAVE, 2, args, 4, 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_NOTHING_STAGED);
 	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
-	expect_wifi_test_cancel();
-	zf_control_tick(ZF_CREDENTIAL_STAGE_LIFETIME_MS);
+	zf_control_tick(600000);
 	zf_control_staging_status(&flags, &staged_state);
-	zassert_equal(ZF_STAGED_EXPIRED, staged_state);
-	assert_result(usb(ZF_OP_SAVE, 2, args, 4, ZF_CREDENTIAL_STAGE_LIFETIME_MS), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT,
-		      ZF_DETAIL_EXPIRED);
+	zassert_equal(0x20, flags);
+	zassert_equal(0, staged_state);
 }
 
 ZTEST(control, test_stage_validation)
@@ -627,7 +639,11 @@ ZTEST(control, test_wifi_test_starts_candidate_and_marks_tested)
 	expect_wifi_test_joined(true);
 	zf_control_tick(5);
 	zf_control_staging_status(&flags, &staged_state);
-	zassert_equal(ZF_CREDENTIAL_STAGE_FLAG_PASSWORD | ZF_CREDENTIAL_STAGE_FLAG_TESTED, flags);
+	zassert_equal(0xA0, flags);
+	assert_result(usb(ZF_OP_STAGE_KEY, 0, (const uint8_t[64]){0}, 64, 5),
+		      ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zf_control_staging_status(&flags, &staged_state);
+	zassert_equal(0xE0, flags);
 	expect_wifi_test_start(NULL, 4, "password", -EIO);
 	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 	expect_wifi_test_start(NULL, 4, "password", -EBUSY);
@@ -662,15 +678,59 @@ ZTEST(control, test_commit_busy_while_test_active)
 
 ZTEST(control, test_cancel_test_discards_stage)
 {
+	char password[ZF_WIFI_PASSWORD_SIZE];
+	uint8_t flags;
+	uint8_t staged_state;
+	uint8_t result[ZF_CONTROL_SIZE];
+
+	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
+	zf_test_settings_work_defer(true);
+	expect_wifi_test_cancel();
+	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
+	copy_password(password);
+	zassert_str_equal("password", password);
+	complete_write();
+	zf_control_usb_get(result);
+	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	copy_password(password);
+	zassert_str_equal("saved-password", password);
+	zf_control_staging_status(&flags, &staged_state);
+	zassert_equal(0, flags);
+	zassert_equal(0, staged_state);
+}
+
+ZTEST(control, test_discard_reports_flash_read_failure)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t flags;
 	uint8_t staged_state;
 
 	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
+	expect_wifi_test_start((const uint8_t *)"home", 4, "password", 0);
+	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	expect_wifi_test_joined(true);
+	zf_control_tick(5);
+	read_result = -EIO;
 	expect_wifi_test_cancel();
-	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+	zassert_equal(0, copy_ssid(ssid));
+	zassert_true(zf_settings_wifi_changed());
 	zf_control_staging_status(&flags, &staged_state);
-	zassert_equal(0, flags);
-	zassert_equal(0, staged_state);
+	zassert_equal(0, flags & 0x80);
+}
+
+ZTEST(control, test_changed_ssid_clears_password_and_requires_explicit_replacement)
+{
+	char password[ZF_WIFI_PASSWORD_SIZE];
+
+	assert_result(stage(ZF_OP_STAGE_SSID, "lab", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	copy_password(password);
+	zassert_str_equal("", password);
+	assert_result(usb(ZF_OP_SAVE, 0, NULL, 0, 0),
+		      ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
+	assert_result(stage(ZF_OP_STAGE_PASSWORD, "", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	expect_board_schedule_reboot(0);
+	assert_result(usb(ZF_OP_SAVE, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 }
 
 ZTEST(control, test_scan_start_and_entry)
@@ -791,7 +851,7 @@ ZTEST(control, test_commit_zero_length_key_clears_stored_key)
 	expect_board_schedule_reboot(0);
 	result = usb(ZF_OP_SAVE, 2, args, sizeof(args), 0);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	zassert_equal(ZF_COMMIT_KEY, result[9]);
+	zassert_equal(4, result[9]);
 	/* Clearing must not install the staged (zero-filled) key as a configured one. */
 	zf_settings_load();
 	zassert_false(key_configured());
@@ -805,8 +865,8 @@ ZTEST(control, test_stage_accepts_maximum_length_ssid_and_password)
 	memset(args + 1, 'a', ZF_SSID_MAX_BYTES);
 	result = usb(ZF_OP_STAGE_SSID, 0, args, sizeof(args), 0);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	args[0] = ZF_CREDENTIAL_STAGE_PASSWORD_MAX;
-	memset(args + 1, 'p', ZF_CREDENTIAL_STAGE_PASSWORD_MAX);
+	args[0] = ZF_WIFI_PASSWORD_SIZE - 1;
+	memset(args + 1, 'p', ZF_WIFI_PASSWORD_SIZE - 1);
 	result = usb(ZF_OP_STAGE_PASSWORD, 0, args, sizeof(args), 0);
 	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 }

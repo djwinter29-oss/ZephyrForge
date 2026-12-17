@@ -25,7 +25,7 @@ Object.assign(device, {
     }
     if (id === 12) {
       const status = new Uint8Array(48);
-      status[0] = 1;
+      status[0] = 2;
       return new DataView(status.buffer);
     }
     const request = sent.at(-1);

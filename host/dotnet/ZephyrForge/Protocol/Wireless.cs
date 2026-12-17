@@ -65,8 +65,7 @@ internal enum WirelessStagingFlags : byte
 {
     Ssid = 1 << 0,
     Password = 1 << 1,
-    Key = 1 << 2,
-    PairTested = 1 << 3
+    Key = 1 << 2
 }
 
 internal static class DashboardJson
@@ -126,7 +125,7 @@ public sealed record WirelessNetworkResponse(string Ssid, int Rssi, bool Secured
 
 /// <summary>Retained test result associated with a Report 12 test generation.</summary>
 public sealed record WirelessOperationResponse(byte State, byte WifiState, string Ipv4, byte Detail,
-    byte TestGeneration, ushort RemainingSeconds = 600, string? TestId = null)
+    byte TestGeneration, ushort? RemainingSeconds = null, string? TestId = null)
 {
     public string Phase => HidProtocol.WifiDetail(Detail);
 }
@@ -232,15 +231,15 @@ internal static partial class HidProtocol
 
     public static byte[] EncodeControlKey(string key)
     {
-        if (key.Length == 0) return [];
-        if (key.Length != 64 || !key.All(Uri.IsHexDigit)) throw new ArgumentException("Control key must be 32 bytes");
+        if (key.Length > 126 || key.Length % 2 != 0 || !key.All(Uri.IsHexDigit))
+            throw new ArgumentException("Bluetooth credential must contain up to 63 hexadecimal-encoded bytes");
         return Convert.FromHexString(key);
     }
 
     public static byte[] StagingArguments(Opcode opcode, ReadOnlySpan<byte> value)
     {
         if (opcode is not (Opcode.StageSsid or Opcode.StagePassword or Opcode.StageKey) ||
-            value.Length > (opcode == Opcode.StagePassword ? 63 : 32))
+            value.Length > (opcode == Opcode.StageSsid ? 32 : 63))
             throw new ArgumentException("Invalid staging arguments");
         var arguments = new byte[64];
         arguments[0] = (byte)value.Length;
@@ -252,11 +251,11 @@ internal static partial class HidProtocol
         BoardConfigurationResponse configuration)
     {
         var payload = FeaturePayload(report, WirelessReportId, 48);
-        Require(payload[0] == ReportVersion && payload[1] <= (byte)WifiState.TestFailed &&
+        Require(payload[0] == WirelessReportVersion && payload[1] <= (byte)WifiState.TestFailed &&
             payload[3] <= (byte)BleState.Connected &&
             payload[9] <= 32 && payload.Slice(10 + payload[9], 32 - payload[9]).IndexOfAnyExcept((byte)0) < 0 &&
             payload[42] <= (byte)WirelessScanState.Failed && payload[45] <= 18 &&
-            (payload[47] & 0xf0) == 0,
+            (payload[47] & 0xf8) == 0,
             "Invalid wireless status report");
         var flags = (WirelessStatusFlags)payload[4];
         var staged = (WirelessStagingFlags)payload[47];
@@ -264,9 +263,6 @@ internal static partial class HidProtocol
         Require(((WirelessScanState)payload[42] == WirelessScanState.Complete || payload[45] == 0) &&
             ((WirelessScanState)payload[42] == WirelessScanState.Idle
                 ? scanGeneration == 0 : scanGeneration != 0) &&
-            ((staged & WirelessStagingFlags.PairTested) == 0 ||
-                (flags & (WirelessStatusFlags.SsidStaged | WirelessStatusFlags.PasswordStaged |
-                    WirelessStatusFlags.KeyStaged | WirelessStatusFlags.PairTested)) == 0) &&
             ((staged & WirelessStagingFlags.Ssid) == 0 || (flags & WirelessStatusFlags.SsidStaged) != 0) &&
             ((staged & WirelessStagingFlags.Password) == 0 ||
                 (flags & WirelessStatusFlags.PasswordStaged) != 0) &&
@@ -278,10 +274,7 @@ internal static partial class HidProtocol
             ((flags & WirelessStatusFlags.PairTested) == 0 ||
                 (flags & (WirelessStatusFlags.SsidStaged | WirelessStatusFlags.PasswordStaged)) != 0 &&
                 payload[46] != 0) &&
-            ((flags & WirelessStatusFlags.TcpCliStarted) == 0 ||
-                (flags & WirelessStatusFlags.BleKeyConfigured) != 0) &&
-            (payload[3] == (byte)BleState.Off ||
-                (flags & WirelessStatusFlags.BleKeyConfigured) != 0) &&
+            (flags & WirelessStatusFlags.TcpCliStarted) == 0 &&
             (payload[1] < (byte)WifiState.Testing || payload[46] != 0), "Invalid wireless status fields");
         var ssid = payload.Slice(10, payload[9]).ToArray();
         var saved = configuration.BoardFlags;

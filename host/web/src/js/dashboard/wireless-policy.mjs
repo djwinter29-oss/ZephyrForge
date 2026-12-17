@@ -6,7 +6,7 @@
  * @typedef {"wifi" | "ble"} Radio
  * @typedef {"preserve" | "replace" | "erase"} CredentialAction
  * @typedef {{ssid: string, ssid_hex?: string}} WifiPair
- * @typedef {WifiPair & {use_tested_wifi: true, tested_at: number, remaining_seconds: number,
+ * @typedef {WifiPair & {use_tested_wifi: true, tested_at: number, remaining_seconds: number | null,
  * test_generation: number, test_id: string}} TestedPair
  * @typedef {WifiPair & {wifi_enabled?: boolean, ble_enabled?: boolean, ble_key_configured?: boolean,
  * tcp_cli_enabled?: boolean, stale?: boolean, key_staged?: boolean,
@@ -86,7 +86,7 @@ export function wirelessDirty(state) {
 /** @param {WirelessPolicyState} state */
 export function wirelessTestExpired(state) {
   return Boolean(wirelessRadioOn(state, "wifi") && state.wifiStage?.use_tested_wifi
-    && state.remainingTestSeconds === 0);
+    && state.wifiStage.remaining_seconds !== null && state.remainingTestSeconds === 0);
 }
 
 /** @param {WirelessPolicyState} state */

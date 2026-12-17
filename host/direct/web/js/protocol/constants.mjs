@@ -45,5 +45,3 @@ export const RESULT = Object.freeze({ IDLE: 0, PENDING: 1, COMPLETED: 2 });
 export const WIFI_STATE = Object.freeze({ TESTING: 4, TEST_JOINED: 5, TEST_FAILED: 6 });
 /** Feature 12 `scan_state`. */
 export const SCAN_STATE = Object.freeze({ IDLE: 0, SCANNING: 1, COMPLETE: 2, FAILED: 3 });
-/** Feature 12 `staged_state` bit set when staged wireless values expired. */
-export const STAGED_EXPIRED = 8;

@@ -9,7 +9,7 @@
 
 /**
  * @typedef {{ssid: string, ssid_hex?: string, use_tested_wifi: true, tested_at: number,
- *   remaining_seconds: number}} TestedPair
+ *   remaining_seconds: number | null}} TestedPair
  * @typedef {{phase: "idle" | "scanning" | "testing" | "canceling" | "cancelFailed",
  *   cancelError: string | null, cancelNeedsReconnect: boolean, wifiStage: TestedPair | null,
  *   wifiTestAttempted: boolean, wifiEdited: boolean, selectedSsidHex?: string}} FormState

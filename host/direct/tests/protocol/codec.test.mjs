@@ -49,10 +49,10 @@ test("benchmark counters, rates and terminal facts are validated", () => {
   assert.throws(() => decodeBenchmarkReport(report));
 });
 const vectors = {
-  connected_with_key: `01020002032a2a2a2a0b${ssid}${"00".repeat(27)}`,
-  tested_candidate: `01050002b32a2a2a2a0b${ssid}${"00".repeat(25)}0100`,
-  test_failed_saved_link_serving: `01060600b32a2a2a2a0b${ssid}${"00".repeat(25)}0100`,
-  radio_init_failed_while_connected: `01020100012a2a2a2a0b${ssid}${"00".repeat(27)}`,
+  connected_with_key: `02020002032a2a2a2a0b${ssid}${"00".repeat(27)}`,
+  tested_candidate: `02050002b32a2a2a2a0b${ssid}${"00".repeat(25)}0100`,
+  test_failed_saved_link_serving: `02060600b32a2a2a2a0b${ssid}${"00".repeat(25)}0100`,
+  radio_init_failed_while_connected: `02020100012a2a2a2a0b${ssid}${"00".repeat(27)}`,
 };
 
 test("identity requires ZephyrForge product 3, the 0xd6 capability set, ESP32-S3 and valid RAM", () => {
@@ -362,12 +362,18 @@ test("Report12 uses exact48byte vectors, raw SSIDs and no fabricated removed dia
   for (const bad of [new Uint8Array(53), status().slice(1), new Uint8Array(49)]) {
     assert.throws(() => decodeWireless(bad));
   }
-  for (const [offset, value] of [[0, 2], [1, 7], [3, 3], [9, 33], [10, 1], [42, 4], [45, 19], [47, 1]]) {
+  for (const [offset, value] of [[0, 1], [1, 7], [3, 3], [9, 33], [10, 1], [42, 4], [45, 19], [47, 1]]) {
     const bad = status(); bad[offset] = value;
     assert.throws(() => decodeWireless(bad), `${offset}/${value}`);
   }
-  const reserved = status(); reserved[2] = 255; reserved[4] = 8; reserved[47] = 128;
+  const reserved = status(); reserved[2] = 255; reserved[4] = 8;
   assert.equal(decodeWireless(reserved).detail, 0, "reserved detail/flag bits are ignored");
+});
+
+test("wireless status rejects the old expiry bit in version 2", () => {
+  const report = status();
+  report[47] = 8;
+  assert.throws(() => decodeWireless(report));
 });
 
 test("opaque SSIDs escape invalid UTF8 and controls but round-trip raw bytes rather than the label", () => {

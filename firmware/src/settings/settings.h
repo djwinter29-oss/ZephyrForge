@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "protocol/report_codec.h"
+#include "protocol/management_protocol.h"
 /** NUL-terminated Wi-Fi passphrase storage size, including its terminator. */
 #define ZF_WIFI_PASSWORD_SIZE 64u
 /** Maximum Bluetooth credential length in bytes. */
@@ -53,23 +53,25 @@ const uint8_t *zf_settings_wifi_ssid(uint8_t *length);
 /**
  * @brief Set an opaque SSID in RAM without text conversion.
  * @param ssid Bytes to copy; may be null only when length is zero.
- * @param length Byte length, zero through ZF_SSID_MAX_BYTES; zero also clears the password.
- * @return false during save or load, or for invalid input.
+ * @param length Byte length, zero through ZF_SSID_MAX_BYTES; changing the SSID also clears the password.
+ * @return false during save or load, or for invalid input; the caller must hold the application lock.
  */
 bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length);
 /**
  * @brief Borrow the current Wi-Fi passphrase while holding the application lock.
  * @param length Receives the byte length.
- * @return Passphrase bytes, or NULL for an open network.
+ * @return Passphrase bytes, not necessarily NUL-terminated, or NULL for an open network.
  */
 const uint8_t *zf_settings_wifi_password(uint8_t *length);
 /**
  * @brief Set a passphrase in RAM; empty clears it, otherwise it must be 8-63 non-NUL bytes.
  * @param password Bytes to copy; may be null only when length is zero.
  * @param length Byte length.
- * @return false during flash I/O or for an invalid passphrase.
+ * @return false during flash I/O or for an invalid passphrase; the caller must hold the application lock.
  */
 bool zf_settings_set_wifi_password(const uint8_t *password, uint8_t length);
+/** @brief True when Wi-Fi credentials have unsaved changes; caller holds the application lock. */
+bool zf_settings_wifi_changed(void);
 /**
  * @brief Borrow the Bluetooth credential while holding the application lock.
  * @param length Receives the byte length.
@@ -80,7 +82,7 @@ const uint8_t *zf_settings_ble_key(uint8_t *length);
  * @brief Set or clear the opaque Bluetooth credential in RAM.
  * @param key Bytes to copy; may be null only when length is zero.
  * @param length Byte length, zero through ZF_BLE_KEY_MAX.
- * @return false during flash I/O or for invalid input.
+ * @return false during flash I/O or for invalid input; the caller must hold the application lock.
  */
 bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length);
 

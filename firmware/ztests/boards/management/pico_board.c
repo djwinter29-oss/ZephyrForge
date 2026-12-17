@@ -4,7 +4,6 @@
 #include "app/runtime.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
-#include "management/credential_stage.h"
 #include "../../settings_work_fake.h"
 #include <zephyr/storage/flash_map.h>
 #include "fakes.h"
@@ -85,7 +84,7 @@ ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_ha
 				   ZF_OP_TEST_WIFI, ZF_OP_CANCEL_TEST, ZF_OP_SCAN, ZF_OP_SCAN_ENTRY};
 
 	for (size_t i = 0; i < sizeof(opcodes); i++) {
-		uint8_t payload[ZF_CONTROL_SIZE] = {1, (uint8_t)(i + 1), opcodes[i]};
+		uint8_t payload[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, (uint8_t)(i + 1), opcodes[i]};
 		uint8_t result[ZF_CONTROL_SIZE];
 
 		zassert_true(zf_control_usb_set(payload, sizeof(payload), 0));

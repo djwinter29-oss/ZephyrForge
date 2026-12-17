@@ -7,7 +7,6 @@ target_sources(app PRIVATE main.c clock.c
   ${ZF_ROOT}/src/platform/soc_espressif.c
   ${ZF_ROOT}/src/settings/settings.c
   ${ZF_ROOT}/src/management/control.c
-  ${ZF_ROOT}/src/management/credential_stage.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/storage/storage_service.c
   ${ZF_ROOT}/src/storage/storage_policy.c)

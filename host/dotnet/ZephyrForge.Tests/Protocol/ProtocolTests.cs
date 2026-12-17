@@ -436,26 +436,27 @@ public sealed class ProtocolTests
 
     [Theory]
     [InlineData(0, 0, 0)]
-    [InlineData(240, 0, 3)]
-    [InlineData(80, 0, 1)]
+    [InlineData(0, 0, 3)]
+    [InlineData(0, 0, 1)]
     public void SettingsEncoderRoundTripsThroughTheSaveResult(int clock, int profile, int radios)
     {
-        var arguments = HidProtocol.EncodeSettings(new(clock, profile, radios));
+        var settings = new BootSettingsResponse(clock, profile, radios);
+        var arguments = HidProtocol.EncodeSettings(settings);
+        Assert.All(arguments, value => Assert.Equal(0, value));
         var report = new byte[HidProtocol.ControlFeatureSize];
         report[0] = HidProtocol.ControlReportId;
         report[1] = report[2] = 1;
         report[3] = (byte)Opcode.SaveSettings;
         report[4] = 2;
-        arguments.AsSpan(0, 4).CopyTo(report.AsSpan(6));
+        report[9] = (byte)radios;
         report[10] = 3;
         var result = HidProtocol.ParseControlResult(report);
         Assert.Equal(clock, BinaryPrimitives.ReadUInt16LittleEndian(result.ResultData));
         Assert.Equal(profile, result.ResultData[2]);
         Assert.Equal(radios, result.ResultData[3]);
-        Assert.True(HidProtocol.SettingsConfirmed(result, arguments, 3));
-        Assert.False(HidProtocol.SettingsConfirmed(result, arguments, 0));
-        arguments[3] ^= 1;
-        Assert.False(HidProtocol.SettingsConfirmed(result, arguments, 3));
+        Assert.True(HidProtocol.SettingsConfirmed(result, settings, 3));
+        Assert.False(HidProtocol.SettingsConfirmed(result, settings, 0));
+        Assert.False(HidProtocol.SettingsConfirmed(result, settings with { Radios = radios ^ 1 }, 3));
     }
 
     [Theory]

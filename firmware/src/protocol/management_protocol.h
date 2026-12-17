@@ -99,6 +99,8 @@
 #define ZF_ERROR_OPCODE 7u
 
 /** Feature 20 opcodes; 3, 4 and 6-12 are USB-only. */
+#define ZF_WIRELESS_REPORT_VERSION 2u /**< Direct-cache wireless status layout. */
+#define ZF_CONTROL_REPORT_VERSION 2u /**< Direct-cache management command contract. */
 #define ZF_OP_LED 1u
 #define ZF_OP_REBOOT 2u
 #define ZF_OP_MSC 3u

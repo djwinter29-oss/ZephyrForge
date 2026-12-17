@@ -19,11 +19,11 @@ def telemetry():
 
 
 def control_result(opcode=2, status=2, error=0, transaction=1):
-    data = struct.pack("<HBBB", 240, 0, 0, 0) if opcode == 5 and status == 2 else b""
-    return bytes([20, 1, transaction, opcode, status, error]) + data.ljust(63, b"\0")
+    data = struct.pack("<HBBB", 0, 0, 0, 0) if opcode == 5 and status == 2 else b""
+    return bytes([20, 2, transaction, opcode, status, error]) + data.ljust(63, b"\0")
 
 
-def configuration(clock=240):
+def configuration(clock=0):
     payload = bytes([1]) + struct.pack("<H", clock) + bytes([
         0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x04, 1, 255, 255,
     ])

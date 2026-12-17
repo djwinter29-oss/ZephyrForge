@@ -148,18 +148,20 @@ internal sealed class ZephyrForgeHid : IHidClient
     {
         EnsureCapability(HidProtocol.CapabilitySettings, "persistent settings");
         HidProtocol.ValidateSettings(settings, identity);
+        if (settings.Radios != Configuration().Radios)
+            throw new ArgumentException("Radio state is determined by the credentials in the settings cache");
         var arguments = HidProtocol.EncodeSettings(settings);
-        SaveSettings(arguments, 0, 0,
+        SaveSettings(settings, arguments, 0,
             "Firmware did not confirm the selected next-boot settings");
         return settings;
     }
 
     /// <summary>Sends opcode 5; a result that does not echo the arguments and mask is an uncertain outcome.</summary>
-    private ControlResult SaveSettings(byte[] arguments, byte flags, int mask, string unconfirmed)
+    private ControlResult SaveSettings(BootSettingsResponse settings, byte[] arguments, int mask, string unconfirmed)
     {
-        var result = SendCommand(Opcode.SaveSettings, flags, arguments);
+        var result = SendCommand(Opcode.SaveSettings, 0, arguments);
         configuration = null;
-        if (HidProtocol.SettingsConfirmed(result, arguments, mask)) return result;
+        if (HidProtocol.SettingsConfirmed(result, settings, mask)) return result;
         CommandOutcomeUncertain = true;
         UncertainCommand = new(result.TransactionId, result.Opcode);
         throw new InvalidDataException(unconfirmed);
@@ -225,6 +227,12 @@ internal sealed class ZephyrForgeHid : IHidClient
             throw new BoardStateException("A Wi-Fi test or scan is active");
         var ssid = settings.Ssid is not null || settings.SsidHex is not null
             ? HidProtocol.EncodeSsid(settings.Ssid, settings.SsidHex) : null;
+        var expectedWifi = ssid is not null ? ssid.Length != 0 : previous.NetworkConfigured;
+        var expectedBle = settings.BleKey is not null ? settings.BleKey.Length != 0 : previous.BleKeyConfigured;
+        if (settings.WifiEnabled != expectedWifi || settings.BleEnabled != expectedBle)
+            throw new ArgumentException("Radio state must match the credentials being saved");
+        if (ssid is { Length: 0 } && !string.IsNullOrEmpty(settings.Password))
+            throw new ArgumentException("A password requires a nonempty SSID");
         if (!settings.UseTestedWifi &&
                 (previous.SsidStaged && ssid is null || previous.PasswordStaged && settings.Password is null) ||
             previous.KeyStaged && settings.BleKey is null)
@@ -233,7 +241,6 @@ internal sealed class ZephyrForgeHid : IHidClient
         {
             if (settings.TestId != testedId || testedId is null || settings.TestGeneration != testedGeneration ||
                 previous.TestGeneration != settings.TestGeneration || !previous.PairTested ||
-                ((WirelessStagingFlags)previous.StagedState & WirelessStagingFlags.PairTested) != 0 ||
                 ssid is not null && !ssid.SequenceEqual(Convert.FromHexString(previous.SsidHex)))
                 throw new BoardStateException("The selected staged Wi-Fi pair has not passed testing");
         }
@@ -252,7 +259,7 @@ internal sealed class ZephyrForgeHid : IHidClient
             stagedMask != expectedMask)
             throw new BoardStateException("Staged wireless values expired or were replaced; save was not sent");
         var arguments = HidProtocol.EncodeSettings(settings.Board!);
-        var result = SaveSettings(arguments, expectedMask != 0 ? HidProtocol.SaveCommitWireless : (byte)0, expectedMask,
+        var result = SaveSettings(settings.Board!, arguments, expectedMask,
             "Saved settings were not confirmed; outcome is uncertain");
         // Keep the last runtime snapshot, with only the verified saved configuration updated.
         return staged with

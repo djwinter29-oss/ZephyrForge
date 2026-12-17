@@ -200,7 +200,7 @@ class WirelessTestResult(TypedDict):
     detail: int
     phase: str
     test_generation: int
-    remaining_seconds: int
+    remaining_seconds: int | None
     test_id: str
 
 

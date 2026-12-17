@@ -6,7 +6,7 @@
 /**
  * @file Configuration-save and reboot dialog handlers.
  */
-import { CAP, RADIOS, STAGED_EXPIRED } from "../../protocol/constants.mjs";
+import { CAP, RADIOS } from "../../protocol/constants.mjs";
 import { describe, UI_TEXT } from "../messages.mjs";
 import { queryElement } from "../dom.mjs";
 import { captureBoardTarget, boardTargetDescription, runBoardConfirmation } from "./board-confirmation.mjs";
@@ -107,8 +107,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   settingsReboot.addEventListener("click", () => {
     if (settingsReboot.disabled) return;
     const session = getSession();
-    const staged = session.state.wireless?.staged_mask
-      || session.state.wireless?.staged_state & STAGED_EXPIRED;
+    const staged = session.state.wireless?.staged_mask;
     const unsaved = ui.getState().settings_dirty || wirelessForm.dirty();
     element("reboot-consequence").textContent = UI_TEXT.rebootConsequence(Boolean(staged), unsaved);
     rebootTarget = captureBoardTarget(session);

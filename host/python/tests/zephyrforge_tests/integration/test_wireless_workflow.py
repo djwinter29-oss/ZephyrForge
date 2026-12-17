@@ -23,6 +23,38 @@ class WirelessWorkflowTests(unittest.TestCase):
     def client(self, reports=()):
         return make_wireless_client(reports)
 
+    def test_variable_bluetooth_credential_save_confirms_derived_state(self):
+        board = {**BOARD, "system_clock_mhz": 0}
+        request = settings(board=board, ble_key="00")
+        del request["ssid"]
+        client = self.client([status(), result(8), status(flags=0x43),
+                              result(5, 2, data=bytes((0, 0, 0, 3, 4)))])
+
+        response = client.set_wireless(request)
+        self.assertTrue(response["ble_key_configured"])
+        commands = [bytes(call.args[0]) for call in client._device.send_feature_report.call_args_list]
+        self.assertEqual(commands[0][3:7], bytes((8, 0, 1, 0)))
+        self.assertEqual(commands[1][3:5], bytes((5, 0)))
+        self.assertEqual(commands[1][5:], bytes(64))
+        self.assertFalse(client.command_uncertain)
+
+    def test_save_rejects_radio_credential_mismatch_before_staging(self):
+        request = settings(board={**BOARD, "system_clock_mhz": 0, "radios": 1}, ble_enabled=False)
+        client = self.client([status()])
+        with self.assertRaisesRegex(ValueError, "credentials"):
+            client.set_wireless(request)
+        client._device.send_feature_report.assert_not_called()
+
+    def test_save_confirmation_mismatch_preserves_uncertain_state(self):
+        request = settings(board={**BOARD, "system_clock_mhz": 0}, ble_key="00")
+        del request["ssid"]
+        client = self.client([status(), result(8), status(flags=0x43),
+                              result(5, 2, data=bytes((0, 0, 0, 1, 4)))])
+        with self.assertRaises(ProtocolError):
+            client.set_wireless(request)
+        self.assertTrue(client.command_uncertain)
+        self.assertEqual(client.uncertain_command, (2, 5))
+
     def test_test_workflow_wrap_and_independent_generations(self):
         client = self.client([
             status(test=255, generation=900, scan=2),

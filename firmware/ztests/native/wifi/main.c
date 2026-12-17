@@ -37,6 +37,7 @@ void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
 void zf_app_wakeup(void) {}
 const uint8_t *zf_settings_wifi_ssid(uint8_t *length) { *length = 0; return NULL; }
 const uint8_t *zf_settings_wifi_password(uint8_t *length) { *length = 0; return NULL; }
+bool zf_settings_wifi_changed(void) { return false; }
 
 struct net_if *zf_test_wifi_iface(void) { return net_if_get_default(); }
 

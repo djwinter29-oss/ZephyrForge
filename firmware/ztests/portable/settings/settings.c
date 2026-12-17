@@ -364,6 +364,24 @@ ZTEST(settings, test_password_accepts_boundary_lengths_and_empty)
 	zassert_true(password_configured());
 }
 
+ZTEST(settings, test_maximum_password_round_trips_and_can_be_replaced)
+{
+	char password[64];
+
+	memset(password, 'x', sizeof(password) - 1);
+	password[sizeof(password) - 1] = '\0';
+	zassert_true(set_ssid("lab"));
+	zassert_true(set_password(password));
+	zassert_ok(save_settings());
+	zassert_ok(zf_settings_load());
+	check_password(password);
+
+	zassert_true(set_password("password"));
+	zassert_ok(save_settings());
+	zassert_ok(zf_settings_load());
+	check_password("password");
+}
+
 ZTEST(settings, test_all_zero_key_is_present_until_cleared)
 {
 	uint8_t key[ZF_BLE_KEY_MAX] = {0};

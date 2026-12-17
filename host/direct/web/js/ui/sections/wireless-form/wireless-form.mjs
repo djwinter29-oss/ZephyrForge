@@ -19,7 +19,7 @@ import { bindWifiOperations } from "./wifi-operations.mjs";
  *   => Promise<ReturnType<typeof import("../../../protocol/codec.mjs").decodeScanEntry>[]>} scan
  * @property {(settings: import("../../../board/operations.mjs").WirelessPair,
  *   onProgress: (progress: import("../../../state/reducer.mjs").ReasonValue) => void,
- *   signal: AbortSignal) => Promise<{remaining_seconds: number, ipv4?: string}>} test
+ *   signal: AbortSignal) => Promise<{remaining_seconds: number | null, ipv4?: string}>} test
  * @property {(signal: AbortSignal) => Promise<void>} cancelTest
  * @property {() => boolean} ready
  * @property {() => boolean} [settingsReady]
@@ -75,9 +75,10 @@ export function bindWirelessForm({
   /** @param {string} id */
   const radioOn = id => select(id).value === "1";
   const remainingTestSeconds = () => form.wifiStage
-    ? Math.max(0, form.wifiStage.remaining_seconds - Math.floor((now() - form.wifiStage.tested_at) / 1000)) : 0;
+    ? form.wifiStage.remaining_seconds === null ? 0
+      : Math.max(0, form.wifiStage.remaining_seconds - Math.floor((now() - form.wifiStage.tested_at) / 1000)) : 0;
   const testExpired = () => Boolean(radioOn("direct-settings-wifi") && form.wifiStage?.use_tested_wifi
-    && remainingTestSeconds() === 0);
+    && form.wifiStage.remaining_seconds !== null && remainingTestSeconds() === 0);
   const working = () => form.phase === "scanning" || form.phase === "testing";
   const clearing = () => form.phase === "canceling" || form.phase === "cancelFailed";
   const saveBlockReason = () => working() ? "Finish the wireless operation before saving."

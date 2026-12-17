@@ -168,7 +168,7 @@ void zf_report_encode_wireless(const zf_wireless_t *wireless, uint8_t out[ZF_WIR
 		? wireless->ssid_length : ZF_SSID_MAX_BYTES;
 
 	memset(out, 0, ZF_WIRELESS_SIZE);
-	out[0] = 1;
+	out[0] = ZF_WIRELESS_REPORT_VERSION;
 	out[1] = wireless->wifi_state;
 	out[2] = wireless->detail;
 	out[3] = wireless->ble_state;

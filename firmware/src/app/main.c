@@ -51,7 +51,6 @@ int main(void)
 	while (true) {
 		zf_app_lock();
 		zf_control_tick(k_uptime_get());
-		int64_t control_deadline = zf_control_next_deadline();
 		zf_app_unlock();
 		zf_telemetry_set_active(zf_usb_device_configured() || zf_ble_gatt_state() == ZF_BLE_CONNECTED);
 		zf_wifi_poll();
@@ -59,7 +58,6 @@ int main(void)
 		zf_usb_device_poll();
 		int64_t now = k_uptime_get();
 		const int64_t deadlines[] = {
-			control_deadline,
 			zf_telemetry_next_deadline(),
 			zf_wifi_next_deadline(),
 			zf_usb_device_next_deadline(),

@@ -21,17 +21,30 @@ LOG_MODULE_REGISTER(zf_settings, LOG_LEVEL_INF);
 
 BUILD_ASSERT(SETTINGS_WRITE_SIZE >= ZF_SETTINGS_RECORD_SIZE);
 
-#define RECORD_VERSION_OFFSET 4u
-#define RECORD_SIZE_OFFSET 6u
-#define RECORD_SSID_LENGTH_OFFSET 8u
-#define RECORD_SSID_OFFSET 9u
-#define RECORD_PASSWORD_LENGTH_OFFSET 41u
-#define RECORD_PASSWORD_OFFSET 42u
-#define RECORD_KEY_LENGTH_OFFSET 105u
-#define RECORD_KEY_OFFSET 106u
-#define RECORD_CRC_OFFSET 169u
+/** Cached settings and flash record; multibyte fields use little-endian byte order. */
+struct settings_record {
+	uint8_t magic[4]; /**< Record identifier. */
+	uint8_t version[2]; /**< Record format version. */
+	uint8_t size[2]; /**< Record size. */
+	uint8_t ssid_length; /**< SSID length in bytes. */
+	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< SSID bytes, zero-padded. */
+	uint8_t password_length; /**< Wi-Fi password length in bytes. */
+	uint8_t password[ZF_WIFI_PASSWORD_SIZE - 1]; /**< Password bytes, zero-padded. */
+	uint8_t key_length; /**< Bluetooth credential length in bytes. */
+	uint8_t key[ZF_BLE_KEY_MAX]; /**< Bluetooth credential bytes, zero-padded. */
+	uint8_t crc[4]; /**< CRC-32 of the preceding record bytes. */
+};
 
-BUILD_ASSERT(RECORD_CRC_OFFSET + sizeof(uint32_t) == ZF_SETTINGS_RECORD_SIZE);
+BUILD_ASSERT(offsetof(struct settings_record, crc) == 169);
+BUILD_ASSERT(sizeof(struct settings_record) == ZF_SETTINGS_RECORD_SIZE);
+
+/** Flash write block containing the record and required alignment padding. */
+struct settings_write_block {
+	struct settings_record record; /**< Settings record. */
+	uint8_t padding[SETTINGS_WRITE_SIZE - ZF_SETTINGS_RECORD_SIZE]; /**< Zero-filled write padding. */
+};
+
+BUILD_ASSERT(sizeof(struct settings_write_block) == SETTINGS_WRITE_SIZE);
 
 #define SETTINGS_DISJOINT_FROM(node) \
 	((uint64_t)PARTITION_OFFSET(storage_partition) + PARTITION_SIZE(storage_partition) <= \
@@ -53,6 +66,8 @@ BUILD_ASSERT(RECORD_CRC_OFFSET + sizeof(uint32_t) == ZF_SETTINGS_RECORD_SIZE);
 DT_FOREACH_STATUS_OKAY(zephyr_mapped_partition, READ_ONLY_MAPPED)
 DT_FOREACH_STATUS_OKAY(fixed_partitions, READ_ONLY_FIXED_TABLE)
 DT_FOREACH_STATUS_OKAY(fixed_subpartitions, READ_ONLY_SUBPARTITION_TABLE)
+
+static bool wifi_changed;
 
 static void clear_sensitive(void *buffer, size_t size)
 {
@@ -121,17 +136,8 @@ close:
 	return err;
 }
 
-struct settings {
-	uint8_t ssid_length;
-	uint8_t ssid[ZF_SSID_MAX_BYTES];
-	uint8_t password_length;
-	uint8_t password[ZF_WIFI_PASSWORD_SIZE];
-	uint8_t key_length;
-	uint8_t key[ZF_BLE_KEY_MAX];
-};
-
 /* Zero represents absent credentials. */
-static struct settings config;
+static struct settings_record config;
 static bool flash_busy;
 
 static bool zero(const uint8_t *data, size_t size)
@@ -150,68 +156,44 @@ static bool password_valid(const uint8_t *password, uint8_t length)
 			       memchr(password, 0, length) == NULL);
 }
 
-static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_RECORD_SIZE])
+static bool record_valid(const struct settings_record *record)
 {
-	memset(record, 0, ZF_SETTINGS_RECORD_SIZE);
-	sys_put_le32(RECORD_MAGIC, record);
-	sys_put_le16(RECORD_VERSION, record + RECORD_VERSION_OFFSET);
-	sys_put_le16(ZF_SETTINGS_RECORD_SIZE, record + RECORD_SIZE_OFFSET);
-	record[RECORD_SSID_LENGTH_OFFSET] = config->ssid_length;
-	memcpy(record + RECORD_SSID_OFFSET, config->ssid, sizeof(config->ssid));
-	record[RECORD_PASSWORD_LENGTH_OFFSET] = config->password_length;
-	memcpy(record + RECORD_PASSWORD_OFFSET, config->password, sizeof(config->password) - 1);
-	record[RECORD_KEY_LENGTH_OFFSET] = config->key_length;
-	memcpy(record + RECORD_KEY_OFFSET, config->key, sizeof(config->key));
-	sys_put_le32(crc32_ieee(record, RECORD_CRC_OFFSET), record + RECORD_CRC_OFFSET);
-}
-
-static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct settings *config)
-{
-	if (sys_get_le32(record) != RECORD_MAGIC || sys_get_le16(record + RECORD_VERSION_OFFSET) != RECORD_VERSION ||
-	    sys_get_le16(record + RECORD_SIZE_OFFSET) != ZF_SETTINGS_RECORD_SIZE ||
-	    sys_get_le32(record + RECORD_CRC_OFFSET) != crc32_ieee(record, RECORD_CRC_OFFSET)) {
+	if (sys_get_le32(record->magic) != RECORD_MAGIC || sys_get_le16(record->version) != RECORD_VERSION ||
+	    sys_get_le16(record->size) != sizeof(*record) ||
+	    sys_get_le32(record->crc) != crc32_ieee((const uint8_t *)record, offsetof(struct settings_record, crc))) {
 		return false;
 	}
-	if (record[RECORD_SSID_LENGTH_OFFSET] > ZF_SSID_MAX_BYTES ||
-	    !zero(record + RECORD_SSID_OFFSET + record[RECORD_SSID_LENGTH_OFFSET],
-		  ZF_SSID_MAX_BYTES - record[RECORD_SSID_LENGTH_OFFSET]) ||
-	    !password_valid(record + RECORD_PASSWORD_OFFSET, record[RECORD_PASSWORD_LENGTH_OFFSET]) ||
-	    (!record[RECORD_SSID_LENGTH_OFFSET] && record[RECORD_PASSWORD_LENGTH_OFFSET]) ||
-	    !zero(record + RECORD_PASSWORD_OFFSET + record[RECORD_PASSWORD_LENGTH_OFFSET],
-		  ZF_WIFI_PASSWORD_SIZE - 1 - record[RECORD_PASSWORD_LENGTH_OFFSET]) ||
-	    record[RECORD_KEY_LENGTH_OFFSET] > ZF_BLE_KEY_MAX ||
-	    !zero(record + RECORD_KEY_OFFSET + record[RECORD_KEY_LENGTH_OFFSET],
-		  ZF_BLE_KEY_MAX - record[RECORD_KEY_LENGTH_OFFSET])) {
+	if (record->ssid_length > sizeof(record->ssid) ||
+	    !zero(record->ssid + record->ssid_length, sizeof(record->ssid) - record->ssid_length) ||
+	    !password_valid(record->password, record->password_length) ||
+	    (!record->ssid_length && record->password_length) ||
+	    !zero(record->password + record->password_length, sizeof(record->password) - record->password_length) ||
+	    record->key_length > sizeof(record->key) ||
+	    !zero(record->key + record->key_length, sizeof(record->key) - record->key_length)) {
 		return false;
 	}
-	memset(config, 0, sizeof(*config));
-	config->ssid_length = record[RECORD_SSID_LENGTH_OFFSET];
-	memcpy(config->ssid, record + RECORD_SSID_OFFSET, sizeof(config->ssid));
-	config->password_length = record[RECORD_PASSWORD_LENGTH_OFFSET];
-	memcpy(config->password, record + RECORD_PASSWORD_OFFSET, sizeof(config->password) - 1);
-	config->key_length = record[RECORD_KEY_LENGTH_OFFSET];
-	memcpy(config->key, record + RECORD_KEY_OFFSET, sizeof(config->key));
 	return true;
 }
 
-static int read_settings(struct settings *loaded)
+static int read_settings(struct settings_record *loaded)
 {
-	uint8_t record[ZF_SETTINGS_RECORD_SIZE];
-	int err = settings_read(record, sizeof(record));
+	int err = settings_read((uint8_t *)loaded, sizeof(*loaded));
 
-	memset(loaded, 0, sizeof(*loaded));
 	if (err) {
-		err = err < 0 ? err : -EIO;
-	} else if (!decode(record, loaded)) {
-		bool erased = true;
-
-		for (size_t i = 0; i < sizeof(record); ++i) {
-			erased &= record[i] == 0xffu;
-		}
-		err = erased ? 0 : -EBADMSG;
+		memset(loaded, 0, sizeof(*loaded));
+		return err < 0 ? err : -EIO;
 	}
-	clear_sensitive(record, sizeof(record));
-	return err;
+	if (!record_valid(loaded)) {
+		bool erased = true;
+		const uint8_t *bytes = (const uint8_t *)loaded;
+
+		for (size_t i = 0; i < sizeof(*loaded); ++i) {
+			erased &= bytes[i] == 0xffu;
+		}
+		memset(loaded, 0, sizeof(*loaded));
+		return erased ? 0 : -EBADMSG;
+	}
+	return 0;
 }
 
 const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
@@ -224,6 +206,11 @@ bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length)
 {
 	if (flash_busy || length > sizeof(config.ssid) || (!ssid && length)) {
 		return false;
+	}
+	if (length != config.ssid_length || (length && memcmp(config.ssid, ssid, length) != 0)) {
+		clear_sensitive(config.password, sizeof(config.password));
+		config.password_length = 0;
+		wifi_changed = true;
 	}
 	if (length) {
 		memmove(config.ssid, ssid, length);
@@ -252,7 +239,13 @@ bool zf_settings_set_wifi_password(const uint8_t *password, uint8_t length)
 	}
 	clear_sensitive(config.password + length, sizeof(config.password) - length);
 	config.password_length = length;
+	wifi_changed = true;
 	return true;
+}
+
+bool zf_settings_wifi_changed(void)
+{
+	return wifi_changed;
 }
 
 const uint8_t *zf_settings_ble_key(uint8_t *length)
@@ -280,12 +273,13 @@ bool zf_settings_reset_defaults(void)
 		return false;
 	}
 	memset(&config, 0, sizeof(config));
+	wifi_changed = true;
 	return true;
 }
 
 int zf_settings_save(void)
 {
-	uint8_t record[SETTINGS_WRITE_SIZE];
+	struct settings_write_block block = {0};
 	int err;
 
 	zf_app_lock();
@@ -293,17 +287,22 @@ int zf_settings_save(void)
 		zf_app_unlock();
 		return -EBUSY;
 	}
-	encode(&config, record);
-	memset(record + ZF_SETTINGS_RECORD_SIZE, 0, SETTINGS_WRITE_SIZE - ZF_SETTINGS_RECORD_SIZE);
+	block.record = config;
+	sys_put_le32(RECORD_MAGIC, block.record.magic);
+	sys_put_le16(RECORD_VERSION, block.record.version);
+	sys_put_le16(sizeof(block.record), block.record.size);
+	sys_put_le32(crc32_ieee((const uint8_t *)&block.record, offsetof(struct settings_record, crc)),
+		     block.record.crc);
 	flash_busy = true;
 	zf_app_unlock();
-	err = settings_write(record);
-	clear_sensitive(record, sizeof(record));
+	err = settings_write((const uint8_t *)&block);
+	clear_sensitive(&block, sizeof(block));
 	zf_app_lock();
 	if (err) {
 		memset(&config, 0, sizeof(config));
 		err = err < 0 ? err : -EIO;
 	}
+	wifi_changed = err != 0;
 	flash_busy = false;
 	zf_app_unlock();
 	return err;
@@ -311,7 +310,7 @@ int zf_settings_save(void)
 
 int zf_settings_load(void)
 {
-	struct settings loaded;
+	struct settings_record loaded;
 	int err;
 
 	zf_app_lock();
@@ -324,6 +323,7 @@ int zf_settings_load(void)
 	err = read_settings(&loaded);
 	zf_app_lock();
 	config = loaded;
+	wifi_changed = err != 0;
 	flash_busy = false;
 	zf_app_unlock();
 	clear_sensitive(&loaded, sizeof(loaded));

@@ -26,7 +26,7 @@ public sealed class WirelessTests
     {
         var report = new byte[49];
         report[0] = 12;
-        report[1] = 1;
+        report[1] = HidProtocol.WirelessReportVersion;
         report[5] = 3;
         report[10] = 3;
         report[11] = (byte)'A';
@@ -44,7 +44,8 @@ public sealed class WirelessTests
     {
         var report = new byte[69];
         report[0] = 20;
-        report[1] = report[2] = 1;
+        report[1] = HidProtocol.ControlReportVersion;
+        report[2] = 1;
         report[3] = opcode;
         report[4] = status;
         report[5] = error;
@@ -98,13 +99,14 @@ public sealed class WirelessTests
 
     [Theory]
     [InlineData(0, 30)]
-    [InlineData(1, 2)]
+    [InlineData(1, 1)]
     [InlineData(2, 7)]
     [InlineData(4, 3)]
     [InlineData(10, 33)]
     [InlineData(43, 4)]
     [InlineData(46, 1)]
     [InlineData(48, 16)]
+    [InlineData(48, 8)]
     public void RejectsMalformedStatus(int index, byte value)
     {
         var report = Status();
@@ -312,7 +314,7 @@ public sealed class WirelessTests
         using var wire = new Wire();
         var test = wire.Hid.TestWireless("escaped label", "secret12", ssidHex: "4100ff");
         Assert.Equal(1, test.TestGeneration);
-        Assert.Equal(600, test.RemainingSeconds);
+        Assert.Null(test.RemainingSeconds);
         var settings = Settings();
         settings.UseTestedWifi = true;
         settings.TestId = test.TestId;
