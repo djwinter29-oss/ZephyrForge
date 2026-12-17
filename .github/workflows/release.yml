@@ -60,6 +60,8 @@ jobs:
   host-validation:
     needs: validate-tag
     uses: ./.github/workflows/host-validation.yml
+    with:
+      version: ${{ needs.validate-tag.outputs.version }}
 
   firmware:
     needs: [validate-tag, host-validation]

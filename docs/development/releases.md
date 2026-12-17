@@ -130,8 +130,8 @@ PR checks validate the source; release jobs package it; publication jobs deploy 
 
 | Workflow | Trigger | Responsibility |
 | --- | --- | --- |
-| [PR Check](../../.github/workflows/pr-check.yml) | Pull requests, pushes to `main`, manual | Calls shared host validation and the firmware target builds |
-| [Host Validation](../../.github/workflows/host-validation.yml) | Reusable, manual | Python 3.10/3.12 on Linux/macOS/Windows; Node 22 and .NET 10 on each OS; firmware tests; documentation links |
+| [PR Check](../../.github/workflows/pr-check.yml) | Pull requests, pushes to `main`, manual | Calls shared tests and the firmware target builds |
+| [Host and firmware tests](../../.github/workflows/host-validation.yml) | Reusable, manual | Python 3.10/3.12 on Linux/macOS/Windows; Node 22 and .NET 10 on each OS; firmware unit/runtime and feature compile tests; documentation links |
 | [Firmware build](../../.github/workflows/firmware-build.yml) | Reusable, manual | Immutable Zephyr/SDK build of every board and storage image, generated configuration checks, flashable images, build identity and available license notices |
 | [Release build packages](../../.github/workflows/release.yml) | Stable version tags, manual preflight | Gates packages on shared validation and safely creates/resumes source-bound, checksummed GitHub release assets |
 | [Publish .NET Packages](../../.github/workflows/publish-dotnet.yml) | Reusable, manual existing tag | Self-contained `linux-x64`, `win-x64`, `osx-arm64` archives; extracted-host smoke tests without hardware |
@@ -147,8 +147,8 @@ No workflow flashes hardware or tests an SD card.
 ### Repository merge and tag safeguards
 
 The active `main` branch rules require pull requests, resolved review threads, and the strict
-**Product validation** status check from GitHub Actions. That aggregate succeeds only when host validation and all
-firmware build jobs succeed. Force pushes and deletion are prohibited; there are no bypass actors. Review approval
+**Product validation** status check from GitHub Actions. That aggregate succeeds only when shared tests and all
+firmware target builds succeed. Force pushes and deletion are prohibited; there are no bypass actors. Review approval
 count remains zero.
 
 An active tag ruleset forbids updating or deleting `v*` tags, without blocking their initial creation. These are

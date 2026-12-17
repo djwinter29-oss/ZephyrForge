@@ -37,8 +37,8 @@ The host launcher and firmware wrappers also default to the project-root `.venv`
 remain separate.
 
 Tests use simulated devices and loopback HTTP, not real hardware. CI runs them through
-[Host Validation](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise extracted
-packages.
+[Host and firmware tests](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise
+extracted packages.
 
 Keep report decoding, field names, and error semantics aligned across all three clients and the
 [USB HID contract](../reference/usb-hid.md). A protocol change needs matching firmware, host, specification, and

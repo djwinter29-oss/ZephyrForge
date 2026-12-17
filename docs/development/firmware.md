@@ -192,8 +192,9 @@ python -m unittest discover -s tests/firmware -v
 With `ZEPHYR_BASE` set to an initialized workspace, these include negative builds for read-only settings-partition
 overlaps.
 
-[Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately
-from the reusable [target builds](../../.github/workflows/firmware-build.yml).
+[Host and firmware tests](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites
+and optional-feature compile/link tests. The reusable [target builds](../../.github/workflows/firmware-build.yml)
+produce the standard board and storage images.
 
 ## Target qualification
 
