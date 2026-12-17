@@ -3,8 +3,8 @@
  * @brief ZephyrForge boot settings shared by supported firmware targets.
  *
  * One CRC-protected record in the `storage_partition` holds the
- * system clock profile, radio switches and credentials. Setters change the RAM copy; zf_settings_save() writes it
- * as one unit. Clock and radio switches apply at the next boot; Wi-Fi reads cached credentials for each join attempt.
+ * radio switches and credentials. Setters change the RAM copy; zf_settings_save() writes it
+ * as one unit. Radio switches apply at the next boot; Wi-Fi reads cached credentials for each join attempt.
  *
  * Call zf_settings_load() before other threads use settings. Afterwards, mutable-cache getters and setters
  * require the application lock. Boot getters are immutable and may be read without it. Load and save acquire
@@ -18,7 +18,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "platform/sysclk.h"
 #include "protocol/report_codec.h"
 /** NUL-terminated Wi-Fi passphrase storage size, including its terminator. */
 #define ZF_WIFI_PASSWORD_SIZE 64u
@@ -44,16 +43,6 @@ int zf_settings_load(void);
  * @return 0 on success, otherwise a negative errno.
  */
 int zf_settings_save(void);
-
-/** @brief Return the current RAM CPU clock profile. */
-zf_sysclk_profile_t zf_settings_sysclk(void);
-/**
- * @brief Set the CPU clock profile in RAM; persist with zf_settings_save(), applied at the next boot.
- * @return false (configuration unchanged) during save or load, or for an unknown profile.
- */
-bool zf_settings_set_sysclk(zf_sysclk_profile_t profile);
-/** @brief Return the CPU clock profile requested at boot, whether or not applying it succeeded. */
-zf_sysclk_profile_t zf_settings_boot_sysclk(void);
 
 /** @brief Return the current RAM ZF_WIRELESS_* radios. */
 uint8_t zf_settings_radios(void);

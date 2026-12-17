@@ -203,22 +203,22 @@ await run("fake WebHID board connects, reports and saves through the production 
       [[{ vendorId: 0xcafe, usagePage: 0xff00, usage: 1, productId: 0x4021 }]]), "chooser filter is not 0xCAFE:0x4021");
     check(page.querySelector("#product-name").textContent.includes("ZephyrForge"), "product name is not ZephyrForge");
     check(page.querySelector("#board-model").textContent.includes("ESP32-S3"), "board model is not ESP32-S3");
-    const clock = page.querySelector("#settings-clock");
-    check(JSON.stringify([...clock.options].map(option => option.value)) === '["0","80","160","240"]',
-      "clock choices do not match the ZephyrForge profile");
+    check(!page.querySelector("#settings-clock"), "clock is configured at build time");
     hid.reports();
     await waitFor(() => page.querySelector("#uptime").textContent !== "--", "telemetry input report was not shown");
     await waitFor(() => page.querySelector("#memory-filesystem").textContent === "FAT32",
       "storage input report was not shown");
-    clock.value = "160";
-    clock.dispatchEvent(new Event("change"));
+    const bluetooth = page.querySelector("#direct-settings-ble");
+    bluetooth.value = "1";
+    bluetooth.dispatchEvent(new Event("change"));
     await Promise.resolve();
     page.querySelector("#settings-save").click();
     page.querySelector("#confirm-configuration").click();
     await waitFor(() => page.querySelector("#settings-note").textContent.includes("Settings saved"),
       "save did not complete");
     const save = hid.sent.find(report => report[3] === 5);
-    check(save && save[5] === 160 && save[6] === 0 && save[7] === 0, "save did not send 160 MHz with SD profile 0");
+    check(save && save[5] === 0 && save[6] === 0 && save[7] === 0 && save[8] === 2,
+      "save did not reserve the clock bytes and enable Bluetooth");
   } finally { frame.remove(); }
 });
 
@@ -231,9 +231,9 @@ await run("save completion preserves newer drafts", async () => {
         rejectSave = reject;
       });
       await Promise.resolve();
-      const clock = page.querySelector("#settings-clock");
-      clock.value = "160";
-      clock.dispatchEvent(new Event("change"));
+      const bluetooth = page.querySelector("#direct-settings-ble");
+      bluetooth.value = "1";
+      bluetooth.dispatchEvent(new Event("change"));
       await Promise.resolve();
       page.querySelector("#settings-save").click();
       page.querySelector("#confirm-configuration").click();
@@ -241,12 +241,12 @@ await run("save completion preserves newer drafts", async () => {
       await fixture.client.disconnect();
       await Promise.resolve();
       await fixture.ready();
-      page.querySelector("#settings-clock").value = "80";
-      page.querySelector("#settings-clock").dispatchEvent(new Event("change"));
+      page.querySelector("#direct-settings-ble").value = "1";
+      page.querySelector("#direct-settings-ble").dispatchEvent(new Event("change"));
       if (outcome === "reject") rejectSave(new Error("Old save failed"));
       else resolveSave(null);
       await new Promise(resolve => setTimeout(resolve, 0));
-      check(page.querySelector("#settings-clock").value === "80", `${outcome}: a newer draft was cleared`);
+      check(page.querySelector("#direct-settings-ble").value === "1", `${outcome}: a newer draft was cleared`);
       const note = page.querySelector("#settings-note").textContent;
       check(!/Settings saved|Old save failed/.test(note), `${outcome}: obsolete save changed the UI`);
     });

@@ -131,16 +131,16 @@ def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
                     page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
                     assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
             else:
-                page.select_option("#settings-clock", "80")
+                other = "ble" if radio == "wifi" else "wifi"
+                page.select_option(f"#settings-{other}", "1")
                 page.evaluate("""(radio) => {
-                    document.querySelector('#settings-clock').value = '0';
                     document.querySelector('#settings-' + radio).value = '1';
                 }""", radio)
                 page.locator("#settings-save").click()
                 page.locator("#confirm-configuration").click()
                 page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
                 assert page.evaluate("window.sharedBrowserState.settingsRequests[0]") == {
-                    "system_clock_mhz": 80, "sdcard_profile": 0, "radios": 0}
+                    "system_clock_mhz": 160, "sdcard_profile": 0, "radios": 2 if other == "ble" else 1}
                 assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
             print(f"{host_name}: PASS native {radio} Configure after remote {'enable' if enabled else 'disable'}")
 
@@ -148,22 +148,21 @@ def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
 def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
     """Verify confirmation identity, dependent cleanup and local conflict recovery with native events."""
     open_dashboard(page, origin)
-    page.wait_for_function("!document.querySelector('#settings-clock').disabled")
-    page.select_option("#settings-clock", "80")
+    page.wait_for_function("!document.querySelector('#settings-ble').disabled")
+    page.select_option("#settings-ble", "1")
     page.locator("#settings-save").click()
-    assert "Bluetooth radio: unchanged" in page.locator("#configuration-dialog-wireless").inner_text()
+    assert "Bluetooth radio: Disabled to Enabled" in page.locator("#configuration-dialog-wireless").inner_text()
     page.evaluate("""() => {
         const state = window.sharedBrowserState.connected;
-        state.board_configuration.radios = 2;
-        Object.assign(state.wireless, {ble_enabled: true, ble_key_configured: true});
+        state.board_configuration.system_clock_mhz = 80;
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
-    page.wait_for_function("document.querySelector('#settings-ble').value === '1'")
+    page.wait_for_function("window.sharedBrowserState.connected.board_configuration.system_clock_mhz === 80")
     page.locator("#confirm-configuration").click()
     assert page.evaluate("window.sharedBrowserState.settingsRequests.length") == 0
     assert "confirm again" in page.locator("#settings-note").inner_text()
     page.locator("#settings-save").click()
-    assert "Bluetooth radio: unchanged" in page.locator("#configuration-dialog-wireless").inner_text()
+    assert "Bluetooth radio: Disabled to Enabled" in page.locator("#configuration-dialog-wireless").inner_text()
     page.locator("#confirm-configuration").click()
     page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
     assert page.evaluate("window.sharedBrowserState.settingsRequests[0]") == {
@@ -173,7 +172,6 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
     for conflicting in (False, True):
         open_dashboard(page, origin)
         page.wait_for_function("!document.querySelector('#settings-wifi').disabled")
-        page.select_option("#settings-clock", "80")
         page.locator("#wifi-configure").click()
         page.locator("#wifi-ssid").fill("temporary-network")
         page.locator("#wifi-connect").click()
@@ -208,15 +206,15 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
             page.wait_for_timeout(30)
         assert page.locator("#settings-wifi").input_value() == "0"
         assert page.locator("#settings-ble").input_value() == "0"
-        assert page.locator("#settings-clock").input_value() == "80"
+        page.select_option("#settings-ble", "1")
         page.locator("#settings-save").click()
         page.locator("#confirm-configuration").click()
         page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
         assert page.evaluate("window.sharedBrowserState.settingsRequests[0]") == {
-            "system_clock_mhz": 80, "sdcard_profile": 0, "radios": 0}
+            "system_clock_mhz": 160, "sdcard_profile": 0, "radios": 2}
         assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
         print(f"{host_name}: PASS native {'local conflict discard' if conflicting else 'dependent Wi-Fi cleanup'}"
-              " preserves unrelated drafts")
+              " permits a fresh radio change")
 
 
 def check_diagnostic_rows(page: Page, origin: str, host_name: str) -> None:
@@ -269,7 +267,7 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
         };
     """)
     open_dashboard(page, origin)
-    expect(page.locator("#settings-clock")).to_be_enabled()
+    expect(page.locator("#settings-ble")).to_be_enabled()
 
     def check_focus() -> None:
         focus = page.evaluate("""() => {
@@ -313,8 +311,8 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
                 return
         raise AssertionError(f"Keyboard traversal did not reach {selector}")
 
-    tab_to("#settings-clock")
-    page.keyboard.press("ArrowDown")
+    tab_to("#settings-ble")
+    page.keyboard.press("ArrowUp")
     tab_to("#settings-save", reverse=True)
     page.keyboard.press("Enter")
     dialog = page.get_by_role("dialog", name="Save and reboot?")
@@ -348,7 +346,7 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
 def check_recovery_presentation(page: Page, origin: str, host_name: str) -> None:
     """Keep host-owned uncertainty actionable, accessible and visually legible."""
     open_dashboard(page, origin)
-    expect(page.locator("#settings-clock")).to_be_enabled()
+    expect(page.locator("#settings-ble")).to_be_enabled()
     expect(page.locator("#settings-dirty-indicator")).to_be_hidden()
     normal_mark = page.locator(".status-mark").evaluate("(node) => getComputedStyle(node).backgroundColor")
     page.evaluate("""() => {
@@ -443,7 +441,7 @@ def check_recovery_presentation(page: Page, origin: str, host_name: str) -> None
 def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
     """Prevent browser reloads from silently discarding an active dashboard draft."""
     open_dashboard(page, origin)
-    page.wait_for_function("() => !document.querySelector('#settings-clock').disabled")
+    page.wait_for_function("() => !document.querySelector('#settings-ble').disabled")
     assert page.locator("a.brand").count() == 0, "the current-page brand must not reload the dashboard"
     clean = page.evaluate("""() => {
         const event = new Event('beforeunload', { cancelable: true });
@@ -452,7 +450,7 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
     }""")
     assert not clean, "clean dashboard state must not prompt before leaving"
     expect(page.locator("#settings-dirty-indicator")).to_be_hidden()
-    page.locator("#settings-clock").select_option("80")
+    page.locator("#settings-ble").select_option("1")
     expect(page.locator("#settings-dirty-indicator")).to_be_visible()
     dirty = page.evaluate("""() => {
         const event = new Event('beforeunload', { cancelable: true });
@@ -634,7 +632,7 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     })""")
     assert all(row["height"] < 100 and row["right"] <= row["viewport"] and row["aligned"]
                for row in radio_controls), radio_controls
-    page.locator("#settings-clock").select_option("80")
+    page.locator("#settings-ble").select_option("1")
     page.locator("#settings-save").click()
     dialog = page.locator("#configuration-dialog")
     expect(dialog).to_be_visible()
@@ -700,8 +698,8 @@ def check_live_region_updates_are_stable(page: Page, origin: str, host_name: str
 def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
     """Prove optional diagnostic failures do not invent observed states or discard the settings draft."""
     open_dashboard(page, origin)
-    expect(page.locator("#settings-clock")).to_be_enabled()
-    page.locator("#settings-clock").select_option("80")
+    expect(page.locator("#settings-ble")).to_be_enabled()
+    page.locator("#settings-ble").select_option("1")
     page.evaluate("""() => {
         const state = window.sharedBrowserState.connected;
         state.runtime.cdc_open = 'invalid';
@@ -724,7 +722,7 @@ def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
     expect(page.locator("#board-storage-pins td").nth(1)).to_have_text("Unassigned")
     expect(page.locator("#board-storage-pins td").nth(2)).to_have_text("--")
     expect(page.locator("#board-reset-cause")).to_have_text("--")
-    expect(page.locator("#settings-clock")).to_have_value("80")
+    expect(page.locator("#settings-ble")).to_have_value("1")
     expect(page.locator("#reboot-control")).to_be_enabled()
     expect(page.locator("#settings-save")).to_be_enabled()
     page.evaluate("""() => {

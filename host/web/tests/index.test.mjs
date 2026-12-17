@@ -23,7 +23,7 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.doesNotMatch(settings, /id="ble-configure"/);
     const board = settings.split('<div class="settings-controls">')[1].split('<p id="wireless-summary"')[0];
     assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
-      ["settings-clock", "settings-wifi", "settings-ble"]);
+      ["settings-wifi", "settings-ble"]);
     assert.match(board, /id="wifi-settings" hidden>[\s\S]*id="ble-settings" hidden>/);
     assert.doesNotMatch(board, /settings-storage|settings-tcp-cli|High-Speed/);
     assert.doesNotMatch(board, /type="checkbox"/);

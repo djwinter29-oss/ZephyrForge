@@ -113,18 +113,17 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 	flash[3] = 0x46;
 	flash[4] = 1;
 	flash[6] = ZF_SETTINGS_RECORD_SIZE;
-	flash[8] = ZF_SYSCLK_80MHZ;
+	flash[8] = 1;
 	crc = crc32_ieee(flash, 144);
 	for (size_t i = 0; i < sizeof(crc); ++i) {
 		flash[144 + i] = (uint8_t)(crc >> (8u * i));
 	}
 	zf_test_settings_reboot();
 	zf_settings_load();
-	zassert_equal(ZF_SYSCLK_80MHZ, zf_settings_boot_sysclk());
-	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_DEFAULT));
+	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_radios());
 	zassert_equal(0, zf_settings_save());
 	zassert_equal(1, write_calls);
 	zf_test_settings_reboot();
 	zf_settings_load();
-	zassert_equal(ZF_SYSCLK_DEFAULT, zf_settings_boot_sysclk());
+	zassert_equal(0, flash[8]);
 }

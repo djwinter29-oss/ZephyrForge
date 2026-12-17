@@ -233,7 +233,7 @@ reconnect after reboot to see what boot loaded.
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |
-| 1 | 2 | `stored_sysclk_profile` | Cached clock in MHz: `0` build default, `80`, `160` or `240` |
+| 1 | 2 | Reserved legacy clock | Zero; older firmware reports its saved clock in MHz |
 | 3 | 1 | `stored_sdcard_profile` | `0` Standard; other values unsupported |
 | 4 | 1 | `monitor_uart_index` | Hardware UART index; `255` unavailable |
 | 5 | 1 | `monitor_uart_tx_gpio` | TX GPIO; `255` unassigned |
@@ -275,10 +275,8 @@ SPI requires its first four pins assigned and its final two slots unassigned.
 
 Wi-Fi and BLE switches default on and represent next-boot policy, not current link state.
 Without wireless capability, flag bits 3 and 4 MUST be clear.
-Hosts MUST reject unsupported stored profiles and inconsistent flags/pins.
-Report `3` carries the running CPU clock; Report `10` carries storage status. Clock `0` selects the build default;
-see [boot settings](boot-settings.md#system-clock) for current defaults. The SD profile does not promise a clock
-rate or performance. Pico and STM32 images accept only stored clock `0`.
+Hosts MUST reject unsupported legacy clock values and inconsistent flags/pins. Report `3` carries the running CPU
+clock; Report `10` carries storage status. The SD profile does not promise a clock rate or performance.
 
 A successful opcode `5` returns the accepted settings and schedules reboot. During the 1000 ms grace period,
 USB remains available for the result read. Hosts MUST NOT send a second reboot command or require a configuration
@@ -541,7 +539,7 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 | `2` | Reboot | Bit 0 confirmation required; other bits zero | All zero |
 | `3` | USB MSC ownership | Enable: `0`; return: bit 0 eject confirmation required | Byte 0: `1` USB, `0` firmware; bytes 1-63 zero |
 | `4` | Optional storage benchmark | `0` | Byte 0 action: `1` start, `0` cancel; bytes 1-4 LE32 size MiB; bytes 5-63 zero |
-| `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-1 clock MHz; byte 2 SD profile `0`; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; bytes 4-63 zero |
+| `5` | Save settings and reboot | Bit 1 commits staged wireless values; bit 0 returns Unsupported/error `4` | Bytes 0-2 zero; byte 3 switches, bit 0 Wi-Fi / bit 1 BLE; bytes 4-63 zero |
 | `6` | Stage Wi-Fi SSID | `0` | Byte 0 length; bytes 1-32 raw SSID, length 1-32; remaining bytes zero. Length `0` clears network/password |
 | `7` | Stage Wi-Fi password | `0` | Byte 0 length; bytes 1-63 printable ASCII; remaining bytes zero. Length `0` selects open network, otherwise 8-63 |
 | `8` | Stage legacy Control key | `0` | Byte 0 length; bytes 1-32 raw key, length exactly 32; remaining bytes zero. Length `0` clears key. Retained for compatibility; Bluetooth does not use it |
@@ -554,7 +552,7 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 
 Reboot requires explicit confirmation and discards staged wireless values and any expiry marker.
 Hosts SHOULD warn when Feature `12` indicates staging or expiry.
-Opcode `5` accepts clocks `0`, `80`, `160`, `240` MHz, SD profile `0`, and only the Wi-Fi/BLE switch bits.
+Opcode `5` rejects nonzero legacy clock bytes with Invalid/error `3`, before saving or rebooting.
 Bits for radios omitted from the image must be zero; setting them returns Invalid/error `3`.
 Their saved policy is preserved for a later image that includes them. Save results include only built radios,
 matching Report `2`.
@@ -670,7 +668,7 @@ Unused bytes MUST be zero.
 For Invalid, Busy or Failed, `result_data[0]` is the detail, zero if none; bytes 1-62 are zero.
 For Unsupported, all result data is zero.
 
-Successful opcode `5`: bytes 0-1 accepted clock MHz, byte 2 SD profile `0`, byte 3 saved Wi-Fi/BLE mask,
+Successful opcode `5`: bytes 0-2 zero, byte 3 saved Wi-Fi/BLE mask,
 byte 4 commit mask (bit 0 SSID, bit 1 password, bit 2 Control key), bytes 5-62 zero.
 Commit mask is zero for settings-only saves.
 

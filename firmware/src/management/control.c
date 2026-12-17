@@ -53,7 +53,6 @@ static bool test_pending;
 static pending_t pending;
 static bool usb_save_result_unread;
 static uint8_t save_commit_mask;
-static zf_sysclk_profile_t save_profile;
 static uint8_t save_radios;
 static zf_credential_stage_t save_stage;
 static struct k_work_q save_work_queue;
@@ -209,7 +208,6 @@ static bool apply_commit(const zf_credential_stage_t *candidate)
 
 static void save_complete(result_t *result, int err, uint8_t commit_mask)
 {
-	uint16_t mhz;
 	int reboot_err = zf_board_schedule_reboot();
 
 	zf_credential_stage_reset(&stage);
@@ -230,9 +228,8 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 	}
 	pending = PENDING_REBOOT;
 	finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	mhz = zf_sysclk_profile_mhz(zf_settings_sysclk());
-	result->data[0] = (uint8_t)mhz;
-	result->data[1] = (uint8_t)(mhz >> 8);
+	result->data[0] = 0;
+	result->data[1] = 0;
 	result->data[2] = 0;
 	result->data[3] = zf_settings_radios() & ZF_RADIO_MASK;
 	result->data[4] = commit_mask;
@@ -245,8 +242,7 @@ static void save_worker(struct k_work *work)
 	ARG_UNUSED(work);
 	zf_app_lock();
 	/* Preserve omitted radios' saved policy for a later image that includes them. */
-	if (!zf_settings_set_sysclk(save_profile) ||
-	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | save_radios) ||
+	if (!zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | save_radios) ||
 	    (save_commit_mask && !apply_commit(&save_stage))) {
 		err = -EINVAL;
 	} else {
@@ -267,10 +263,8 @@ static K_WORK_DEFINE(save_work, save_worker);
 
 static void save(const request_t *request, result_t *result, int64_t now_ms)
 {
-	uint16_t mhz = (uint16_t)(request->args[0] | request->args[1] << 8);
 	uint8_t radios = request->args[3];
 	bool commit = (request->flags & SAVE_FLAG_COMMIT) != 0;
-	zf_sysclk_profile_t profile = zf_sysclk_profile_from_mhz(mhz);
 	uint8_t commit_mask = 0;
 	uint8_t detail;
 	int err;
@@ -284,7 +278,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
 		return;
 	}
-	if ((unsigned)profile > ZF_SYSCLK_MAX_PROFILE || request->args[2] != 0 ||
+	if (request->args[0] != 0 || request->args[1] != 0 || request->args[2] != 0 ||
 	    (radios & (uint8_t)~ZF_RADIO_MASK)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 		return;
@@ -317,7 +311,6 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		return;
 	}
 
-	save_profile = profile;
 	save_radios = radios;
 	if (commit) {
 		save_stage = stage;

@@ -25,7 +25,7 @@ blocks further writes until [explicit reconciliation](#errors-and-recovery).
 | `GET /`, `/favicon.svg`, `/css/<path>`, `/js/<path>` | Static dashboard assets |
 | `GET /api/boards` | Discover boards and obtain IDs for board-scoped requests |
 | `GET /api/status` | Identity, telemetry, storage, boot configuration and wireless status |
-| `POST /api/settings` | Save clock and radio switches, then reboot |
+| `POST /api/settings` | Save radio switches, then reboot |
 | `POST /api/reboot` | Confirmed reboot, with `{"confirm":true}` |
 | `POST /api/led` | Volatile onboard RGB color |
 | `POST /api/msc` | Explicitly enable USB storage or return it after confirmed OS eject |
@@ -154,16 +154,17 @@ including heap pools, not live usage; flash capacity is not free space.
 
 ## Settings
 
-`POST /api/settings` requires integer `system_clock_mhz` (`0`, `80`, `160`, or `240`),
-`sdcard_profile` (`0`), and `radios` (`0`-`3`; bit 0 Wi-Fi, bit 1 BLE). `tcp_cli_enabled:false` is accepted for
+`POST /api/settings` requires integer `system_clock_mhz` (reserved: `0` on current firmware),
+`sdcard_profile` (`0`), and `radios` (`0`-`3`; bit 0 Wi-Fi, bit 1 BLE). Older firmware may report a nonzero
+legacy clock; preserve that value when saving to such firmware. `tcp_cli_enabled:false` is accepted for
 compatibility; `true` is rejected. `confirm_data_loss` is optional and defaults to `false`; `true` is refused with
 HTTP 409 because forced saves are unavailable.
 
 ```json
-{"system_clock_mhz":240,"sdcard_profile":0,"radios":3}
+{"system_clock_mhz":0,"sdcard_profile":0,"radios":3}
 ```
 
-Success returns `{"settings":{"system_clock_mhz":240,"sdcard_profile":0,"radios":3}}`; the compatibility field
+Success returns `{"settings":{"system_clock_mhz":0,"sdcard_profile":0,"radios":3}}`; the compatibility field
 `tcp_cli_enabled` may also be present. The firmware schedules a reboot after every accepted save attempt, including a
 failed flash write.
 See [boot settings](boot-settings.md#saving) for save and recovery behavior.
@@ -187,7 +188,7 @@ printable ASCII characters. A Control key is empty or 64 hexadecimal characters.
   "confirm_reboot":true,
   "wifi_enabled":true,
   "ble_enabled":true,
-  "board":{"system_clock_mhz":240,"sdcard_profile":0,"radios":3},
+  "board":{"system_clock_mhz":0,"sdcard_profile":0,"radios":3},
   "ssid":"Example network",
   "password":"<passphrase>",
   "ble_key":"<64 hexadecimal digits>"

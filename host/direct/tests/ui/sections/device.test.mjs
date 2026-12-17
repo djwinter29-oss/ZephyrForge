@@ -102,7 +102,6 @@ test("identity RAM stays build accounting while stale inputs show no current val
   assert.deepEqual(rows("#board-storage-pins"),
     [["CLK", "CMD", "DAT0", "DAT1", "DAT2", "DAT3"], ["GPIO12", "GPIO11", "GPIO13", "GPIO14", "GPIO15", "GPIO10"]]);
   assert.ok(el("#board-storage-pins").children[0].children.every(cell => cell.scope === "col"));
-  assert.deepEqual(el("#settings-clock").children.map(option => option.value), ["0", "80", "160", "240"]);
   state.runtime = null; state.memory = null;
   state.freshness = { 3: "stale", 10: "stale" };
   renderStatus(state);

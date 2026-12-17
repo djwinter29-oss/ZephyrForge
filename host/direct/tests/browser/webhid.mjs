@@ -18,7 +18,11 @@ Object.assign(device, {
   },
   async receiveFeatureReport(id) {
     if (id === 1) return new DataView(identity().buffer);
-    if (id === 2) return new DataView(config().buffer);
+    if (id === 2) {
+      const report = config();
+      report[1] = 0;
+      return new DataView(report.buffer);
+    }
     if (id === 12) {
       const status = new Uint8Array(48);
       status[0] = 1;

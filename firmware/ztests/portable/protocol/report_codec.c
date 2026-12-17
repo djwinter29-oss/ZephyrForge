@@ -60,10 +60,10 @@ ZTEST(report_codec, test_memory_inventory_layout_and_unavailable_components)
 
 ZTEST(report_codec, test_config_layout_reflects_saved_radios)
 {
-	zf_config_t config = {.stored_clock_mhz = 240, .stored_radios = 0x03, .monitor_uart_tx_gpio = 43,
+	zf_config_t config = {.stored_radios = 0x03, .monitor_uart_tx_gpio = 43,
 			      .monitor_uart_rx_gpio = 44, .reset_cause = 3,
 			      .storage_gpios = {12, 11, 13, 14, 15, 10}};
-	const uint8_t expected[ZF_CONFIG_SIZE] = {1, 240, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x1C, 3, 255, 255};
+	const uint8_t expected[ZF_CONFIG_SIZE] = {1, 0, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x1C, 3, 255, 255};
 	uint8_t out[ZF_CONFIG_SIZE];
 
 	zf_report_encode_config(&config, out);

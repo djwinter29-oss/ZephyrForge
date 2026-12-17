@@ -25,7 +25,7 @@ BUILD_ASSERT(SETTINGS_WRITE_SIZE >= ZF_SETTINGS_RECORD_SIZE);
 
 #define RECORD_VERSION_OFFSET 4u
 #define RECORD_SIZE_OFFSET 6u
-#define RECORD_CLOCK_OFFSET 8u
+#define RECORD_LEGACY_CLOCK_OFFSET 8u
 #define RECORD_RESERVED_CLOCK_OFFSET 9u
 #define RECORD_RADIOS_OFFSET 10u
 #define RECORD_LEGACY_AUTH_OFFSET 11u
@@ -126,7 +126,6 @@ close:
 }
 
 struct settings {
-	uint8_t sysclk;
 	uint8_t disabled;
 	uint8_t ssid_length;
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
@@ -136,11 +135,10 @@ struct settings {
 };
 
 struct boot_settings {
-	uint8_t sysclk;
 	uint8_t disabled;
 };
 
-/* Zero is the default for every field: all radios allowed, build clock, no credentials. */
+/* Zero is the default for every field: all radios allowed, no credentials. */
 static struct settings config;
 static struct boot_settings boot;
 static bool flash_busy;
@@ -172,7 +170,6 @@ static void encode(const struct settings *config, uint8_t record[ZF_SETTINGS_REC
 	sys_put_le32(RECORD_MAGIC, record);
 	sys_put_le16(RECORD_VERSION, record + RECORD_VERSION_OFFSET);
 	sys_put_le16(ZF_SETTINGS_RECORD_SIZE, record + RECORD_SIZE_OFFSET);
-	record[RECORD_CLOCK_OFFSET] = config->sysclk;
 	record[RECORD_RADIOS_OFFSET] = config->disabled;
 	record[RECORD_SSID_LENGTH_OFFSET] = config->ssid_length;
 	memcpy(record + RECORD_SSID_OFFSET, config->ssid, sizeof(config->ssid));
@@ -192,7 +189,7 @@ static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct setting
 	    sys_get_le32(record + RECORD_CRC_OFFSET) != crc32_ieee(record, RECORD_CRC_OFFSET)) {
 		return false;
 	}
-	if (record[RECORD_CLOCK_OFFSET] > ZF_SYSCLK_MAX_PROFILE || record[RECORD_RESERVED_CLOCK_OFFSET] != 0 ||
+	if (record[RECORD_LEGACY_CLOCK_OFFSET] > 3u || record[RECORD_RESERVED_CLOCK_OFFSET] != 0 ||
 	    (record[RECORD_RADIOS_OFFSET] & ~SERVICE_BITS) || record[RECORD_LEGACY_AUTH_OFFSET] > 3u ||
 	    record[RECORD_SSID_LENGTH_OFFSET] > ZF_SSID_MAX_BYTES ||
 	    !zero(record + RECORD_SSID_OFFSET + record[RECORD_SSID_LENGTH_OFFSET],
@@ -207,7 +204,6 @@ static bool decode(const uint8_t record[ZF_SETTINGS_RECORD_SIZE], struct setting
 		return false;
 	}
 	memset(config, 0, sizeof(*config));
-	config->sysclk = record[RECORD_CLOCK_OFFSET];
 	config->disabled = record[RECORD_RADIOS_OFFSET];
 	config->ssid_length = record[RECORD_SSID_LENGTH_OFFSET];
 	memcpy(config->ssid, record + RECORD_SSID_OFFSET, sizeof(config->ssid));
@@ -235,25 +231,6 @@ static int read_settings(struct settings *loaded)
 	}
 	clear_sensitive(record, sizeof(record));
 	return err;
-}
-
-zf_sysclk_profile_t zf_settings_sysclk(void)
-{
-	return (zf_sysclk_profile_t)config.sysclk;
-}
-
-bool zf_settings_set_sysclk(zf_sysclk_profile_t profile)
-{
-	if (flash_busy || (unsigned)profile > ZF_SYSCLK_MAX_PROFILE) {
-		return false;
-	}
-	config.sysclk = (uint8_t)profile;
-	return true;
-}
-
-zf_sysclk_profile_t zf_settings_boot_sysclk(void)
-{
-	return (zf_sysclk_profile_t)boot.sysclk;
 }
 
 uint8_t zf_settings_radios(void)
@@ -381,7 +358,6 @@ int zf_settings_load(void)
 	config = loaded;
 	if (!boot_loaded) {
 		boot_loaded = true;
-		boot.sysclk = config.sysclk;
 		boot.disabled = config.disabled;
 	}
 	flash_busy = false;

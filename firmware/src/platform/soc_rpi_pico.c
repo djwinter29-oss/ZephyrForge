@@ -9,7 +9,6 @@
 #include "platform/board.h"
 #include "platform/sysclk.h"
 
-#include <errno.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -18,11 +17,6 @@
 LOG_MODULE_DECLARE(zf_board, LOG_LEVEL_INF);
 
 #define CLK_SYS_HZ DT_PROP(DT_NODELABEL(clk_sys), clock_frequency)
-
-int zf_sysclk_apply(uint16_t mhz)
-{
-	return mhz == 0 || mhz * 1000000u == CLK_SYS_HZ ? 0 : -ENOTSUP;
-}
 
 uint32_t zf_sysclk_hz(void)
 {

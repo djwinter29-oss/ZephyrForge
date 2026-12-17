@@ -34,7 +34,6 @@ typedef struct {
 
 /** Saved configuration and hardware pin allocation. */
 typedef struct {
-	uint16_t stored_clock_mhz; /**< Cached clock profile in MHz; zero selects the build default. */
 	uint8_t stored_radios; /**< Cached ZF_WIRELESS_* bits, limited to radios built into this image. */
 	uint8_t monitor_uart_index; /**< Console UART controller index, sampled from devicetree; 255 when unnamed. */
 	uint8_t monitor_uart_tx_gpio; /**< Console TX pin from the chosen console's devicetree pinctrl. */

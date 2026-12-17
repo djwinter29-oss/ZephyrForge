@@ -77,7 +77,6 @@ void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SI
 	}
 	memset(out, 0, ZF_CONFIG_SIZE);
 	out[0] = 1;
-	put16(out + 1, config->stored_clock_mhz);
 	out[3] = 0;
 	out[4] = config->monitor_uart_index;
 	out[5] = config->monitor_uart_tx_gpio;

@@ -290,18 +290,20 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	pause_flash = true;
 	fail_flash = true;
 	test_flash_alignment = 32;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zf_app_lock();
+	zassert_true(zf_settings_set_radios(0));
+	zf_app_unlock();
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_equal(result_status(), ZF_STATUS_PENDING);
 	uint8_t usb_request[ZF_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
 
 	zf_app_lock();
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
-	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
-	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	zassert_equal(zf_settings_radios(), 0);
+	zassert_false(zf_settings_set_radios(ZF_WIRELESS_WIFI));
 	zassert_false(zf_settings_reset_defaults());
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_equal(zf_settings_radios(), 0);
 	zf_app_unlock();
 	zassert_equal(zf_settings_save(), -EBUSY);
 	zassert_equal(zf_settings_load(), -EBUSY);
@@ -309,7 +311,7 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(reboots, 1);
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE);
 	zf_app_unlock();
 }
 
@@ -317,7 +319,10 @@ ZTEST(runtime, test_successful_settings_save_schedules_reboot)
 {
 	pause_flash = true;
 	test_flash_alignment = 32;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zf_app_lock();
+	zassert_true(zf_settings_set_radios(0));
+	zf_app_unlock();
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_COMPLETED);
@@ -325,29 +330,29 @@ ZTEST(runtime, test_successful_settings_save_schedules_reboot)
 	zassert_equal(reboots, 1);
 	zassert_equal(result_status(), ZF_STATUS_COMPLETED);
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
-	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_equal(zf_settings_radios(), 0);
+	zassert_equal(zf_settings_boot_radios(), ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE);
 	zf_app_unlock();
 	zf_test_settings_reboot();
 	zassert_ok(zf_settings_load());
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
-	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_equal(zf_settings_radios(), 0);
+	zassert_equal(zf_settings_boot_radios(), 0);
 	zf_app_unlock();
 }
 
 ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurrent_changes)
 {
 	zf_app_lock();
-	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
+	zassert_true(zf_settings_set_radios(ZF_WIRELESS_WIFI));
 	zf_app_unlock();
 	pause_flash_read = true;
 	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
 			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_ok(k_mutex_lock(&app_lock, K_NO_WAIT), "discard must not hold the application lock while reading");
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
-	zassert_false(zf_settings_set_sysclk(ZF_SYSCLK_160MHZ));
+	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI);
+	zassert_false(zf_settings_set_radios(ZF_WIRELESS_BLE));
 	k_mutex_unlock(&app_lock);
 	zassert_equal(-EBUSY, zf_settings_save());
 	zassert_equal(-EBUSY, zf_settings_load());
@@ -355,24 +360,24 @@ ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurren
 	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
 	zassert_ok(discard_result);
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE);
 	zf_app_unlock();
 }
 
 ZTEST(runtime, test_save_failure_does_not_reset_cache_during_other_flash_io)
 {
 	zf_app_lock();
-	zassert_true(zf_settings_set_sysclk(ZF_SYSCLK_80MHZ));
+	zassert_true(zf_settings_set_radios(ZF_WIRELESS_WIFI));
 	zf_app_unlock();
 	pause_flash_read = true;
 	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
 			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
-	zassert_equal(control(ZF_OP_SAVE, 160, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(reboots, 1);
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI);
 	zf_app_unlock();
 	k_sem_give(&flash_release);
 	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
@@ -389,7 +394,7 @@ ZTEST(runtime, test_settings_save_erases_only_the_first_page)
 	zassert_ok(flash_area_open(partition, &area));
 	zassert_ok(flash_area_write(area, 300, &sentinel, sizeof(sentinel)));
 	zassert_ok(flash_area_write(area, 4096, &sentinel, sizeof(sentinel)));
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_COMPLETED);
 	zassert_ok(flash_area_read(area, 300, &value, sizeof(value)));
 	zassert_equal(0xff, value);
@@ -401,7 +406,7 @@ ZTEST(runtime, test_settings_save_erases_only_the_first_page)
 ZTEST(runtime, test_settings_save_rejects_invalid_geometry_before_erase)
 {
 	test_area_size = 128;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, reboots);
 	zassert_equal(0, flash_erases);
@@ -411,7 +416,7 @@ ZTEST(runtime, test_settings_save_rejects_invalid_geometry_before_erase)
 ZTEST(runtime, test_settings_save_rejects_misaligned_area_before_erase)
 {
 	misalign_area = true;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, reboots);
 	zassert_equal(0, flash_erases);
@@ -421,7 +426,7 @@ ZTEST(runtime, test_settings_save_rejects_misaligned_area_before_erase)
 ZTEST(runtime, test_settings_save_rejects_invalid_alignment_before_erase)
 {
 	test_flash_alignment = 512;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, reboots);
 	zassert_equal(0, flash_erases);
@@ -431,7 +436,7 @@ ZTEST(runtime, test_settings_save_rejects_invalid_alignment_before_erase)
 ZTEST(runtime, test_settings_save_reports_verification_mismatch)
 {
 	corrupt_flash = true;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, flash_erases);
 	zassert_equal(1, reboots);
@@ -440,7 +445,7 @@ ZTEST(runtime, test_settings_save_reports_verification_mismatch)
 ZTEST(runtime, test_settings_save_reports_read_failure_after_erase)
 {
 	fail_flash_read_at = 1;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(1, flash_erases);
 	zassert_equal(256, flash_written_size);
@@ -453,7 +458,7 @@ ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_re
 	zassert_ok(k_sem_take(&job_entered, K_SECONDS(1)));
 	zassert_true(zf_storage_in_use());
 	zassert_equal(zf_storage_request(true, 7), -EBUSY);
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_BUSY);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_BUSY);
 	zassert_equal(control(ZF_OP_REBOOT, 0, 1), ZF_STATUS_BUSY);
 	k_sem_give(&job_release);
 	wait_storage(false);

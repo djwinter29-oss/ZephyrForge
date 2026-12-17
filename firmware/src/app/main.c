@@ -1,7 +1,6 @@
 #include "platform/board.h"
 #include "app/capabilities.h"
 #include "platform/led.h"
-#include "platform/sysclk.h"
 #include "management/control.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
@@ -35,10 +34,6 @@ int main(void)
 		printk("Boot settings load failed (%d); defaults are active\n", err);
 	}
 
-	err = zf_sysclk_apply(zf_sysclk_profile_mhz(zf_settings_boot_sysclk()));
-	if (err) {
-		printk("CPU clock change failed: %d\n", err);
-	}
 	zf_telemetry_init();
 	zf_led_init();
 	zf_storage_init();

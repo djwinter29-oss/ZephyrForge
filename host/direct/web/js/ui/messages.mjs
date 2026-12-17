@@ -76,11 +76,11 @@ export const UI_TEXT = Object.freeze({
   /** @param {boolean} enabled */
   storageConfirm: enabled => enabled ? "Enable USB drive" : "I have safely ejected",
   wirelessSaveWarning: "Wi-Fi credentials are not encrypted in flash.",
-  /** @param {number | null} clock @param {boolean | null} wifiEnabled @param {boolean} bleEnabled */
-  configurationProfile(clock, wifiEnabled, bleEnabled) {
-    return `System clock: ${clock ? `${clock} MHz` : "Default"}.`
-      + (wifiEnabled === null ? "" : ` Wi-Fi: ${wifiEnabled ? "Enabled" : "Disabled"}.`
-        + ` Bluetooth: ${bleEnabled ? "Enabled" : "Disabled"}.`);
+  /** @param {boolean | null} wifiEnabled @param {boolean} bleEnabled */
+  configurationProfile(wifiEnabled, bleEnabled) {
+    return wifiEnabled === null ? "Save current settings."
+      : `Wi-Fi: ${wifiEnabled ? "Enabled" : "Disabled"}.`
+        + ` Bluetooth: ${bleEnabled ? "Enabled" : "Disabled"}.`;
   },
   settingsSaved: "Settings saved. Waiting for the board to reboot.",
   /** @param {string} error */

@@ -7,9 +7,9 @@ For tooling or image compatibility, use [record format](#record-format) and [fla
 
 ## Scope and conventions
 
-The device keeps a small set of **next-boot settings** in one flash record: the CPU clock profile, the Wi-Fi and BLE
-switches, and the private wireless credentials. A successful save stores one verified record for the next boot.
-Clock and radio switches apply at boot; Wi-Fi reads cached credentials together for each automatic connection attempt.
+The device keeps a small set of **next-boot settings** in one flash record: the Wi-Fi and BLE switches and private
+wireless credentials. A successful save stores one verified record for the next boot.
+Radio switches apply at boot; Wi-Fi reads cached credentials together for each automatic connection attempt.
 Each non-busy save attempts a flash write, even when the RAM copy matches the record. The wire encoding is HID
 Feature report `2` and Feature report `20` opcode `5` in the [USB HID specification](usb-hid.md).
 For provisioning steps, use the [wireless guide](../guides/wireless.md).
@@ -22,25 +22,23 @@ Capitalized requirement words follow the [protocol convention](usb-hid.md#scope-
 
 | Setting | Values | Default | Applied when |
 | --- | --- | --- | --- |
-| CPU clock (`zf_sysclk_profile_t`) | Default (240 MHz), 80, 160 or 240 MHz on S3 | Default | Early boot, before storage and radios |
 | Wi-Fi / Bluetooth switches | Enabled or disabled | Enabled | Radio initialization at boot |
 | Wi-Fi SSID and passphrase | See [record format](#record-format) | None | Each automatic connection attempt |
 | Legacy Control key | 32 raw bytes, see [record format](#record-format) | None | Retained for compatibility; not used by Bluetooth |
 
 An erased, missing or invalid record uses these defaults.
 
-The selectable clock values apply to the ESP32-S3.
 Raspberry Pi Pico images save the same record format and keep the devicetree build clock. W variants apply the
 saved Wi-Fi switch and credentials, masking out BLE; non-W variants start no radios. W candidate credentials
 remain RAM-only until committed.
 
-STM32 images also save settings. Blackpill and NUCLEO accept only clock profile `0`, retain their 96 MHz and
+STM32 images also save settings. Blackpill and NUCLEO retain their 96 MHz and
 480 MHz build clocks respectively, and mask out both radio switches. Settings saving has not been qualified on
 Pico or STM32 hardware.
 
 ## RAM copy lifecycle
 
-The settings service keeps one mutable RAM copy and a small boot snapshot of the clock and radio policy that this
+The settings service keeps one mutable RAM copy and a small boot snapshot of the radio policy that this
 firmware applied. Setters update the mutable copy directly. `zf_settings_load()` reloads it from flash, discarding
 unsaved changes; `zf_settings_save()` writes it. The boot snapshot remains unchanged until the next boot. It is
 policy, not proof that clock or radio initialization succeeded.
@@ -68,7 +66,7 @@ record and loads it if valid; otherwise boot loads complete defaults.
 If independently invoked settings flash I/O is already active, the reset is rejected and logged rather than changing
 the cache during that operation.
 
-- **Opcode `5`:** sets the clock and radio switches and, when the commit flag is set, applies the wireless values
+- **Opcode `5`:** sets the radio switches and, when the commit flag is set, applies the wireless values
   staged by opcodes `6`-`8` (SSID, passphrase and Control key).
 - A failed save reported with detail `32` means reboot was scheduled; the host MUST NOT replay the save.
 - Failed/detail `31` means flash save succeeded but reboot scheduling failed.
@@ -91,7 +89,7 @@ the [architecture reference](../development/architecture.md#lifecycle-and-failur
 `zf_settings_load()` reads 148 bytes from the partition start. Erased, invalid or unreadable records load defaults,
 which include no credentials. Invalid records and read failures return an error and are logged at boot.
 
-A record is valid only if all of these hold: magic `EFCF`, version `1`, size `148`, matching CRC-32, clock profile
+A record is valid only if all of these hold: magic `EFCF`, version `1`, size `148`, matching CRC-32, legacy clock byte
 `0`–`3`, a zero byte 9, no unknown service bits, legacy byte 11 at most `3`, SSID length at most 32 with zero padding,
 an empty or 8–63 byte NUL-terminated passphrase with zero padding, zero reserved bits, and a zero key whenever the
 key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NOT write flash. An erased partition
@@ -134,7 +132,7 @@ incorrect size or CRC mismatch and load complete defaults.
 | 0 | 4 | magic `EFCF` |
 | 4 | 2 | format version (`1`) |
 | 6 | 2 | record size (`148`) |
-| 8 | 1 | CPU clock profile (`0` Default, `1` 80 MHz, `2` 160 MHz, `3` 240 MHz) |
+| 8 | 1 | Reserved legacy clock profile; new records write zero, old values `0`–`3` are ignored |
 | 9 | 1 | Reserved, zero; no saved SD-card speed profile |
 | 10 | 1 | Disabled services: bit 0 Wi-Fi, bit 1 Bluetooth; other bits invalid |
 | 11 | 1 | Reserved legacy authentication byte; new records write zero, old values `0`–`3` are ignored |
@@ -146,7 +144,7 @@ incorrect size or CRC mismatch and load complete defaults.
 | 142 | 2 | Reserved, zero |
 | 144 | 4 | CRC-32 (IEEE, reflected) of bytes 0–143 |
 
-The record stores profile IDs, not MHz; host protocols carry MHz. Service bits are stored as *disabled* flags:
+Service bits are stored as *disabled* flags:
 zero enables both radios. An erased flash record is invalid; `0xFF` is not itself a valid switch field. Bit 2 and
 other unknown service bits are invalid; the
 [SSH diagnostic shell](../guides/console.md) has no saved switch.
@@ -210,25 +208,9 @@ This removes all saved settings, including wireless credentials. Do not erase th
 
 ## System clock
 
-The saved profile is applied during early boot, after the settings load and before the radios, SD mount and
-USB start. It never writes flash.
-
-Default (`0` MHz), or a request equal to the build clock, keeps the build clock: 240 MHz on S3.
-Other accepted profiles are applied through the platform clock driver.
-
-- Kernel ticks come from the ESP32-S3 SYSTIMER (16 MHz from the 40 MHz crystal), not the CPU clock, so Zephyr
-  timeouts and uptime are preserved.
-- Wi-Fi and BLE start after the change; Espressif requires at least 80 MHz for the radios, and every profile meets
-  that.
-- An apply error is logged to the UART console and boot continues without reverting the saved profile.
-  The boot snapshot does not certify that the requested clock was applied. Report `3` is the clock status path;
-  hosts reject a zero clock instead of treating it as a measurement or substituting the requested value.
-
-`cpu0 clock-frequency` in devicetree describes the **build** clock, not the runtime speed. Select another clock
-through the saved profile on ESP32. Pico and STM32 expose only the build-default profile.
-
-**Clock safety.** The supported profiles are within the ESP32-S3 frequency limits. Lower clocks reduce
-throughput and can increase radio latency.
+The CPU clock is selected in the board's build-time devicetree configuration, not in settings. Select a clock
+supported by the SoC and board; changing it requires rebuilding and reflashing. Report `3` exposes the running clock.
+Legacy saved clock profiles are ignored; the build clock applies immediately after upgrading.
 
 ## Using the API
 
@@ -246,10 +228,7 @@ attempt, whether writing succeeds or fails. A save that succeeds but cannot sche
 a failed save that does schedule reboot reports Failed/detail `32`.
 
 The header exposes opaque SSID bytes, passphrase, radio-switch and Control-key accessors. Unprefixed getters return
-the current RAM copy, `boot_` getters return the policy loaded for this boot. The inline `zf_sysclk_profile_mhz()` (`0`
-for Default) and `zf_sysclk_profile_from_mhz()` convert between profile IDs and wire MHz.
-The MHz-to-profile conversion returns an out-of-range profile for unknown MHz; callers MUST reject it rather
-than convert it back into a default setting.
+the current RAM copy, `boot_` getters return the policy loaded for this boot.
 
 ## Specification history
 

@@ -78,7 +78,7 @@ The STM32 HAL-backed native disk path separately initializes the card and config
 
 ## Boot and runtime mount lifecycle
 
-Storage is initialized after boot settings, CPU clock application and telemetry initialization. Its worker starts after
+Storage is initialized after boot settings and telemetry initialization. Its worker starts after
 the management transports, so card detection and mounting do not delay USB or BLE startup. An inserted boot-time card
 is mounted after the worker starts; startup continues after a logged mount failure.
 

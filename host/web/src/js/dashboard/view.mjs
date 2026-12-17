@@ -253,15 +253,6 @@ export function bindIdentityPreviews() {
   }
 }
 
-/** Project accepted settings plus owned field drafts into the controls. */
-/** @param {DashboardView} snapshot */
-export function initializeSettings(snapshot) {
-  const settings = snapshot.settings_draft ?? snapshot.settings;
-  updateClockOptions(select("#settings-clock"), snapshot.hardware?.mcu,
-    settings?.system_clock_mhz);
-  if (settings) select("#settings-clock").value = String(settings.system_clock_mhz);
-}
-
 /** @param {DashboardView} snapshot @param {import("./operation-state.mjs").OperationState} operations */
 function renderSettings(snapshot, operations) {
   const settings = snapshot.settings;
@@ -270,7 +261,7 @@ function renderSettings(snapshot, operations) {
   const wireless = Boolean((snapshot.hardware?.capabilities ?? 0) & CAPABILITY_WIRELESS);
   for (const id of ["wifi-settings", "ble-settings"])
     element(`#${id}`).hidden = !wireless;
-  for (const selector of ["#settings-clock", "#settings-wifi", "#settings-ble"]) {
+  for (const selector of ["#settings-wifi", "#settings-ble"]) {
     (/** @type {HTMLSelectElement} */ (element(selector))).disabled = operations.settingsBusy || !ready
       || (selector === "#settings-wifi" || selector === "#settings-ble") && !operations.wirelessStatusReady;
   }
@@ -307,35 +298,6 @@ function renderSettings(snapshot, operations) {
   element("#settings-note").hidden = !settingsNote;
   element("#status-message").hidden = !snapshot.error && !snapshot.diagnostic_error
     && !element("#settings-note").hidden;
-}
-
-/** @param {HTMLSelectElement} select @param {string | undefined} mcu @param {number | undefined} savedClock */
-function updateClockOptions(select, mcu, savedClock) {
-  /** @type {Array<[number, string, boolean?]>} */
-  const choices = mcu === "ESP32-S3"
-    ? [[0, "Default (240 MHz)"], [80, "80 MHz"], [160, "160 MHz"], [240, "240 MHz"]]
-    : [[0, mcu === "STM32F411" ? "Default (96 MHz)" : mcu === "STM32H753" ? "Default (480 MHz)" : "Default"]];
-  const unsupportedClock = Number.isInteger(savedClock) && savedClock !== 0
-    && !choices.some(([value]) => value === savedClock) ? savedClock : null;
-  const signature = `${mcu ?? "unknown"}:${unsupportedClock ?? ""}`;
-  if (select.dataset.clockOptions === signature
-    || typeof document.createElement !== "function" || typeof select.replaceChildren !== "function") return;
-
-  const previous = select.value;
-  /** @type {Array<[number, string, boolean?]>} */
-  const allChoices = [...choices];
-  if (unsupportedClock !== null && unsupportedClock !== undefined)
-    allChoices.push([unsupportedClock, `${unsupportedClock} MHz (cached; unsupported)`, true]);
-  const options = allChoices.map(([value, label, disabled = false]) => {
-      const option = document.createElement("option");
-      option.value = String(value);
-      option.textContent = label;
-      option.disabled = disabled;
-      return option;
-    });
-  select.replaceChildren(...options);
-  select.dataset.clockOptions = signature;
-  select.value = options.some(option => option.value === previous) ? previous : "0";
 }
 
 /** @param {DashboardView} snapshot */
