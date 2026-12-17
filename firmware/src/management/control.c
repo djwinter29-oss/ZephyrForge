@@ -44,7 +44,14 @@ typedef struct {
 static result_t usb_result;
 static uint8_t edits;
 static bool password_required;
-static bool pair_tested;
+
+/** Test validity belongs to the current editable Wi-Fi pair, not the retained link. */
+static enum {
+	PAIR_UNTESTED, /**< No applicable test result. */
+	PAIR_TESTING, /**< The pending join can still validate this pair. */
+	PAIR_TESTED, /**< This pair joined successfully. */
+} pair_state;
+
 /** Reset-class work that blocks later state-changing commands. */
 typedef enum {
 	PENDING_NONE, /**< No save or reboot outstanding. */
@@ -53,8 +60,6 @@ typedef enum {
 	PENDING_REBOOT, /**< Reboot scheduled; only reads remain useful. */
 } pending_t;
 
-/* A started candidate test whose join result has not yet marked the staged pair. */
-static bool test_pending;
 static pending_t pending;
 static bool usb_save_result_unread;
 static uint8_t save_commit_mask;
@@ -103,8 +108,7 @@ void zf_control_init(void)
 	memset(&usb_result, 0, sizeof(usb_result));
 	edits = 0;
 	password_required = false;
-	pair_tested = false;
-	test_pending = false;
+	pair_state = PAIR_UNTESTED;
 	pending = PENDING_NONE;
 	usb_save_result_unread = false;
 	save_commit_mask = 0;
@@ -247,7 +251,7 @@ static void save_worker(struct k_work *work)
 	if (err != -EBUSY) {
 		edits = 0;
 		password_required = false;
-		pair_tested = false;
+		pair_state = PAIR_UNTESTED;
 	}
 	if (discard) {
 		finish(&usb_result, err ? ZF_STATUS_FAILED : ZF_STATUS_COMPLETED,
@@ -372,7 +376,7 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 			if (!length) {
 				edits |= EDIT_PASSWORD;
 			}
-			pair_tested = false;
+			pair_state = PAIR_UNTESTED;
 		}
 	} else if (request->opcode == ZF_OP_STAGE_PASSWORD) {
 		if (length && !ssid_length) {
@@ -383,7 +387,7 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 		if (!err) {
 			edits |= EDIT_PASSWORD;
 			password_required = false;
-			pair_tested = false;
+			pair_state = PAIR_UNTESTED;
 		}
 	} else {
 		err = zf_settings_set_ble_key(request->args + 1, length);
@@ -429,8 +433,7 @@ static void test_wifi(const request_t *request, result_t *result, int64_t now_ms
 		} else if (err != 0) {
 			finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 		} else {
-			pair_tested = false;
-			test_pending = true;
+			pair_state = PAIR_TESTING;
 			finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 		}
 	}
@@ -468,8 +471,7 @@ static void cancel_wifi_test(const request_t *request, result_t *result, int64_t
 	(void)now_ms;
 	if (!reject_if_reset_blocked(result)) {
 		zf_wifi_test_cancel();
-		test_pending = false;
-		pair_tested = false;
+		pair_state = PAIR_UNTESTED;
 		finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 		pending = PENDING_DISCARD_USB;
 		err = submit_settings_work();
@@ -629,11 +631,8 @@ void zf_control_usb_get(uint8_t out[ZF_CONTROL_SIZE])
 void zf_control_tick(int64_t now_ms)
 {
 	(void)now_ms;
-	if (test_pending && !zf_wifi_test_active()) {
-		test_pending = false;
-		if (zf_wifi_test_joined()) {
-			pair_tested = true;
-		}
+	if (pair_state == PAIR_TESTING && !zf_wifi_test_active()) {
+		pair_state = zf_wifi_test_joined() ? PAIR_TESTED : PAIR_UNTESTED;
 	}
 }
 
@@ -650,7 +649,7 @@ int zf_control_staging_status(uint8_t *flags, uint8_t *staged_state)
 	if (err) {
 		return err;
 	}
-	*flags = (uint8_t)(edits << 4) | (pair_tested ? 0x80u : 0);
+	*flags = (uint8_t)(edits << 4) | (pair_state == PAIR_TESTED ? 0x80u : 0);
 	*staged_state = 0;
 	if ((edits & EDIT_SSID) && !ssid_length) {
 		*staged_state |= 0x01u;

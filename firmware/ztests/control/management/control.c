@@ -673,6 +673,23 @@ ZTEST(control, test_wifi_test_starts_candidate_and_marks_tested)
 		      ZF_DETAIL_PAIR_INCOMPLETE);
 }
 
+ZTEST(control, test_edit_invalidates_a_join_finishing_during_command_admission)
+{
+	uint8_t flags;
+	uint8_t staged_state;
+
+	stage(ZF_OP_STAGE_PASSWORD, "password", 0);
+	expect_wifi_connect(0);
+	assert_result(usb(ZF_OP_TEST_WIFI, 0, NULL, 0, 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	/* The join finishes between the pre-command tick and the edit's busy check. */
+	expect_wifi_test_active(true);
+	expect_wifi_test_active(false);
+	assert_result(stage(ZF_OP_STAGE_PASSWORD, "replacement", 1), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zf_control_tick(2);
+	zassert_ok(zf_control_staging_status(&flags, &staged_state));
+	zassert_false(flags & 0x80u, "the old join cannot validate the replacement password");
+}
+
 ZTEST(control, test_wifi_test_and_scan_busy)
 {
 	strict_wifi_test_active();

@@ -394,6 +394,9 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	finish_request();
 	poll_for(5);
 	zassert_true(zf_wifi_test_joined());
+	disconnect_uncertain = true;
+	unsigned int queries_before_leave = status_queries;
+
 	zf_app_lock();
 	zf_wifi_test_cancel();
 	zf_app_unlock();
@@ -402,7 +405,25 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(disconnected, 1);
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
+	k_sleep(K_MSEC(20));
+	for (int i = 0; i < 100 && status_queries == queries_before_leave; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_true(status_queries > queries_before_leave);
 	zf_wifi_poll();
+	zassert_equal(zf_wifi_connect(), -EBUSY, "interface-down during disconnect still requires cleanup");
+	zassert_equal(zf_wifi_scan_start(), -EBUSY);
+	disconnect_uncertain = false;
+	int64_t leave_retry = zf_wifi_next_deadline();
+
+	zassert_true(leave_retry > k_uptime_get() && leave_retry != INT64_MAX);
+	k_sleep(K_TIMEOUT_ABS_MS(leave_retry + 1));
+	zf_wifi_poll();
+	k_sleep(K_MSEC(20));
+	zf_wifi_poll();
+	zassert_equal(disconnected, 2);
 
 	connect_error = -ETIMEDOUT;
 	start_test();
@@ -421,7 +442,7 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 	zf_wifi_poll();
 	zassert_equal(zf_wifi_connect(), -EBUSY, "a late event must not release undispatched cleanup");
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "cleanup must also exclude scans");
-	zassert_equal(disconnected, 1, "cleanup must wait for the blocking request to return");
+	zassert_equal(disconnected, 2, "cleanup must wait for the blocking request to return");
 	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a canceled join must wait for its worker, not spin");
 	unsigned int queries_before_cleanup = status_queries;
 
@@ -487,7 +508,7 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 		k_sleep(K_MSEC(5));
 	}
 	zassert_ok(ready, "a joined link must be released before its replacement starts");
-	zassert_equal(disconnected, 4);
+	zassert_equal(disconnected, 5);
 	finish_request();
 	set_station("open", WIFI_STATE_COMPLETED);
 	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
@@ -496,6 +517,58 @@ ZTEST(wifi_worker, test_blocking_requests_and_dhcp_complete_only_the_current_can
 
 	zassert_equal(joined.ssid_length, 4);
 	zassert_mem_equal(joined.ssid, "open", joined.ssid_length, "report the admitted pair, not later cache edits");
+
+	unsigned int leaves_before = disconnected;
+
+	zf_wifi_test_cancel();
+	for (int i = 0; i < 100 && disconnected == leaves_before; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(disconnected, leaves_before + 1);
+	for (int i = 0; i < 20; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	connect_error = -EIO;
+	start_test();
+	leaves_before = disconnected;
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
+	k_sleep(K_MSEC(20));
+	finish_request();
+	zf_wifi_poll();
+	zassert_equal(zf_wifi_scan_start(), -EBUSY, "failed worker result must not release interface cleanup");
+	for (int i = 0; i < 100 && wifi_state() != ZF_WIFI_TEST_FAILED; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(disconnected, leaves_before + 1, "failed join must still dispatch a disconnect");
+	zassert_equal(wifi_state(), ZF_WIFI_TEST_FAILED);
+
+	start_test();
+	finish_request();
+	poll_for(ZF_WIFI_TEST_FAILED);
+	leaves_before = disconnected;
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
+	k_sleep(K_MSEC(20));
+	zf_wifi_poll();
+	zassert_equal(zf_wifi_scan_start(), -EBUSY, "delayed interface loss must still require cleanup");
+	for (int i = 0; i < 100 && disconnected == leaves_before; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(disconnected, leaves_before + 1, "delayed interface loss must dispatch a disconnect");
+	for (int i = 0; i < 20; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
+	k_sleep(K_MSEC(20));
+	for (int i = 0; i < 20; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(disconnected, leaves_before + 1, "late interface loss must not reopen completed cleanup");
 }
 
 ZTEST(wifi_worker, test_unavailable_cached_pair_preserves_current_result)

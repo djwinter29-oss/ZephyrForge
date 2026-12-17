@@ -202,6 +202,13 @@ jobs:
           west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
             -d build/native-wifi-esp32 -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-esp32/zephyr/zephyr.exe
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
+            -d build/native-wifi-driver-esp32 -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_WIFI_DRIVER=ON
+          build/native-wifi-driver-esp32/zephyr/zephyr.exe
+          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
+            -d build/native-wifi-driver-airoc -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
+            -DZF_TEST_WIFI_DRIVER=ON -DZF_TEST_WIFI_AIROC=ON
+          build/native-wifi-driver-airoc/zephyr/zephyr.exe
           west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-recovery \
             -d build/native-wifi-recovery -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-recovery/zephyr/zephyr.exe
