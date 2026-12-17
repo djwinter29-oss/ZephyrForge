@@ -28,7 +28,7 @@ export const CONFIG_FLAGS = Object.freeze({
 });
 /** Feature 20 settings `radios` bits enabled at the next boot. */
 export const RADIOS = Object.freeze({ WIFI: 1, BLE: 2 });
-/** Selectable system clocks; 0 keeps the firmware default. */
+/** Legacy clock values accepted for compatibility with older firmware. */
 export const CLOCKS_MHZ = Object.freeze([0, 80, 160, 240]);
 /** ZephyrForge report IDs; Report 11 is conditional on the benchmark capability. */
 export const REPORT = Object.freeze({

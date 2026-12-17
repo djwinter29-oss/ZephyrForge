@@ -3,12 +3,12 @@
  * @brief ZephyrForge boot settings shared by supported firmware targets.
  *
  * One CRC-protected record in the `storage_partition` holds the
- * radio switches and credentials. Setters change the RAM copy; zf_settings_save() writes it
- * as one unit. Radio switches apply at the next boot; Wi-Fi reads cached credentials for each join attempt.
+ * credentials. Setters change the RAM copy; zf_settings_save() writes it as one unit. Credential presence
+ * determines which services start at boot; Wi-Fi reads cached credentials for each join attempt.
  *
  * Call zf_settings_load() before other threads use settings. Afterwards, mutable-cache getters and setters
- * require the application lock. Boot getters are immutable and may be read without it. Load and save acquire
- * the lock themselves; call them without holding it.
+ * require the application lock. Borrowed pointers must not be used after releasing the lock. Load and save
+ * acquire the lock themselves; call them without holding it.
  */
 
 #ifndef ZEPHYRFORGE_SETTINGS_H
@@ -21,16 +21,16 @@
 #include "protocol/report_codec.h"
 /** NUL-terminated Wi-Fi passphrase storage size, including its terminator. */
 #define ZF_WIFI_PASSWORD_SIZE 64u
-/** Control key size in bytes. */
-#define ZF_BLE_KEY_SIZE 32u
+/** Maximum Bluetooth credential length in bytes. */
+#define ZF_BLE_KEY_MAX 63u
 /** Serialized record size in bytes. */
-#define ZF_SETTINGS_RECORD_SIZE 148u
+#define ZF_SETTINGS_RECORD_SIZE 173u
 
 /**
  * @brief Load or reload the RAM copy from flash, discarding unsaved changes.
  *
- * The first load establishes the boot snapshot; later loads leave it unchanged. An erased, invalid or unreadable
- * record loads complete defaults. Call without the application lock, in a thread where blocking is permitted.
+ * An erased, invalid or unreadable record loads complete defaults. Call without the application lock,
+ * in a thread where blocking is permitted.
  * @return 0 on success or erased flash, -EBUSY during flash I/O, -EBADMSG for invalid flash, or a read error.
  */
 int zf_settings_load(void);
@@ -44,39 +44,45 @@ int zf_settings_load(void);
  */
 int zf_settings_save(void);
 
-/** @brief Return the current RAM ZF_WIRELESS_* radios. */
-uint8_t zf_settings_radios(void);
 /**
- * @brief Set the ZF_WIRELESS_* radio switches in RAM; persist with zf_settings_save(), applied at the next boot.
- * @return false (configuration unchanged) during save or load, or for unknown bits.
+ * @brief Borrow the current opaque SSID while holding the application lock.
+ * @param length Receives the byte length.
+ * @return SSID bytes, or NULL when absent.
  */
-bool zf_settings_set_radios(uint8_t radios);
-/** @brief Return the radio policy requested at boot, whether or not initialization succeeded. */
-uint8_t zf_settings_boot_radios(void);
-
-/**
- * @brief Copy the current opaque SSID, zero padded to ZF_SSID_MAX_BYTES.
- * @return Current byte length, including embedded zero bytes.
- */
-uint8_t zf_settings_wifi_ssid_bytes(uint8_t ssid[ZF_SSID_MAX_BYTES]);
+const uint8_t *zf_settings_wifi_ssid(uint8_t *length);
 /**
  * @brief Set an opaque SSID in RAM without text conversion.
  * @param ssid Bytes to copy; may be null only when length is zero.
- * @param length Byte length, zero through ZF_SSID_MAX_BYTES.
+ * @param length Byte length, zero through ZF_SSID_MAX_BYTES; zero also clears the password.
  * @return false during save or load, or for invalid input.
  */
 bool zf_settings_set_wifi_ssid_bytes(const uint8_t *ssid, uint8_t length);
-/** @brief Copy the current passphrase; never expose it in a host report. */
-void zf_settings_wifi_password(char password[ZF_WIFI_PASSWORD_SIZE]);
 /**
- * @brief Set a passphrase in RAM; empty clears it, otherwise it must be 8-63 non-NUL bytes (UTF-8 is accepted).
- * @return false during save or load, or for null or an invalid passphrase.
+ * @brief Borrow the current Wi-Fi passphrase while holding the application lock.
+ * @param length Receives the byte length.
+ * @return Passphrase bytes, or NULL for an open network.
  */
-bool zf_settings_set_wifi_password(const char *password);
-/** @brief Set a raw Control key, including all-zero bytes; null clears it. Returns false during flash I/O. */
-bool zf_settings_set_ble_key(const uint8_t key[ZF_BLE_KEY_SIZE]);
-/** @brief Return whether a Control key is set in RAM. */
-bool zf_settings_ble_key_configured(void);
+const uint8_t *zf_settings_wifi_password(uint8_t *length);
+/**
+ * @brief Set a passphrase in RAM; empty clears it, otherwise it must be 8-63 non-NUL bytes.
+ * @param password Bytes to copy; may be null only when length is zero.
+ * @param length Byte length.
+ * @return false during flash I/O or for an invalid passphrase.
+ */
+bool zf_settings_set_wifi_password(const uint8_t *password, uint8_t length);
+/**
+ * @brief Borrow the Bluetooth credential while holding the application lock.
+ * @param length Receives the byte length.
+ * @return Credential bytes, or NULL when absent.
+ */
+const uint8_t *zf_settings_ble_key(uint8_t *length);
+/**
+ * @brief Set or clear the opaque Bluetooth credential in RAM.
+ * @param key Bytes to copy; may be null only when length is zero.
+ * @param length Byte length, zero through ZF_BLE_KEY_MAX.
+ * @return false during flash I/O or for invalid input.
+ */
+bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length);
 
 /** @brief Reset the RAM copy to defaults with the application lock held. Returns false during flash I/O. */
 bool zf_settings_reset_defaults(void);

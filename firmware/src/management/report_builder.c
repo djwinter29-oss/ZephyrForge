@@ -61,6 +61,7 @@ static void wireless_report(uint8_t *out)
 {
 	zf_wireless_t status = {0};
 	uint8_t stage_flags = 0;
+	uint8_t key_length;
 	bool saved_network;
 
 	zf_app_lock();
@@ -69,7 +70,7 @@ static void wireless_report(uint8_t *out)
 	status.detail = zf_ble_gatt_failed() ? ZF_WIRELESS_DETAIL_RADIO : ZF_WIRELESS_DETAIL_NONE;
 	saved_network = zf_wifi_status(&status);
 	zf_control_staging_status(&stage_flags, &status.staged_state);
-	status.flags = (uint8_t)((saved_network ? 0x01u : 0u) | (zf_settings_ble_key_configured() ? 0x02u : 0u) |
+	status.flags = (uint8_t)((saved_network ? 0x01u : 0u) | (zf_settings_ble_key(&key_length) ? 0x02u : 0u) |
 				 (stage_flags & 0xF0u));
 	zf_app_unlock();
 	zf_report_encode_wireless(&status, out);
@@ -93,12 +94,14 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 	}
 	case ZF_REPORT_CONFIG: {
 		zf_config_t config = {0};
+		uint8_t length;
 
 		zf_board_config_snapshot(&config);
 		config.msc_supported = zf_storage_msc_available();
 		zf_app_lock();
-		/* Boards without radios still load the default switches; they are never advertised. */
-		config.stored_radios = zf_settings_radios() & ZF_RADIO_MASK;
+		config.stored_radios = (zf_settings_wifi_ssid(&length) ? ZF_WIRELESS_WIFI : 0);
+		config.stored_radios |= (zf_settings_ble_key(&length) ? ZF_WIRELESS_BLE : 0);
+		config.stored_radios &= ZF_RADIO_MASK;
 		zf_app_unlock();
 		zf_report_encode_config(&config, out);
 		return ZF_CONFIG_SIZE;

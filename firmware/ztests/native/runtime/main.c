@@ -25,7 +25,6 @@ K_SEM_DEFINE(job_release, 0, 1);
 K_THREAD_STACK_DEFINE(discard_stack, 2048);
 static struct k_thread discard_thread;
 extern struct k_mutex app_lock;
-extern void zf_test_settings_reboot(void);
 
 ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_section)
 {
@@ -287,11 +286,13 @@ ZTEST(runtime, test_sd_partial_write_is_not_replayed_and_reads_keep_their_retry_
 
 ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal_results)
 {
+	uint8_t length;
+
 	pause_flash = true;
 	fail_flash = true;
 	test_flash_alignment = 32;
 	zf_app_lock();
-	zassert_true(zf_settings_set_radios(0));
+	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zf_app_unlock();
 	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
@@ -300,10 +301,11 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 
 	zf_app_lock();
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
-	zassert_equal(zf_settings_radios(), 0);
-	zassert_false(zf_settings_set_radios(ZF_WIRELESS_WIFI));
+	zassert_not_null(zf_settings_wifi_ssid(&length));
+	zassert_equal(4, length);
+	zassert_false(zf_settings_set_wifi_ssid_bytes(NULL, 0));
 	zassert_false(zf_settings_reset_defaults());
-	zassert_equal(zf_settings_radios(), 0);
+	zassert_not_null(zf_settings_wifi_ssid(&length));
 	zf_app_unlock();
 	zassert_equal(zf_settings_save(), -EBUSY);
 	zassert_equal(zf_settings_load(), -EBUSY);
@@ -311,16 +313,18 @@ ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(reboots, 1);
 	zf_app_lock();
-	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE);
+	zassert_is_null(zf_settings_wifi_ssid(&length));
 	zf_app_unlock();
 }
 
 ZTEST(runtime, test_successful_settings_save_schedules_reboot)
 {
+	uint8_t length;
+
 	pause_flash = true;
 	test_flash_alignment = 32;
 	zf_app_lock();
-	zassert_true(zf_settings_set_radios(0));
+	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zf_app_unlock();
 	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
@@ -330,29 +334,29 @@ ZTEST(runtime, test_successful_settings_save_schedules_reboot)
 	zassert_equal(reboots, 1);
 	zassert_equal(result_status(), ZF_STATUS_COMPLETED);
 	zf_app_lock();
-	zassert_equal(zf_settings_radios(), 0);
-	zassert_equal(zf_settings_boot_radios(), ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE);
+	zassert_not_null(zf_settings_wifi_ssid(&length));
 	zf_app_unlock();
-	zf_test_settings_reboot();
 	zassert_ok(zf_settings_load());
 	zf_app_lock();
-	zassert_equal(zf_settings_radios(), 0);
-	zassert_equal(zf_settings_boot_radios(), 0);
+	zassert_not_null(zf_settings_wifi_ssid(&length));
+	zassert_equal(4, length);
 	zf_app_unlock();
 }
 
 ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurrent_changes)
 {
+	uint8_t length;
+
 	zf_app_lock();
-	zassert_true(zf_settings_set_radios(ZF_WIRELESS_WIFI));
+	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zf_app_unlock();
 	pause_flash_read = true;
 	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
 			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_ok(k_mutex_lock(&app_lock, K_NO_WAIT), "discard must not hold the application lock while reading");
-	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI);
-	zassert_false(zf_settings_set_radios(ZF_WIRELESS_BLE));
+	zassert_not_null(zf_settings_wifi_ssid(&length));
+	zassert_false(zf_settings_set_wifi_ssid_bytes(NULL, 0));
 	k_mutex_unlock(&app_lock);
 	zassert_equal(-EBUSY, zf_settings_save());
 	zassert_equal(-EBUSY, zf_settings_load());
@@ -360,14 +364,16 @@ ZTEST(runtime, test_discard_reads_without_holding_app_lock_and_rejects_concurren
 	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
 	zassert_ok(discard_result);
 	zf_app_lock();
-	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE);
+	zassert_is_null(zf_settings_wifi_ssid(&length));
 	zf_app_unlock();
 }
 
 ZTEST(runtime, test_save_failure_does_not_reset_cache_during_other_flash_io)
 {
+	uint8_t length;
+
 	zf_app_lock();
-	zassert_true(zf_settings_set_radios(ZF_WIRELESS_WIFI));
+	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zf_app_unlock();
 	pause_flash_read = true;
 	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
@@ -377,7 +383,7 @@ ZTEST(runtime, test_save_failure_does_not_reset_cache_during_other_flash_io)
 	wait_save(ZF_STATUS_FAILED);
 	zassert_equal(reboots, 1);
 	zf_app_lock();
-	zassert_equal(zf_settings_radios(), ZF_WIRELESS_WIFI);
+	zassert_not_null(zf_settings_wifi_ssid(&length));
 	zf_app_unlock();
 	k_sem_give(&flash_release);
 	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
@@ -512,7 +518,6 @@ static void before(void *fixture)
 	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size));
 	flash_area_close(area);
-	zf_test_settings_reboot();
 	zassert_ok(zf_settings_load());
 	zf_app_lock();
 	zf_control_init();

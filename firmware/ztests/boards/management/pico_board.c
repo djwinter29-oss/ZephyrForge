@@ -1,5 +1,4 @@
 #include <zephyr/ztest.h>
-#include <zephyr/sys/crc.h>
 #include "management/control.h"
 #include "settings/settings.h"
 #include "app/runtime.h"
@@ -55,13 +54,10 @@ void zf_app_wakeup(void)
 
 static void before(void *fixture)
 {
-	extern void zf_test_settings_reboot(void);
-
 	(void)fixture;
 	reset_board_fakes();
 	memset(flash, 0xFF, sizeof(flash));
 	write_calls = 0;
-	zf_test_settings_reboot();
 	zf_settings_load();
 	zf_control_init();
 }
@@ -103,27 +99,15 @@ ZTEST(pico_board, test_led_and_radio_opcodes_are_unsupported_without_touching_ha
 
 ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 {
-	extern void zf_test_settings_reboot(void);
-	uint32_t crc;
+	uint8_t length;
 
-	memset(flash, 0, sizeof(flash));
-	flash[0] = 0x45;
-	flash[1] = 0x46;
-	flash[2] = 0x43;
-	flash[3] = 0x46;
-	flash[4] = 1;
-	flash[6] = ZF_SETTINGS_RECORD_SIZE;
-	flash[8] = 1;
-	crc = crc32_ieee(flash, 144);
-	for (size_t i = 0; i < sizeof(crc); ++i) {
-		flash[144 + i] = (uint8_t)(crc >> (8u * i));
-	}
-	zf_test_settings_reboot();
-	zf_settings_load();
-	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, zf_settings_radios());
+	memset(flash, 0xff, sizeof(flash));
+	zassert_ok(zf_settings_load());
+	zassert_is_null(zf_settings_wifi_ssid(&length));
+	zassert_true(zf_settings_set_wifi_ssid_bytes((const uint8_t *)"home", 4));
 	zassert_equal(0, zf_settings_save());
 	zassert_equal(1, write_calls);
-	zf_test_settings_reboot();
-	zf_settings_load();
-	zassert_equal(0, flash[8]);
+	zassert_ok(zf_settings_load());
+	zassert_not_null(zf_settings_wifi_ssid(&length));
+	zassert_equal(4, length);
 }

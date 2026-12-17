@@ -113,5 +113,5 @@ ZTEST(pico_w_board, test_w_board_accepts_settings_save)
 	zf_control_usb_get(result);
 	zassert_equal(ZF_STATUS_COMPLETED, result[3]);
 	zassert_equal(1, write_calls);
-	zassert_equal(ZF_WIRELESS_BLE, zf_settings_radios());
+	zassert_equal(0, result[8]);
 }

@@ -21,8 +21,7 @@ DEFINE_FFF_GLOBALS;
 FAKE_VOID_FUNC(zf_board_identity_snapshot, zf_identity_t *);
 FAKE_VOID_FUNC(zf_board_config_snapshot, zf_config_t *);
 FAKE_VOID_FUNC(zf_board_memory_snapshot, zf_memory_inventory_t *);
-FAKE_VALUE_FUNC(uint8_t, zf_settings_radios);
-FAKE_VALUE_FUNC(bool, zf_settings_ble_key_configured);
+FAKE_VALUE_FUNC(const uint8_t *, zf_settings_ble_key, uint8_t *);
 FAKE_VOID_FUNC(zf_led_status, uint8_t *, bool *);
 FAKE_VALUE_FUNC(bool, zf_usb_device_configured);
 FAKE_VOID_FUNC(zf_telemetry_report, uint8_t, bool, bool, uint8_t, uint8_t *);
@@ -41,12 +40,12 @@ static unsigned expected_calls;
 static uint8_t stage_flags;
 static uint8_t staged_state;
 
-uint8_t zf_settings_wifi_ssid_bytes(uint8_t ssid[ZF_SSID_MAX_BYTES])
+const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
 {
 	zassert_true(locked);
 	++ssid_calls;
-	memcpy(ssid, saved_ssid, saved_ssid_length);
-	return saved_ssid_length;
+	*length = saved_ssid_length;
+	return *length ? saved_ssid : NULL;
 }
 
 static void stage_status(uint8_t *flags, uint8_t *state)
@@ -61,8 +60,7 @@ static void before(void *fixture)
 	RESET_FAKE(zf_board_identity_snapshot);
 	RESET_FAKE(zf_board_config_snapshot);
 	RESET_FAKE(zf_board_memory_snapshot);
-	RESET_FAKE(zf_settings_radios);
-	RESET_FAKE(zf_settings_ble_key_configured);
+	RESET_FAKE(zf_settings_ble_key);
 	RESET_FAKE(zf_led_status);
 	RESET_FAKE(zf_usb_device_configured);
 	RESET_FAKE(zf_telemetry_report);
@@ -143,7 +141,7 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_preserves_ble_and_staged_key_stat
 	stage_flags = flags;
 	staged_state = staged;
 	zf_control_staging_status_fake.custom_fake = stage_status;
-	zf_settings_ble_key_configured_fake.return_val = true;
+	zf_settings_ble_key_fake.return_val = (const uint8_t *)"x";
 
 	zassert_equal(ZF_WIRELESS_SIZE, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
 	zassert_equal(0, out[1]);
@@ -160,7 +158,7 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_preserves_ble_and_staged_key_stat
 	}
 	zassert_equal(staged, out[47]);
 	zassert_equal(1, zf_control_staging_status_fake.call_count);
-	zassert_equal(1, zf_settings_ble_key_configured_fake.call_count);
+	zassert_equal(1, zf_settings_ble_key_fake.call_count);
 }
 
 ZTEST(wifi_disabled, test_disabled_wifi_report_does_not_hide_ble_start_failure)
@@ -176,5 +174,5 @@ ZTEST(wifi_disabled, test_disabled_wifi_report_does_not_hide_ble_start_failure)
 	zassert_equal(ZF_BLE_OFF, out[3]);
 	zassert_equal(0, out[4]);
 	zassert_equal(1, zf_control_staging_status_fake.call_count);
-	zassert_equal(1, zf_settings_ble_key_configured_fake.call_count);
+	zassert_equal(1, zf_settings_ble_key_fake.call_count);
 }

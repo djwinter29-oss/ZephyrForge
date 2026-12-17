@@ -62,8 +62,8 @@ NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_IN
 void zf_app_lock(void) { zassert_ok(k_mutex_lock(&app_mutex, K_FOREVER)); }
 void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
 void zf_app_wakeup(void) {}
-uint8_t zf_settings_wifi_ssid_bytes(uint8_t out[ZF_SSID_MAX_BYTES]) { ARG_UNUSED(out); return 0; }
-void zf_settings_wifi_password(char out[ZF_WIFI_PASSWORD_SIZE]) { out[0] = 0; }
+const uint8_t *zf_settings_wifi_ssid(uint8_t *length) { *length = 0; return NULL; }
+const uint8_t *zf_settings_wifi_password(uint8_t *length) { *length = 0; return NULL; }
 
 struct net_if *zf_test_wifi_iface(void) { return wifi_iface; }
 

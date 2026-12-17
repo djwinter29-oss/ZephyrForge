@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <zephyr/sys/util.h>
 #include "protocol/management_protocol.h"
@@ -17,7 +18,7 @@
 #include "settings/settings.h"
 
 #if IS_ENABLED(CONFIG_ZF_WIFI)
-/** Start the Wi-Fi state machine when the saved radio switch is on. */
+/** Start the Wi-Fi state machine with saved-network joining enabled or disabled. */
 void zf_wifi_init(bool enabled);
 /** Advance connects, tests and scans; call from the main service loop. */
 void zf_wifi_poll(void);
@@ -76,7 +77,10 @@ static inline int64_t zf_wifi_next_deadline(void)
 
 static inline bool zf_wifi_status(zf_wireless_t *status)
 {
-	status->ssid_length = zf_settings_wifi_ssid_bytes(status->ssid);
+	const uint8_t *ssid = zf_settings_wifi_ssid(&status->ssid_length);
+	if (ssid) {
+		memcpy(status->ssid, ssid, status->ssid_length);
+	}
 	return status->ssid_length != 0;
 }
 

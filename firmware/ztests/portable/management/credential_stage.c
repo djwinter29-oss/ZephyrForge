@@ -36,9 +36,9 @@ ZTEST(credential_stage, test_argument_checks)
 	value("password");
 	args[3] = 0x7F;
 	zassert_equal(ZF_DETAIL_PASSWORD, zf_credential_stage_check_password(args));
-	args[0] = 31;
+	args[0] = 64;
 	zassert_equal(ZF_DETAIL_KEY_LENGTH, zf_credential_stage_check_key(args));
-	args[0] = 32;
+	args[0] = 63;
 	zassert_equal(0, zf_credential_stage_check_key(args));
 	/* Control characters below the printable range are rejected as thoroughly as DEL. */
 	value("password");
@@ -124,7 +124,7 @@ ZTEST(credential_stage, test_key_only_commit_and_clear_key)
 	uint8_t staged_state;
 
 	zf_credential_stage_key(&stage, value(""), 0);
-	zassert_true(stage.key_clear);
+	zassert_equal(0, stage.key_length);
 	zassert_equal(ZF_DETAIL_NOTHING_STAGED, zf_credential_stage_test_candidate(&stage, &saved, &candidate));
 	zassert_equal(0, zf_credential_stage_check_commit(&stage, &saved));
 	zassert_equal(ZF_COMMIT_KEY, zf_credential_stage_commit_mask(&stage));

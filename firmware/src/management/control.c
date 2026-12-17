@@ -53,7 +53,6 @@ static bool test_pending;
 static pending_t pending;
 static bool usb_save_result_unread;
 static uint8_t save_commit_mask;
-static uint8_t save_radios;
 static zf_credential_stage_t save_stage;
 static struct k_work_q save_work_queue;
 static bool save_queue_started;
@@ -171,8 +170,18 @@ static void finish_errno(result_t *result, int err)
 static void put_saved_network(zf_saved_network_t *saved, uint8_t ssid[ZF_SSID_MAX_BYTES],
 			      char password[ZF_WIFI_PASSWORD_SIZE])
 {
-	saved->ssid_length = zf_settings_wifi_ssid_bytes(ssid);
-	zf_settings_wifi_password(password);
+	uint8_t password_length;
+	const uint8_t *current = zf_settings_wifi_ssid(&saved->ssid_length);
+
+	memset(ssid, 0, ZF_SSID_MAX_BYTES);
+	if (current) {
+		memcpy(ssid, current, saved->ssid_length);
+	}
+	current = zf_settings_wifi_password(&password_length);
+	memset(password, 0, ZF_WIFI_PASSWORD_SIZE);
+	if (current) {
+		memcpy(password, current, password_length);
+	}
 	saved->ssid = ssid;
 	saved->password = password;
 }
@@ -200,10 +209,11 @@ static bool apply_commit(const zf_credential_stage_t *candidate)
 	if (candidate->ssid_staged && !zf_settings_set_wifi_ssid_bytes(candidate->ssid, candidate->ssid_length)) {
 		return false;
 	}
-	if (candidate->password_staged && !zf_settings_set_wifi_password(candidate->password)) {
+	if (candidate->password_staged &&
+	    !zf_settings_set_wifi_password((const uint8_t *)candidate->password, candidate->password_length)) {
 		return false;
 	}
-	return !candidate->key_staged || zf_settings_set_ble_key(candidate->key_clear ? NULL : candidate->key);
+	return !candidate->key_staged || zf_settings_set_ble_key(candidate->key, candidate->key_length);
 }
 
 static void save_complete(result_t *result, int err, uint8_t commit_mask)
@@ -231,7 +241,12 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask)
 	result->data[0] = 0;
 	result->data[1] = 0;
 	result->data[2] = 0;
-	result->data[3] = zf_settings_radios() & ZF_RADIO_MASK;
+	uint8_t ssid_length;
+	uint8_t key_length;
+
+	result->data[3] = (zf_settings_wifi_ssid(&ssid_length) ? ZF_WIRELESS_WIFI : 0) |
+			  (zf_settings_ble_key(&key_length) ? ZF_WIRELESS_BLE : 0);
+	result->data[3] &= ZF_RADIO_MASK;
 	result->data[4] = commit_mask;
 }
 
@@ -241,9 +256,7 @@ static void save_worker(struct k_work *work)
 
 	ARG_UNUSED(work);
 	zf_app_lock();
-	/* Preserve omitted radios' saved policy for a later image that includes them. */
-	if (!zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | save_radios) ||
-	    (save_commit_mask && !apply_commit(&save_stage))) {
+	if (save_commit_mask && !apply_commit(&save_stage)) {
 		err = -EINVAL;
 	} else {
 		zf_credential_stage_reset(&save_stage);
@@ -263,7 +276,6 @@ static K_WORK_DEFINE(save_work, save_worker);
 
 static void save(const request_t *request, result_t *result, int64_t now_ms)
 {
-	uint8_t radios = request->args[3];
 	bool commit = (request->flags & SAVE_FLAG_COMMIT) != 0;
 	uint8_t commit_mask = 0;
 	uint8_t detail;
@@ -278,8 +290,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
 		return;
 	}
-	if (request->args[0] != 0 || request->args[1] != 0 || request->args[2] != 0 ||
-	    (radios & (uint8_t)~ZF_RADIO_MASK)) {
+	if (!zero(request->args, 4)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 		return;
 	}
@@ -311,7 +322,6 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		return;
 	}
 
-	save_radios = radios;
 	if (commit) {
 		save_stage = stage;
 	}

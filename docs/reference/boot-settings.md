@@ -86,21 +86,21 @@ they show defaults, even if a valid older record remains on flash. A report alon
 Boot reads and validates the record before any settings consumer starts. Later consumers use the same RAM copies;
 the [architecture reference](../development/architecture.md#lifecycle-and-failure-handling) defines startup order.
 
-`zf_settings_load()` reads 148 bytes from the partition start. Erased, invalid or unreadable records load defaults,
+`zf_settings_load()` reads 143 bytes from the partition start. Erased, invalid or unreadable records load defaults,
 which include no credentials. Invalid records and read failures return an error and are logged at boot.
+The previous 148-byte development record is invalid; upgrading loads defaults and requires reconfiguring credentials.
 
-A record is valid only if all of these hold: magic `EFCF`, version `1`, size `148`, matching CRC-32, legacy clock byte
-`0`–`3`, a zero byte 9, no unknown service bits, legacy byte 11 at most `3`, SSID length at most 32 with zero padding,
-an empty or 8–63 byte NUL-terminated passphrase with zero padding, zero reserved bits, and a zero key whenever the
-key-present flag is clear. Fields MUST NOT be applied partially. Loading MUST NOT write flash. An erased partition
-(`0xFF`) loads defaults.
+A record is valid only if all of these hold: magic `EFCF`, version `1`, size `143`, matching CRC-32, no unknown
+service bits, SSID length at most 32 with zero padding, an empty or 8–63 byte NUL-terminated passphrase with zero
+padding, no unknown credential flags, and a zero key whenever the key-present flag is clear. Fields MUST NOT be
+applied partially. Loading MUST NOT write flash. An erased partition (`0xFF`) loads defaults.
 
 ## Saving
 
 `zf_settings_save()` is the only runtime firmware settings writer.
 For each save, settings encodes the fields and CRC into a temporary buffer, erases the first settings sector
 (4 KiB on ESP32/Pico, 128 KiB on these STM32 targets),
-writes the 148-byte record in a zero-padded 256-byte buffer, and verifies it in 32-byte readback chunks. The write
+writes the 143-byte record in a zero-padded 256-byte buffer, and verifies it in 32-byte readback chunks. The write
 fails before erase if the page does not fit the partition or the driver's write alignment does not divide 256 bytes.
 The build rejects a settings partition that overlaps any read-only partition on the same flash device. A failed
 write resets the current RAM copy to defaults.
@@ -123,7 +123,7 @@ of the padded buffer.
 
 ## Record format
 
-Little-endian, 148 bytes at the start of the settings sector.
+Little-endian, 143 bytes at the start of the settings sector.
 Encoders MUST produce the fixed layout below; decoders MUST reject an unsupported version, invalid field,
 incorrect size or CRC mismatch and load complete defaults.
 
@@ -131,18 +131,14 @@ incorrect size or CRC mismatch and load complete defaults.
 | --- | --- | --- |
 | 0 | 4 | magic `EFCF` |
 | 4 | 2 | format version (`1`) |
-| 6 | 2 | record size (`148`) |
-| 8 | 1 | Reserved legacy clock profile; new records write zero, old values `0`–`3` are ignored |
-| 9 | 1 | Reserved, zero; no saved SD-card speed profile |
-| 10 | 1 | Disabled services: bit 0 Wi-Fi, bit 1 Bluetooth; other bits invalid |
-| 11 | 1 | Reserved legacy authentication byte; new records write zero, old values `0`–`3` are ignored |
-| 12 | 1 | Wi-Fi SSID length (`0`–`32`) |
-| 13 | 32 | Raw Wi-Fi SSID bytes; unused bytes zero |
-| 45 | 64 | Wi-Fi passphrase, NUL-terminated; empty or 8–63 bytes; unused bytes zero |
-| 109 | 32 | Legacy raw Control key; presence is recorded separately |
-| 141 | 1 | Credential flags: bit 0 legacy key present; other bits zero |
-| 142 | 2 | Reserved, zero |
-| 144 | 4 | CRC-32 (IEEE, reflected) of bytes 0–143 |
+| 6 | 2 | record size (`143`) |
+| 8 | 1 | Disabled services: bit 0 Wi-Fi, bit 1 Bluetooth; other bits invalid |
+| 9 | 1 | Wi-Fi SSID length (`0`–`32`) |
+| 10 | 32 | Raw Wi-Fi SSID bytes; unused bytes zero |
+| 42 | 64 | Wi-Fi passphrase, NUL-terminated; empty or 8–63 bytes; unused bytes zero |
+| 106 | 32 | Raw Control key; presence is recorded separately |
+| 138 | 1 | Credential flags: bit 0 key present; other bits zero |
+| 139 | 4 | CRC-32 (IEEE, reflected) of bytes 0–138 |
 
 Service bits are stored as *disabled* flags:
 zero enables both radios. An erased flash record is invalid; `0xFF` is not itself a valid switch field. Bit 2 and
@@ -150,16 +146,11 @@ other unknown service bits are invalid; the
 [SSH diagnostic shell](../guides/console.md) has no saved switch.
 The storage API accepts an empty passphrase or 8-63 non-NUL bytes and requires zero padding.
 USB staging is stricter: its specification requires printable ASCII.
-Any 32-byte legacy key value is representable, including all zero; clearing it removes the presence flag and zeros
-the bytes. Existing records remain readable without migration or boot-time writes. Normal saves retain the key
-unless explicitly cleared through the legacy USB interface.
-
-Earlier records used byte 11 for an authentication mode. The station currently supports open networks and WPA2-PSK
-only, so the byte is now reserved and ignored. Decoding still accepts legacy values `0`–`3`; subsequent saves write
-zero there without changing the record version.
+Any 32-byte key value is representable, including all zero; clearing it removes the presence flag and zeros
+the bytes. Normal saves retain the key unless explicitly cleared through the USB interface.
 
 CRC-32 uses the reflected IEEE polynomial `0xEDB88320`, initial value `0xFFFFFFFF` and final XOR `0xFFFFFFFF`.
-It covers bytes 0-143; the result occupies bytes 144-147 in little-endian order.
+It covers bytes 0-138; the result occupies bytes 139-142 in little-endian order.
 The check value for ASCII `123456789` is `0xCBF43926`. CRC detects corruption, not malicious modification or
 credential authenticity.
 
@@ -172,8 +163,8 @@ defaults with no credentials. Under defaults, both radio switches are enabled an
 
 One sector and no wear leveling are used because saves are infrequent user actions. If old
 values must survive a power loss, or writes become frequent, upgrade to a dual-sector journal or Zephyr ZMS/NVS.
-An incompatible record-format change MUST increment the record version and explicitly define migration or
-default-reset behavior; it MUST NOT silently reinterpret a previous record.
+After release, an incompatible record-format change MUST increment the record version and explicitly define
+migration or default-reset behavior; it MUST NOT silently reinterpret a previous record.
 
 ## Flash reservation
 
@@ -195,7 +186,7 @@ image's blocks.
 STM32 images boot directly from internal flash at `0x08000000`, without MCUboot.
 Blackpill reserves flash-relative `0x60000`-`0x7FFFF` for settings and limits code to 384 KiB.
 NUCLEO reserves `0x1E0000`-`0x1FFFFF` and limits code to 1920 KiB. Each reserved region is one 128 KiB erase sector;
-the record occupies its first 148 bytes. A settings save erases that full sector, not an assumed 4 KiB page.
+the record occupies its first 143 bytes. A settings save erases that full sector, not an assumed 4 KiB page.
 Program only image sectors and avoid mass erase to retain settings.
 
 To clear ESP32-S3 settings, erase only the first settings sector from an initialized workspace:
@@ -210,7 +201,6 @@ This removes all saved settings, including wireless credentials. Do not erase th
 
 The CPU clock is selected in the board's build-time devicetree configuration, not in settings. Select a clock
 supported by the SoC and board; changing it requires rebuilding and reflashing. Report `3` exposes the running clock.
-Legacy saved clock profiles are ignored; the build clock applies immediately after upgrading.
 
 ## Using the API
 

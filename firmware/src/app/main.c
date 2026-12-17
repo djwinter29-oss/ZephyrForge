@@ -17,7 +17,9 @@
 
 int main(void)
 {
-	uint8_t radios;
+	uint8_t length;
+	bool wifi_enabled;
+	bool ble_enabled;
 	int64_t settings_started;
 	int err;
 
@@ -26,7 +28,8 @@ int main(void)
 	err = zf_settings_load();
 	zf_app_lock();
 	zf_control_init();
-	radios = zf_settings_boot_radios() & ZF_RADIO_MASK;
+	wifi_enabled = zf_settings_wifi_ssid(&length) != NULL && (ZF_RADIO_MASK & ZF_WIRELESS_WIFI);
+	ble_enabled = zf_settings_ble_key(&length) != NULL && (ZF_RADIO_MASK & ZF_WIRELESS_BLE);
 	zf_app_unlock();
 	printk("ZephyrForge %s (%s)\n", ZEPHYRFORGE_VERSION, zf_board_serial());
 	printk("Boot settings load: %lld ms\n", (long long)(k_uptime_get() - settings_started));
@@ -37,8 +40,8 @@ int main(void)
 	zf_telemetry_init();
 	zf_led_init();
 	zf_storage_init();
-	zf_wifi_init((radios & ZF_WIRELESS_WIFI) != 0);
-	zf_ble_gatt_init((radios & ZF_WIRELESS_BLE) != 0);
+	zf_wifi_init(wifi_enabled);
+	zf_ble_gatt_init(ble_enabled);
 	if (zf_usb_device_init() != 0) {
 		printk("USB HID unavailable\n");
 	}

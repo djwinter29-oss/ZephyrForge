@@ -17,8 +17,8 @@
 #define ZF_CREDENTIAL_STAGE_LIFETIME_MS 600000
 /** Maximum staged password length in bytes (NUL excluded). */
 #define ZF_CREDENTIAL_STAGE_PASSWORD_MAX 63u
-/** Staged Control key size in bytes. */
-#define ZF_CREDENTIAL_STAGE_KEY_SIZE 32u
+/** Maximum staged Control credential length in bytes. */
+#define ZF_CREDENTIAL_STAGE_KEY_MAX 63u
 
 /** Feature 12 flag bits owned by staging (bits 0-3 belong to Wi-Fi). */
 #define ZF_CREDENTIAL_STAGE_FLAG_SSID 0x10u /**< An SSID is staged. */
@@ -48,8 +48,8 @@ typedef struct {
 	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Raw SSID bytes including embedded NULs; length-bound. */
 	uint8_t password_length; /**< Staged password length, 0..ZF_CREDENTIAL_STAGE_PASSWORD_MAX. */
 	char password[ZF_CREDENTIAL_STAGE_PASSWORD_MAX + 1]; /**< NUL-terminated staged password; credentials are caller-owned. */
-	bool key_clear; /**< A zero-length key stage requests clearing the stored key. */
-	uint8_t key[ZF_CREDENTIAL_STAGE_KEY_SIZE]; /**< Staged Control key; meaningless when key_clear is set. */
+	uint8_t key_length; /**< Staged credential length; zero clears it. */
+	uint8_t key[ZF_CREDENTIAL_STAGE_KEY_MAX]; /**< Opaque staged credential bytes. */
 	int64_t deadline_ms; /**< Monotonic time when the whole slot expires. */
 } zf_credential_stage_t;
 

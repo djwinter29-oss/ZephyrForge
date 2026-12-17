@@ -586,8 +586,16 @@ void zf_wifi_poll(void)
 		saved_generation = connection_generation;
 		k_mutex_unlock(&wifi_lock);
 		zf_app_lock();
-		network.ssid_length = zf_settings_wifi_ssid_bytes(network.ssid);
-		zf_settings_wifi_password(network.password);
+		uint8_t password_length;
+		const uint8_t *ssid = zf_settings_wifi_ssid(&network.ssid_length);
+		const uint8_t *password = zf_settings_wifi_password(&password_length);
+
+		if (ssid) {
+			memcpy(network.ssid, ssid, network.ssid_length);
+		}
+		if (password) {
+			memcpy(network.password, password, password_length);
+		}
 		zf_app_unlock();
 		k_mutex_lock(&wifi_lock, K_FOREVER);
 		if (owner != ZF_WIFI_OWNER_SAVED || link != LINK_CONNECTING || connection_generation != saved_generation) {
@@ -672,7 +680,6 @@ int64_t zf_wifi_next_deadline(void)
 
 void zf_wifi_init(bool enabled)
 {
-	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t ssid_length;
 
 	zf_app_lock();
@@ -680,7 +687,7 @@ void zf_wifi_init(bool enabled)
 	atomic_clear(&event_overflow_pending);
 	atomic_clear(&scan_done_pending);
 	atomic_clear(&interface_down_pending);
-	ssid_length = zf_settings_wifi_ssid_bytes(ssid);
+	(void)zf_settings_wifi_ssid(&ssid_length);
 	saved_enabled = enabled;
 	iface = net_if_get_first_wifi();
 	if (iface == NULL) {
@@ -840,8 +847,8 @@ static void ipv4_address(uint8_t out[4])
 
 bool zf_wifi_status(zf_wireless_t *status)
 {
-	uint8_t ssid[ZF_SSID_MAX_BYTES];
-	uint8_t ssid_length = zf_settings_wifi_ssid_bytes(ssid);
+	uint8_t ssid_length;
+	const uint8_t *ssid = zf_settings_wifi_ssid(&ssid_length);
 
 	k_mutex_lock(&wifi_lock, K_FOREVER);
 	const uint8_t *shown_ssid = test.ssid_length ? test.ssid : ssid;
@@ -872,7 +879,9 @@ bool zf_wifi_status(zf_wireless_t *status)
 		ipv4_address(status->ipv4);
 	}
 	status->ssid_length = shown_length;
-	memcpy(status->ssid, shown_ssid, shown_length);
+	if (shown_length) {
+		memcpy(status->ssid, shown_ssid, shown_length);
+	}
 	status->scan_state = scan_policy.state;
 	status->scan_generation = scan_policy.generation;
 	status->scan_count = scan_policy.state == ZF_SCAN_COMPLETE ? scan.count : 0;

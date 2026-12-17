@@ -45,7 +45,7 @@ uint8_t zf_credential_stage_check_password(const uint8_t *args)
 
 uint8_t zf_credential_stage_check_key(const uint8_t *args)
 {
-	return args[0] == 0 || args[0] == ZF_CREDENTIAL_STAGE_KEY_SIZE ? 0 : ZF_DETAIL_KEY_LENGTH;
+	return args[0] <= ZF_CREDENTIAL_STAGE_KEY_MAX ? 0 : ZF_DETAIL_KEY_LENGTH;
 }
 
 void zf_credential_stage_ssid(zf_credential_stage_t *stage, const uint8_t *args, int64_t now_ms)
@@ -84,9 +84,9 @@ void zf_credential_stage_key(zf_credential_stage_t *stage, const uint8_t *args, 
 		zf_credential_stage_reset(stage);
 	}
 	memset(stage->key, 0, sizeof(stage->key));
-	stage->key_clear = args[0] == 0;
-	if (!stage->key_clear) {
-		memcpy(stage->key, args + 1, ZF_CREDENTIAL_STAGE_KEY_SIZE);
+	stage->key_length = args[0];
+	if (stage->key_length) {
+		memcpy(stage->key, args + 1, stage->key_length);
 	}
 	stage->key_staged = true;
 	touch(stage, now_ms);
@@ -191,7 +191,7 @@ void zf_credential_stage_encode(const zf_credential_stage_t *stage, uint8_t *fla
 	}
 	if (stage->key_staged) {
 		*flags |= ZF_CREDENTIAL_STAGE_FLAG_KEY;
-		*staged_state |= stage->key_clear ? ZF_STAGED_EMPTY_KEY : 0;
+		*staged_state |= stage->key_length == 0 ? ZF_STAGED_EMPTY_KEY : 0;
 	}
 	if (stage->pair_tested) {
 		*flags |= ZF_CREDENTIAL_STAGE_FLAG_TESTED;

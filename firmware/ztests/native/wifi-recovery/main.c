@@ -36,18 +36,15 @@ NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_IN
 void zf_app_lock(void) { zassert_ok(k_mutex_lock(&app_mutex, K_FOREVER)); }
 void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
 void zf_app_wakeup(void) {}
-uint8_t zf_settings_wifi_ssid_bytes(uint8_t out[ZF_SSID_MAX_BYTES])
+const uint8_t *zf_settings_wifi_ssid(uint8_t *length)
 {
-	size_t length = strlen(settings_ssid);
-
-	memset(out, 0, ZF_SSID_MAX_BYTES);
-	memcpy(out, settings_ssid, length);
-	return (uint8_t)length;
+	*length = (uint8_t)strlen(settings_ssid);
+	return *length ? (const uint8_t *)settings_ssid : NULL;
 }
-void zf_settings_wifi_password(char out[ZF_WIFI_PASSWORD_SIZE])
+const uint8_t *zf_settings_wifi_password(uint8_t *length)
 {
-	memset(out, 0, ZF_WIFI_PASSWORD_SIZE);
-	memcpy(out, settings_password, strlen(settings_password));
+	*length = (uint8_t)strlen(settings_password);
+	return *length ? (const uint8_t *)settings_password : NULL;
 }
 
 static zf_wireless_t scan_snapshot(void)
