@@ -165,15 +165,16 @@ build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 
 - The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
-  scan completion during queue overflow, interface loss before and after disconnect dispatch, and wakeup-driven
-  follow-up dispatch after a request becomes idle.
+  delayed interface loss from a previous connection, queued versus dispatched scan timeouts, scan completion
+  during queue overflow, and wakeup-driven dispatch after a request becomes idle.
 - The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
-  query-failure guards, paced retries after an uncertain observation, and prompt connect-failure and link-loss reports.
-- The isolated driver-event suites check both vendor completion signals, failed connections without a disconnect
-  event, known disconnect reasons, and conservative handling of errors, unknown reasons and incomplete status data.
+  query-failure guards, scan progress during verification retries, and prompt connect-failure and link-loss reports.
+- The driver-event suites check that AIROC uses synchronous join and leave results, ignores delayed duplicates
+  and waits for DHCP before verifying a join. ESP32 checks cover asynchronous join failures, known disconnect
+  reasons, and conservative handling of errors, unknown reasons and incomplete status data.
 - The recovery suite checks AIROC cleanup after interface loss, including queue overflow, join failures with
   concurrent or delayed interface-down notifications, and late disconnect errors. Cleanup excludes joins and scans
-  without advancing either generation. A timed-out scan blocks saved-network joins until the driver releases it.
+  without advancing either generation. A dispatched scan blocks saved-network joins until the driver releases it.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
 

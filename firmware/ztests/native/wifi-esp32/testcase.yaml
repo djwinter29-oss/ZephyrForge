@@ -7,6 +7,9 @@ tests:
   zephyrforge.wifi.esp32_lifecycle:
     testcases:
       - wifi_esp32_lifecycle.cancel_connecting_reconciles_esp32_disconnect_result
+      - wifi_esp32_lifecycle.connected_scan_and_link_recovery
+      - wifi_esp32_lifecycle.driver_status_and_ipv4
+      - wifi_esp32_lifecycle.prompt_join_failure
   zephyrforge.wifi.driver.esp32:
     extra_args:
       - ZF_TEST_WIFI_DRIVER=ON

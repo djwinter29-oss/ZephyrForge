@@ -324,8 +324,6 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 	uint8_t length = request->args[0];
 	uint8_t detail = 0;
 	int err;
-	uint8_t ssid[ZF_SSID_MAX_BYTES];
-	uint8_t ssid_length;
 
 	(void)now_ms;
 	if (request->opcode == ZF_OP_STAGE_SSID && length > ZF_SSID_MAX_BYTES) {
@@ -358,15 +356,10 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 	if (reject_if_wifi_busy(result, false)) {
 		return;
 	}
-	if (zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL) != 0) {
-		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
-		return;
-	}
 	if (request->opcode == ZF_OP_STAGE_SSID) {
-		bool changed = length != ssid_length ||
-			       (length && memcmp(ssid, request->args + 1, length) != 0);
+		bool changed;
 
-		err = zf_wifi_set_ssid(request->args + 1, length);
+		err = zf_wifi_set_ssid(request->args + 1, length, &changed);
 		if (!err) {
 			edits |= EDIT_SSID;
 			if (changed) {
@@ -379,11 +372,11 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 			pair_state = PAIR_UNTESTED;
 		}
 	} else if (request->opcode == ZF_OP_STAGE_PASSWORD) {
-		if (length && !ssid_length) {
+		err = zf_wifi_set_password(request->args + 1, length);
+		if (err == -ENOENT) {
 			finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 			return;
 		}
-		err = zf_wifi_set_password(request->args + 1, length);
 		if (!err) {
 			edits |= EDIT_PASSWORD;
 			password_required = false;
@@ -404,8 +397,6 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 
 static void test_wifi(const request_t *request, result_t *result, int64_t now_ms)
 {
-	uint8_t ssid_length;
-
 	(void)request;
 	(void)now_ms;
 	if (reject_if_reset_blocked(result) || reject_if_wifi_busy(result, true)) {
@@ -415,11 +406,7 @@ static void test_wifi(const request_t *request, result_t *result, int64_t now_ms
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_NOTHING_STAGED);
 		return;
 	}
-	if (zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL) != 0) {
-		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
-		return;
-	}
-	if (!ssid_length || password_required) {
+	if (password_required) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 	} else {
 		int err = zf_wifi_connect();

@@ -53,6 +53,15 @@ static void expect_event(zf_wifi_driver_event_t event, int status)
 	zassert_equal(last_status, status);
 }
 
+static void expect_request_result(zf_wifi_driver_event_t event, int status)
+{
+	if (IS_ENABLED(CONFIG_WIFI_AIROC)) {
+		zassert_equal(k_sem_take(&received, K_MSEC(20)), -EAGAIN, "duplicate synchronous result");
+	} else {
+		expect_event(event, status);
+	}
+}
+
 static void notify(uint64_t event, int status)
 {
 	struct wifi_status info = {.status = status};
@@ -68,7 +77,7 @@ ZTEST(wifi_driver_events, test_failed_connect_does_not_require_a_disconnect_even
 
 	for (size_t i = 0; i < ARRAY_SIZE(failures); ++i) {
 		notify(NET_EVENT_WIFI_CONNECT_RESULT, failures[i]);
-		expect_event(ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, failures[i]);
+		expect_request_result(ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, failures[i]);
 	}
 }
 
@@ -91,7 +100,7 @@ ZTEST(wifi_driver_events, test_disconnect_reasons_confirm_link_loss)
 
 	for (size_t i = 0; i < ARRAY_SIZE(reasons); ++i) {
 		notify(NET_EVENT_WIFI_DISCONNECT_RESULT, reasons[i]);
-		expect_event(ZF_WIFI_DRIVER_EVENT_DISCONNECTED, 0);
+		expect_request_result(ZF_WIFI_DRIVER_EVENT_DISCONNECTED, 0);
 	}
 }
 
@@ -101,7 +110,7 @@ ZTEST(wifi_driver_events, test_disconnect_errors_and_unknown_reasons_remain_unce
 
 	for (size_t i = 0; i < ARRAY_SIZE(errors); ++i) {
 		notify(NET_EVENT_WIFI_DISCONNECT_RESULT, errors[i]);
-		expect_event(ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, errors[i]);
+		expect_request_result(ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, errors[i]);
 	}
 }
 
@@ -115,9 +124,9 @@ ZTEST(wifi_driver_events, test_missing_or_short_status_is_not_success)
 
 	for (size_t i = 0; i < ARRAY_SIZE(events); ++i) {
 		net_mgmt_event_notify(events[i], net_if_get_default());
-		expect_event(expected[i], -EIO);
+		expect_request_result(expected[i], -EIO);
 		net_mgmt_event_notify_with_info(events[i], net_if_get_default(), &short_status, sizeof(short_status));
-		expect_event(expected[i], -EIO);
+		expect_request_result(expected[i], -EIO);
 	}
 }
 

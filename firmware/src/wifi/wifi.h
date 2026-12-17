@@ -17,14 +17,16 @@
  * @brief Update the cached SSID, clearing its password and blocking automatic retries if it changes.
  * @param ssid SSID bytes; may be null only when length is zero.
  * @param length SSID byte length, at most ZF_SSID_MAX_BYTES.
+ * @param changed Receives whether the accepted SSID differs from the previous one.
  * @return 0 on acceptance, -EINVAL on invalid input, or -EBUSY on settings contention.
  */
-int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length);
+int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length, bool *changed);
 /**
  * @brief Update the cached password and block automatic retries on acceptance.
  * @param password Password bytes; may be null only when length is zero.
  * @param length Password byte length, zero or 8 through ZF_WIFI_PASSWORD_MAX.
- * @return 0 on acceptance, -EINVAL on invalid input, or -EBUSY on settings contention.
+ * @return 0 on acceptance, -ENOENT for a nonempty password without an SSID, -EINVAL on invalid input,
+ *         or -EBUSY on settings contention.
  */
 int zf_wifi_set_password(const uint8_t *password, uint8_t length);
 /**

@@ -19,6 +19,7 @@ K_MUTEX_DEFINE(app_mutex);
 static struct net_if *wifi_iface;
 static struct wifi_iface_status station_status;
 static unsigned int connect_requests;
+static int connect_error;
 static unsigned int scan_requests;
 static unsigned int disconnect_requests;
 static char settings_ssid[ZF_SSID_MAX_BYTES + 1] = "saved";
@@ -111,7 +112,7 @@ int net_mgmt_NET_REQUEST_WIFI_CONNECT(uint64_t request, struct net_if *iface, vo
 	zf_app_unlock();
 	++connect_requests;
 	station_status.state = WIFI_STATE_ASSOCIATING;
-	return 0;
+	return connect_error;
 }
 
 int net_mgmt_NET_REQUEST_WIFI_SCAN(uint64_t request, struct net_if *iface, void *data, size_t size)
@@ -157,17 +158,63 @@ static uint8_t wireless_state(void)
 	return status.wifi_state;
 }
 
-ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
+static void *recovery_setup(void)
 {
-	struct wifi_status failed_disconnect = {.status = -1};
-
 	wifi_iface = net_if_get_default();
 	zassert_not_null(wifi_iface);
 	k_sleep(K_MSEC(1));
 	zf_wifi_init(true);
-	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"other", 5));
+	return NULL;
+}
+
+static void recovery_before(void *fixture)
+{
+	struct wifi_status done = {0};
+
+	ARG_UNUSED(fixture);
+	settings_busy = false;
+	connect_error = 0;
+	zf_wifi_settings_complete(-EIO);
+	if (zf_wifi_scan_active()) {
+		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, wifi_iface, &done, sizeof(done));
+	}
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
+	for (int i = 0; i < 10; ++i) {
+		k_sleep(K_MSEC(5));
+		zf_wifi_poll();
+	}
+	zf_wifi_test_cancel();
+	strcpy(settings_ssid, "saved");
+	strcpy(settings_password, "old-password");
+	connect_requests = disconnect_requests = scan_requests = 0;
+	zf_wifi_settings_complete(0);
+}
+
+static void start_saved_join(void)
+{
+	zf_wifi_poll();
+	k_sleep(K_MSEC(20));
+	zassert_equal(connect_requests, 1);
+}
+
+ZTEST(wifi_recovery, test_password_requires_ssid)
+{
+	bool changed;
+
+	zassert_ok(zf_wifi_set_ssid(NULL, 0, &changed));
+	zassert_true(changed);
+	zassert_equal(-ENOENT, zf_wifi_set_password((const uint8_t *)"password", 8));
+	zassert_equal(0, settings_password[0]);
+}
+
+ZTEST(wifi_recovery, test_credential_edits_and_retry_contention)
+{
+	bool changed;
+
+	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"other", 5, &changed));
+	zassert_true(changed);
 	zassert_equal(0, settings_password[0], "a changed SSID must clear its previous password");
-	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"saved", 5));
+	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"saved", 5, &changed));
 	for (int i = 0; i < 20; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
@@ -187,12 +234,13 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a failed reload must leave retries paused");
 	zf_wifi_settings_complete(0);
 	zassert_true(zf_wifi_next_deadline() <= k_uptime_get(), "a successful reload must resume the saved join");
-	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"saved", 5));
+	zassert_ok(zf_wifi_set_ssid((const uint8_t *)"saved", 5, &changed));
+	zassert_false(changed);
 	zassert_equal(0, strcmp(settings_password, "old-password"), "an unchanged SSID must retain its password");
-	zassert_equal(-EINVAL, zf_wifi_set_ssid(NULL, 5));
+	zassert_equal(-EINVAL, zf_wifi_set_ssid(NULL, 5, &changed));
 	zassert_equal(-EINVAL, zf_wifi_set_password((const uint8_t *)"short", 5));
 	settings_busy = true;
-	zassert_equal(-EBUSY, zf_wifi_set_ssid((const uint8_t *)"other", 5));
+	zassert_equal(-EBUSY, zf_wifi_set_ssid((const uint8_t *)"other", 5, &changed));
 	zassert_equal(-EBUSY, zf_wifi_set_password((const uint8_t *)"new-password", 12));
 	zassert_str_equal("saved", settings_ssid);
 	zassert_str_equal("old-password", settings_password);
@@ -213,6 +261,11 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 1, "saved network should start before recovery");
+}
+
+ZTEST(wifi_recovery, test_saved_link_cleanup_and_cancel)
+{
+	start_saved_join();
 	zf_app_lock();
 	strcpy(settings_ssid, "new-network");
 	strcpy(settings_password, "new-password");
@@ -222,8 +275,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	zassert_equal(snapshot.ssid_length, strlen(settings_ssid));
 	zassert_mem_equal(snapshot.ssid, settings_ssid, snapshot.ssid_length);
 	station_status.state = WIFI_STATE_ASSOCIATED;
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, wifi_iface, &failed_disconnect,
-					sizeof(failed_disconnect));
+	net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
 	k_sleep(K_MSEC(20));
 	zf_wifi_poll();
 	zf_wireless_t before_cleanup = scan_snapshot();
@@ -236,21 +288,18 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
-	zassert_equal(disconnect_requests, 1, "recovery must retry the uncertain disconnect");
+	zassert_equal(disconnect_requests, 1, "interface loss must dispatch cleanup");
 	for (int i = 0; i < 1200 && connect_requests == 1; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 2, "confirmed recovery must release the saved-network owner");
 
-	struct wifi_status successful_connect = {.status = 0};
 	struct in_addr address;
 
 	station_status.state = WIFI_STATE_COMPLETED;
 	zassert_ok(net_addr_pton(AF_INET, "192.0.2.2", &address));
 	zassert_not_null(net_if_ipv4_addr_add(wifi_iface, &address, NET_ADDR_MANUAL, 0));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_CONNECT_RESULT, wifi_iface, &successful_connect,
-					sizeof(successful_connect));
 	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, wifi_iface);
 	for (int i = 0; i < 100 && wireless_state() != 2; ++i) {
 		zf_wifi_poll();
@@ -279,8 +328,7 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	settings_password[0] = '\0';
 	zf_app_unlock();
 	for (int i = 0; i < 17; ++i) {
-		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_CONNECT_RESULT, wifi_iface, &successful_connect,
-						sizeof(successful_connect));
+		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, wifi_iface);
 	}
 	k_sleep(K_MSEC(20));
 	net_mgmt_event_notify_with_info(NET_EVENT_IF_DOWN, wifi_iface, NULL, 0);
@@ -305,7 +353,12 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 3, "saved network should reconnect after driver cleanup");
+	zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
+}
 
+ZTEST(wifi_recovery, test_saved_join_timeout_and_retry)
+{
+	start_saved_join();
 	int64_t connect_deadline = zf_wifi_next_deadline();
 
 	zassert_true(connect_deadline > k_uptime_get() && connect_deadline != INT64_MAX);
@@ -316,14 +369,22 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	zassert_equal(zf_wifi_connect(), -EBUSY, "a timed-out join must retain cleanup ownership");
 	zassert_equal(zf_wifi_scan_start(), -EBUSY);
 	zassert_true(zf_wifi_next_deadline() > k_uptime_get(), "cleanup must consume the expired join deadline");
-	for (int i = 0; i < 2400 && connect_requests == 3; ++i) {
+	for (int i = 0; i < 2400 && connect_requests == 1; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
-	zassert_equal(connect_requests, 4, "confirmed cleanup must allow the paced saved retry");
+	zassert_equal(connect_requests, 2, "confirmed cleanup must allow the paced saved retry");
+	zassert_equal(wireless_state(), ZF_WIFI_CONNECTING);
+	zassert_equal(scan_snapshot().detail, ZF_WIRELESS_DETAIL_NONE, "a retry must clear the old timeout");
+}
 
+ZTEST(wifi_recovery, test_failed_join_interface_down_ordering)
+{
 	struct wifi_status failed_connect = {.status = -EALREADY};
+	struct wifi_status failed_disconnect = {.status = -1};
 
+	connect_error = -EALREADY;
+	start_saved_join();
 	for (int order = 0; order < 3; ++order) {
 		unsigned int leaves = disconnect_requests;
 		unsigned int joins = connect_requests;
@@ -354,19 +415,26 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 		zassert_equal(wireless_state(), ZF_WIFI_FAILED);
 		k_sleep(K_MSEC(20));
 		zf_wifi_poll();
-		retry_deadline = zf_wifi_next_deadline();
+		int64_t retry_deadline = zf_wifi_next_deadline();
 		zassert_true(retry_deadline > k_uptime_get() && retry_deadline != INT64_MAX);
 		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, wifi_iface, &failed_disconnect,
 						sizeof(failed_disconnect));
 		k_sleep(K_MSEC(20));
 		zf_wifi_poll();
 		zassert_equal(zf_wifi_next_deadline(), retry_deadline, "late failure must not reopen cleanup");
+		if (order == 2) {
+			connect_error = 0;
+		}
 		k_sleep(K_TIMEOUT_ABS_MS(retry_deadline + 1));
 		zf_wifi_poll();
 		k_sleep(K_MSEC(20));
 		zassert_equal(connect_requests, joins + 1);
 	}
+}
 
+ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
+{
+	start_saved_join();
 	unsigned int joins_before_scan = connect_requests;
 
 	zf_app_lock();
@@ -393,4 +461,4 @@ ZTEST(wifi_recovery, test_timed_out_scan_fences_automatic_saved_join)
 	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a quarantined scan must not spin on the saved retry");
 }
 
-ZTEST_SUITE(wifi_recovery, NULL, NULL, NULL, NULL, NULL);
+ZTEST_SUITE(wifi_recovery, NULL, recovery_setup, recovery_before, NULL, NULL);

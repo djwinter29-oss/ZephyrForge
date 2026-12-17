@@ -625,10 +625,10 @@ is connected and has a current IPv4 address.
 During a scan it leaves the scan running.
 Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the
-18 strongest unique SSIDs. A failed scan publishes zero results. If a scan times out before the driver reports
-completion, another scan remains Busy until that completion arrives, so a delayed result cannot complete a newer scan.
-If the driver never reports completion, reboot is required to recover scan admission; the firmware does not assume
-that a timed-out scan has stopped.
+18 strongest unique SSIDs. The scan timeout starts at admission and includes time waiting for the radio.
+A failed scan publishes zero results. A timeout before dispatch releases the scan immediately. After dispatch,
+another scan remains Busy until the driver reports completion, so a delayed result cannot complete a newer scan.
+If the driver never reports completion, reboot is required to recover scan admission.
 Scan during a test or another scan, test during scan, and save with edits during test/scan return Busy
 with detail `25` or `26` as applicable.
 

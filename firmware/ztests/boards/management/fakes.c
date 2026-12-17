@@ -7,7 +7,7 @@ DEFINE_FFF_GLOBALS;
 DEFINE_FAKE_VALUE_FUNC(int, zf_board_schedule_reboot);
 
 #if IS_ENABLED(CONFIG_ZF_WIFI)
-int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
+int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length, bool *changed)
 {
 	uint8_t current[ZF_SSID_MAX_BYTES];
 	uint8_t current_length;
@@ -20,13 +20,8 @@ int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
 	if (err) {
 		return err;
 	}
-	if (!length) {
-		return zf_settings_clear_wifi();
-	}
-	if (length == current_length && memcmp(ssid, current, length) == 0) {
-		return 0;
-	}
-	return zf_settings_write_wifi(ssid, length, NULL, 0);
+	*changed = length != current_length || (length && memcmp(ssid, current, length) != 0);
+	return *changed ? zf_settings_write_wifi(ssid, length, NULL, 0) : 0;
 }
 
 int zf_wifi_set_password(const uint8_t *password, uint8_t length)
@@ -38,7 +33,7 @@ int zf_wifi_set_password(const uint8_t *password, uint8_t length)
 	if (err) {
 		return err;
 	}
-	return zf_settings_write_wifi(ssid, ssid_length, password, length);
+	return length && !ssid_length ? -ENOENT : zf_settings_write_wifi(ssid, ssid_length, password, length);
 }
 
 void zf_wifi_settings_complete(int result)

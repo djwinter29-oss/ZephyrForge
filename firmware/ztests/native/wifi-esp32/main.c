@@ -176,16 +176,35 @@ int net_mgmt_NET_REQUEST_WIFI_DISCONNECT(uint64_t request, struct net_if *iface,
 	return 0;
 }
 
-ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_result)
+static void *esp32_setup(void)
+{
+	wifi_iface = net_if_get_default();
+	zassert_not_null(wifi_iface);
+	zf_wifi_init(false);
+	return NULL;
+}
+
+static void esp32_before(void *fixture)
+{
+	ARG_UNUSED(fixture);
+	zf_wifi_test_cancel();
+	disconnect_state = WIFI_STATE_DISCONNECTED;
+	disconnect_result = 0;
+	status_error = 0;
+	for (int i = 0; i < 10; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	connect_requests = disconnect_requests = status_queries = 0;
+}
+
+ZTEST(wifi_esp32_lifecycle, test_driver_status_and_ipv4)
 {
 	const enum wifi_iface_state down_states[] = {
 		WIFI_STATE_DISCONNECTED, WIFI_STATE_INTERFACE_DISABLED, WIFI_STATE_INACTIVE,
 	};
 	struct in_addr address;
-	int admission = -EBUSY;
 
-	wifi_iface = net_if_get_default();
-	zassert_not_null(wifi_iface);
 	zassert_ok(net_addr_pton(AF_INET, "192.0.2.1", &address));
 	for (size_t i = 0; i < ARRAY_SIZE(down_states); ++i) {
 		station_status.state = down_states[i];
@@ -214,9 +233,13 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	log_backend_disable(&verification_log);
 	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EAGAIN,
 		      "a failed query must not confirm cleanup");
-	status_error = 0;
-	status_queries = 0;
-	zf_wifi_init(false);
+}
+
+ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_result)
+{
+	int admission = -EBUSY;
+
+	disconnect_result = -1;
 	zf_app_lock();
 	zassert_ok(zf_wifi_connect());
 	zf_app_unlock();
@@ -282,6 +305,11 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	}
 	zassert_false(zf_wifi_test_active(), "a recovered disconnect must terminate the candidate");
 	zassert_equal(wireless_state(), 6, "the failed candidate must leave a terminal result");
+}
+
+ZTEST(wifi_esp32_lifecycle, test_connected_scan_and_link_recovery)
+{
+	struct in_addr address;
 
 	zf_app_lock();
 	zassert_ok(zf_wifi_connect());
@@ -302,6 +330,10 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 		k_sleep(K_MSEC(5));
 	}
 	zassert_false(zf_wifi_test_active(), "candidate should reach the connected state");
+	notify_connect_result(wifi_iface, WIFI_STATUS_CONN_AP_NOT_FOUND);
+	k_sleep(K_MSEC(20));
+	zf_wifi_poll();
+	zassert_true(zf_wifi_test_joined(), "a stale join failure cannot revoke a verified link");
 
 	unsigned int queries_before_overflow = status_queries;
 
@@ -334,6 +366,13 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 
 	unsigned int failed_query_count = status_queries;
 
+	zassert_ok(zf_wifi_scan_start());
+	for (int i = 0; i < 50 && zf_wifi_scan_active(); ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(wireless_snapshot().scan_state, ZF_SCAN_FAILED,
+		      "the unsupported scan must reach the driver before the next background retry");
 	status_error = 0;
 	for (int i = 0; i < 400 && status_queries == failed_query_count; ++i) {
 		zf_wifi_poll();
@@ -356,9 +395,12 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	zassert_equal(snapshot.wifi_state, ZF_WIFI_TEST_FAILED);
 	zassert_equal(snapshot.detail, ZF_WIRELESS_DETAIL_LINK_LOST);
 	zassert_equal(status_queries, queries_before_disconnect, "a known disconnect must not require verification");
+}
 
-	zf_wifi_test_cancel();
-	connects_before_join = connect_requests;
+ZTEST(wifi_esp32_lifecycle, test_prompt_join_failure)
+{
+	unsigned int connects_before_join = connect_requests;
+
 	zassert_ok(zf_wifi_connect());
 	for (int i = 0; i < 100 && connect_requests == connects_before_join; ++i) {
 		zf_wifi_poll();
@@ -370,9 +412,9 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
-	snapshot = wireless_snapshot();
+	zf_wireless_t snapshot = wireless_snapshot();
 	zassert_equal(snapshot.wifi_state, ZF_WIFI_TEST_FAILED, "a failed event must not wait for the join timeout");
 	zassert_equal(snapshot.detail, ZF_WIRELESS_DETAIL_NONE, "an explicit failure is not an elapsed timeout");
 }
 
-ZTEST_SUITE(wifi_esp32_lifecycle, NULL, NULL, NULL, NULL, NULL);
+ZTEST_SUITE(wifi_esp32_lifecycle, NULL, esp32_setup, esp32_before, NULL, NULL);

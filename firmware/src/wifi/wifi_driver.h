@@ -57,7 +57,7 @@ typedef void (*zf_wifi_driver_scan_cb_t)(const uint8_t *ssid, uint8_t ssid_lengt
  */
 void zf_wifi_driver_listen(struct net_if *iface, zf_wifi_driver_event_cb_t on_event, zf_wifi_driver_scan_cb_t on_scan);
 
-/** Positive result: a successful query confirmed a disconnected, inactive or disabled interface. */
+/** Positive result: a synchronous leave or interface status confirmed the link is down. */
 enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
 
 /**
@@ -65,7 +65,7 @@ enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
  * @param action Operation to perform.
  * @param iface Wi-Fi interface selected by the application.
  * @param network Profile required for connect; ignored otherwise.
- * @return Zero on success, ZF_WIFI_DRIVER_LINK_DOWN for a positively observed down interface, or a negative errno.
+ * @return Zero on success, ZF_WIFI_DRIVER_LINK_DOWN for a confirmed leave or observed down interface, or a negative errno.
  *         Verify-up returns -EAGAIN while association is pending and -EADDRNOTAVAIL while IPv4 is pending.
  */
 int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,

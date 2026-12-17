@@ -50,6 +50,11 @@ static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_even
 	if (iface != listen_iface) {
 		return;
 	}
+	/* AIROC completes both requests synchronously. Their untagged echoes can outlive the request. */
+	if (IS_ENABLED(CONFIG_WIFI_AIROC) &&
+	    (mgmt_event == NET_EVENT_WIFI_CONNECT_RESULT || mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT)) {
+		return;
+	}
 	switch (mgmt_event) {
 	case NET_EVENT_IF_DOWN:
 		event_cb(ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, 0);
@@ -57,8 +62,7 @@ static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_even
 	case NET_EVENT_WIFI_CONNECT_RESULT:
 		if (status == NULL || status->status != 0) {
 			event_cb(ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, status != NULL ? status->status : -EIO);
-		} else if (!IS_ENABLED(CONFIG_WIFI_AIROC)) {
-			/* AIROC association is not completion; wait for its DHCP-bound event. */
+		} else {
 			event_cb(ZF_WIFI_DRIVER_EVENT_UP, 0);
 		}
 		break;
@@ -128,8 +132,11 @@ int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,
 	}
 
 	switch (action) {
-	case ZF_WIFI_DRIVER_DISCONNECT:
-		return net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
+	case ZF_WIFI_DRIVER_DISCONNECT: {
+		int err = net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
+
+		return IS_ENABLED(CONFIG_WIFI_AIROC) && !err ? ZF_WIFI_DRIVER_LINK_DOWN : err;
+	}
 	case ZF_WIFI_DRIVER_CONNECT: {
 		struct wifi_connect_req_params params = {
 			.ssid = network->ssid,

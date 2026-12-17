@@ -103,8 +103,8 @@ its host identity on a separate startup thread; failure leaves SSH unavailable w
 
 When Wi-Fi is built, its events wake the main loop, which applies request results and driver events to the lifecycle.
 The saved network and a candidate test do not own the station simultaneously: cancellation or failure releases the
-candidate before a saved-network retry. A timed-out scan remains exclusive until the driver actually finishes; late
-results must not authorize or be attributed to a newer operation.
+candidate before a saved-network retry. An admitted scan takes priority over background link checks, but not
+disconnect cleanup. Only scans dispatched to the driver remain exclusive after timeout, until the driver finishes.
 
 Do not reduce thread stacks without workload-specific high-water measurements on the target. The
 [qualification procedure](../validation/firmware-qualification.md#resource-and-responsiveness-budgets) defines
