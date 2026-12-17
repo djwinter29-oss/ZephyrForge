@@ -1,6 +1,6 @@
 #include <zephyr/ztest.h>
 #include "management/control.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "../../settings_work_fake.h"

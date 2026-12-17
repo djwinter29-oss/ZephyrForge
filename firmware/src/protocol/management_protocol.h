@@ -21,8 +21,6 @@
 #define ZF_WIRELESS_WIFI 1u
 /** BLE radio switch bit in stored and commanded radio masks. */
 #define ZF_WIRELESS_BLE 2u
-/** Maximum Wi-Fi SSID length in bytes (IEEE 802.11 limit and wire field width). */
-#define ZF_SSID_MAX_BYTES 32u
 
 /** Payload sizes excluding the report ID, matching the encoded wire layout. */
 #define ZF_IDENTITY_SIZE 26u /**< Report 1 payload. */

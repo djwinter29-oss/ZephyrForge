@@ -1,6 +1,6 @@
 #include <zephyr/ztest.h>
 #include <zephyr/sys/crc.h>
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include <zephyr/storage/flash_map.h>
 #include "../../settings_work_fake.h"
 
@@ -13,7 +13,7 @@ static int read_calls;
 static int write_result;
 static int write_calls;
 
-static bool write_wifi(const char *ssid, const char *password)
+static int write_wifi(const char *ssid, const char *password)
 {
 	return zf_settings_write_wifi((const uint8_t *)ssid, (uint8_t)strlen(ssid),
 				      (const uint8_t *)password, (uint8_t)strlen(password));
@@ -90,7 +90,7 @@ int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, 
 
 static int save_settings(void)
 {
-	return zf_settings_save(NULL, NULL);
+	return zf_settings_save();
 }
 
 static void erase_flash(void)
@@ -111,7 +111,7 @@ static void save_valid_record(void)
 {
 	erase_flash();
 	zf_settings_load();
-	zassert_true(write_wifi("lab", "password"));
+	zassert_ok(write_wifi("lab", "password"));
 	zassert_equal(0, save_settings());
 }
 
@@ -155,7 +155,7 @@ ZTEST(settings, test_invalid_record_can_be_repaired)
 	flash[0] = 0;
 	zassert_equal(-EBADMSG, zf_settings_load());
 	assert_defaults();
-	zassert_true(write_wifi("lab", ""));
+	zassert_ok(write_wifi("lab", ""));
 	zassert_equal(0, save_settings());
 	zassert_ok(zf_settings_load());
 }
@@ -165,8 +165,8 @@ ZTEST(settings, test_record_layout_matches_documented_offsets)
 	uint8_t key[32];
 
 	memset(key, 0xA5, sizeof(key));
-	zassert_true(write_wifi("lab", "password"));
-	zassert_true(zf_settings_set_ble_key(key, sizeof(key)));
+	zassert_ok(write_wifi("lab", "password"));
+	zassert_ok(zf_settings_set_ble_key(key, sizeof(key)));
 	zassert_equal(0, save_settings());
 	zassert_equal(1, write_calls);
 
@@ -189,7 +189,7 @@ ZTEST(settings, test_saved_record_round_trips_and_applies_at_next_boot)
 {
 	const uint8_t opaque[] = {'a', 0, 'b'};
 
-	zassert_true(zf_settings_write_wifi(opaque, sizeof(opaque), (const uint8_t *)"12345678", 8));
+	zassert_ok(zf_settings_write_wifi(opaque, sizeof(opaque), (const uint8_t *)"12345678", 8));
 	zassert_equal(0, save_settings());
 
 	zassert_ok(zf_settings_load());
@@ -203,7 +203,7 @@ ZTEST(settings, test_key_and_wifi_credentials_survive_load_and_save)
 
 	save_valid_record();
 	memset(key, 0xA5, sizeof(key));
-	zassert_true(zf_settings_set_ble_key(key, sizeof(key)));
+	zassert_ok(zf_settings_set_ble_key(key, sizeof(key)));
 	zassert_ok(save_settings());
 	write_calls = 0;
 	zf_settings_load();
@@ -220,29 +220,19 @@ ZTEST(settings, test_key_and_wifi_credentials_survive_load_and_save)
 ZTEST(settings, test_save_maps_positive_flash_error_to_eio)
 {
 	write_result = 5;
-	zassert_true(write_wifi("lab", ""));
+	zassert_ok(write_wifi("lab", ""));
 	zassert_equal(-EIO, save_settings());
 	/* A positive driver return is a failure and leaves defaults in the RAM cache. */
 	assert_defaults();
 }
 
-ZTEST(settings, test_save_returns_committed_lengths_and_preserves_them_on_failure)
+ZTEST(settings, test_flash_busy_is_an_admitted_failure_that_loads_defaults)
 {
-	uint8_t ssid_length;
-	uint8_t key_length;
-
-	zassert_true(write_wifi("lab", "password"));
-	zassert_true(zf_settings_set_ble_key((const uint8_t *)"key", 3));
-	zassert_ok(zf_settings_save(&ssid_length, &key_length));
-	zassert_equal(3, ssid_length);
-	zassert_equal(3, key_length);
-	zassert_true(write_wifi("other", ""));
-	zassert_true(zf_settings_set_ble_key(NULL, 0));
+	zassert_ok(write_wifi("lab", "password"));
+	zassert_ok(zf_settings_set_ble_key((const uint8_t *)"key", 3));
 	write_result = -EBUSY;
-	zassert_equal(-EIO, zf_settings_save(&ssid_length, &key_length));
+	zassert_equal(-EIO, zf_settings_save());
 	assert_defaults();
-	zassert_equal(3, ssid_length);
-	zassert_equal(3, key_length);
 }
 
 ZTEST(settings, test_decode_rejects_zero_inside_password)
@@ -281,7 +271,7 @@ ZTEST(settings, test_copied_buffers_remain_valid_after_cache_changes)
 
 	save_valid_record();
 	zassert_ok(zf_settings_read_wifi(ssid, &ssid_length, password, NULL));
-	zassert_true(write_wifi("next-network", "next-password"));
+	zassert_ok(write_wifi("next-network", "next-password"));
 	zassert_equal(0, save_settings());
 	zassert_equal(3, ssid_length);
 	zassert_mem_equal("lab", ssid, 3);
@@ -299,13 +289,13 @@ ZTEST(settings, test_copied_credentials_fill_exact_buffers_and_clear_old_tail)
 	memset(ssid, 's', sizeof(ssid));
 	memset(longest, 'p', ZF_WIFI_PASSWORD_MAX);
 	longest[ZF_WIFI_PASSWORD_MAX] = '\0';
-	zassert_true(zf_settings_write_wifi(ssid, sizeof(ssid), (const uint8_t *)longest, ZF_WIFI_PASSWORD_MAX));
+	zassert_ok(zf_settings_write_wifi(ssid, sizeof(ssid), (const uint8_t *)longest, ZF_WIFI_PASSWORD_MAX));
 	zassert_ok(zf_settings_read_wifi(ssid, &length, password, &password_length));
 	zassert_equal(sizeof(ssid), length);
 	zassert_equal(ZF_WIFI_PASSWORD_MAX, password_length);
 	zassert_mem_equal(longest, password, sizeof(password));
 
-	zassert_true(write_wifi("lab", "password"));
+	zassert_ok(write_wifi("lab", "password"));
 	zassert_ok(zf_settings_read_wifi(ssid, &length, password, NULL));
 	zassert_equal(3, length);
 	zassert_mem_equal("lab", ssid, length);
@@ -318,7 +308,7 @@ ZTEST(settings, test_copied_credentials_fill_exact_buffers_and_clear_old_tail)
 	}
 	zassert_ok(zf_settings_read_wifi(NULL, NULL, NULL, &password_length));
 	zassert_equal(8, password_length);
-	zassert_true(write_wifi("lab", ""));
+	zassert_ok(write_wifi("lab", ""));
 	zassert_ok(zf_settings_read_wifi(NULL, NULL, password, &password_length));
 	zassert_equal(0, password_length);
 	for (size_t i = 0; i < sizeof(password); ++i) {
@@ -331,7 +321,7 @@ ZTEST(settings, test_failed_save_resets_ram_to_defaults_and_discard_reloads_flas
 	save_valid_record();
 	zf_settings_load();
 	write_result = -EIO;
-	zassert_true(write_wifi("changed", ""));
+	zassert_ok(write_wifi("changed", ""));
 	zassert_equal(-EIO, save_settings());
 	check_ssid(NULL, 0);
 	zassert_false(password_configured());
@@ -344,7 +334,7 @@ ZTEST(settings, test_failed_save_resets_ram_to_defaults_and_discard_reloads_flas
 ZTEST(settings, test_reload_discards_unsaved_credentials)
 {
 	save_valid_record();
-	zassert_true(zf_settings_clear_wifi());
+	zassert_ok(zf_settings_clear_wifi());
 	zassert_ok(zf_settings_load());
 	check_ssid((const uint8_t *)"lab", 3);
 	check_password("password");
@@ -358,16 +348,16 @@ ZTEST(settings, test_pair_write_and_clear_preserve_bluetooth_and_flash)
 	uint8_t saved[sizeof(flash)];
 
 	save_valid_record();
-	zassert_true(zf_settings_set_ble_key(key, sizeof(key)));
+	zassert_ok(zf_settings_set_ble_key(key, sizeof(key)));
 	zassert_ok(save_settings());
 	memcpy(saved, flash, sizeof(saved));
-	zassert_true(write_wifi("replacement", "password"));
+	zassert_ok(write_wifi("replacement", "password"));
 	check_ssid((const uint8_t *)"replacement", 11);
 	check_password("password");
-	zassert_true(write_wifi("next", "next-password"));
+	zassert_ok(write_wifi("next", "next-password"));
 	check_ssid((const uint8_t *)"next", 4);
 	check_password("next-password");
-	zassert_true(zf_settings_clear_wifi());
+	zassert_ok(zf_settings_clear_wifi());
 	check_ssid(NULL, 0);
 	check_password("");
 	zassert_ok(zf_settings_read_ble_key(stored, &length));
@@ -382,7 +372,7 @@ ZTEST(settings, test_pair_write_and_clear_preserve_bluetooth_and_flash)
 ZTEST(settings, test_reload_reports_invalid_or_unreadable_flash_and_loads_defaults)
 {
 	save_valid_record();
-	zassert_true(zf_settings_clear_wifi());
+	zassert_ok(zf_settings_clear_wifi());
 	read_result = -EIO;
 	zassert_equal(-EIO, zf_settings_load());
 	assert_defaults();
@@ -402,14 +392,14 @@ ZTEST(settings, test_setters_reject_invalid_values_without_change)
 	memset(long_ssid, 'a', 33);
 	memset(long_password, 'p', 64);
 	long_password[64] = '\0';
-	zassert_true(write_wifi("lab", "password"));
-	zassert_false(zf_settings_write_wifi(NULL, 1, password, 8));
-	zassert_false(zf_settings_write_wifi(long_ssid, sizeof(long_ssid), password, 8));
-	zassert_false(write_wifi("changed", "short"));
-	zassert_false(write_wifi("changed", long_password));
-	zassert_false(zf_settings_write_wifi((const uint8_t *)"changed", 7, NULL, 8));
-	zassert_false(zf_settings_write_wifi(NULL, 0, password, 8));
-	zassert_false(zf_settings_write_wifi((const uint8_t *)"changed", 7, (const uint8_t *)"pass\0word", 9));
+	zassert_ok(write_wifi("lab", "password"));
+	zassert_equal(-EINVAL, zf_settings_write_wifi(NULL, 1, password, 8));
+	zassert_equal(-EINVAL, zf_settings_write_wifi(long_ssid, sizeof(long_ssid), password, 8));
+	zassert_equal(-EINVAL, write_wifi("changed", "short"));
+	zassert_equal(-EINVAL, write_wifi("changed", long_password));
+	zassert_equal(-EINVAL, zf_settings_write_wifi((const uint8_t *)"changed", 7, NULL, 8));
+	zassert_equal(-EINVAL, zf_settings_write_wifi(NULL, 0, password, 8));
+	zassert_equal(-EINVAL, zf_settings_write_wifi((const uint8_t *)"changed", 7, (const uint8_t *)"pass\0word", 9));
 	check_ssid((const uint8_t *)"lab", 3);
 	check_password("password");
 	zassert_equal(0, save_settings());
@@ -422,12 +412,12 @@ ZTEST(settings, test_password_accepts_boundary_lengths_and_empty)
 
 	memset(password, '~', 63);
 	password[63] = '\0';
-	zassert_true(write_wifi("lab", password));
+	zassert_ok(write_wifi("lab", password));
 	zassert_true(password_configured());
-	zassert_true(write_wifi("lab", ""));
+	zassert_ok(write_wifi("lab", ""));
 	zassert_false(password_configured());
 	/* The hosts send any non-NUL UTF-8 bytes; the record keeps that contract. */
-	zassert_true(write_wifi("lab", "p\xC3\xA4sswort"));
+	zassert_ok(write_wifi("lab", "p\xC3\xA4sswort"));
 	zassert_true(password_configured());
 }
 
@@ -437,12 +427,12 @@ ZTEST(settings, test_maximum_password_round_trips_and_can_be_replaced)
 
 	memset(password, 'x', sizeof(password) - 1);
 	password[sizeof(password) - 1] = '\0';
-	zassert_true(write_wifi("lab", password));
+	zassert_ok(write_wifi("lab", password));
 	zassert_ok(save_settings());
 	zassert_ok(zf_settings_load());
 	check_password(password);
 
-	zassert_true(write_wifi("lab", "password"));
+	zassert_ok(write_wifi("lab", "password"));
 	zassert_ok(save_settings());
 	zassert_ok(zf_settings_load());
 	check_password("password");
@@ -452,13 +442,13 @@ ZTEST(settings, test_all_zero_key_is_present_until_cleared)
 {
 	uint8_t key[ZF_BLE_KEY_MAX] = {0};
 
-	zassert_true(zf_settings_set_ble_key(key, sizeof(key)));
+	zassert_ok(zf_settings_set_ble_key(key, sizeof(key)));
 	zassert_true(key_configured());
 	zassert_equal(0, save_settings());
 	zassert_mem_equal(key, flash + 106, sizeof(key));
 	zf_settings_load();
 	zassert_true(key_configured());
-	zassert_true(zf_settings_set_ble_key(NULL, 0));
+	zassert_ok(zf_settings_set_ble_key(NULL, 0));
 	zassert_false(key_configured());
 }
 
@@ -468,8 +458,8 @@ ZTEST(settings, test_credential_lengths_and_clearing)
 	uint8_t length;
 	uint8_t stored[ZF_BLE_KEY_MAX];
 
-	zassert_true(write_wifi("lab", "password"));
-	zassert_true(zf_settings_set_ble_key(key, sizeof(key)));
+	zassert_ok(write_wifi("lab", "password"));
+	zassert_ok(zf_settings_set_ble_key(key, sizeof(key)));
 	zassert_ok(zf_settings_read_ble_key(NULL, &length));
 	zassert_equal(sizeof(key), length);
 	zassert_ok(zf_settings_read_ble_key(stored, NULL));
@@ -482,12 +472,12 @@ ZTEST(settings, test_credential_lengths_and_clearing)
 	zassert_ok(zf_settings_read_ble_key(stored, &length));
 	zassert_equal(sizeof(key), length);
 	zassert_mem_equal(key, stored, length);
-	zassert_true(zf_settings_clear_wifi());
+	zassert_ok(zf_settings_clear_wifi());
 	check_ssid(NULL, 0);
 	check_password("");
-	zassert_false(zf_settings_write_wifi(NULL, 0, (const uint8_t *)"password", 8));
-	zassert_false(zf_settings_set_ble_key(NULL, 1));
-	zassert_false(zf_settings_set_ble_key(key, ZF_BLE_KEY_MAX + 1));
+	zassert_equal(-EINVAL, zf_settings_write_wifi(NULL, 0, (const uint8_t *)"password", 8));
+	zassert_equal(-EINVAL, zf_settings_set_ble_key(NULL, 1));
+	zassert_equal(-EINVAL, zf_settings_set_ble_key(key, ZF_BLE_KEY_MAX + 1));
 }
 
 ZTEST(settings, test_corrupted_crc_loads_defaults)

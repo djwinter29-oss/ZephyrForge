@@ -2,7 +2,7 @@
 #include "platform/board.h"
 #include "app/capabilities.h"
 #include "platform/led.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "benchmark/benchmark.h"
 #include "storage/storage.h"
 #include "wifi/wifi.h"
@@ -189,7 +189,7 @@ static void reboot(const request_t *request, result_t *result, int64_t now_ms)
 	}
 }
 
-static void save_complete(result_t *result, int err, uint8_t commit_mask, uint8_t ssid_length, uint8_t key_length)
+static void save_complete(result_t *result, int err, uint8_t commit_mask, uint8_t stored_radios)
 {
 	int reboot_err = zf_board_schedule_reboot();
 
@@ -210,23 +210,37 @@ static void save_complete(result_t *result, int err, uint8_t commit_mask, uint8_
 	result->data[0] = 0;
 	result->data[1] = 0;
 	result->data[2] = 0;
-	result->data[3] = (ssid_length ? ZF_WIRELESS_WIFI : 0) | (key_length ? ZF_WIRELESS_BLE : 0);
-	result->data[3] &= ZF_RADIO_MASK;
+	result->data[3] = stored_radios & ZF_RADIO_MASK;
 	result->data[4] = commit_mask;
 }
 
 static void save_worker(struct k_work *work)
 {
-	int err;
+	int err = 0;
 	bool discard;
-	uint8_t ssid_length = 0;
-	uint8_t key_length = 0;
+	uint8_t ssid_length;
+	uint8_t key_length;
+	uint8_t stored_radios = 0;
 
 	ARG_UNUSED(work);
 	zf_app_lock();
 	discard = pending == PENDING_DISCARD_USB;
+	if (!discard) {
+		/* The pending reservation excludes runtime credential edits and reloads through completion. */
+		err = zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL);
+		if (!err) {
+			err = zf_settings_read_ble_key(NULL, &key_length);
+		}
+		if (!err) {
+			stored_radios = (ssid_length ? ZF_WIRELESS_WIFI : 0) | (key_length ? ZF_WIRELESS_BLE : 0);
+		}
+	}
 	zf_app_unlock();
-	err = discard ? zf_settings_load() : zf_settings_save(&ssid_length, &key_length);
+	if (discard) {
+		err = zf_settings_load();
+	} else if (!err) {
+		err = zf_settings_save();
+	}
 	zf_app_lock();
 	pending = PENDING_NONE;
 	zf_wifi_settings_complete(err);
@@ -242,7 +256,7 @@ static void save_worker(struct k_work *work)
 		edits = 0;
 		password_required = false;
 		pair_tested = false;
-		save_complete(&usb_result, err, save_commit_mask, ssid_length, key_length);
+		save_complete(&usb_result, err, save_commit_mask, stored_radios);
 	}
 	usb_save_result_unread = true;
 	zf_app_unlock();
@@ -299,7 +313,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	err = submit_settings_work();
 	if (err < 0) {
 		pending = PENDING_NONE;
-		save_complete(result, err, commit_mask, 0, 0);
+		save_complete(result, err, commit_mask, 0);
 		usb_save_result_unread = true;
 	}
 }
@@ -308,7 +322,7 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 {
 	uint8_t length = request->args[0];
 	uint8_t detail = 0;
-	bool updated;
+	int err;
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t ssid_length;
 
@@ -351,8 +365,8 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 		bool changed = length != ssid_length ||
 			       (length && memcmp(ssid, request->args + 1, length) != 0);
 
-		updated = zf_wifi_set_ssid(request->args + 1, length);
-		if (updated) {
+		err = zf_wifi_set_ssid(request->args + 1, length);
+		if (!err) {
 			edits |= EDIT_SSID;
 			if (changed) {
 				password_required = length != 0;
@@ -368,20 +382,23 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 			finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 			return;
 		}
-		updated = zf_wifi_set_password(request->args + 1, length);
-		if (updated) {
+		err = zf_wifi_set_password(request->args + 1, length);
+		if (!err) {
 			edits |= EDIT_PASSWORD;
 			password_required = false;
 			pair_tested = false;
 		}
 	} else {
-		updated = zf_settings_set_ble_key(request->args + 1, length);
-		if (updated) {
+		err = zf_settings_set_ble_key(request->args + 1, length);
+		if (!err) {
 			edits |= EDIT_KEY;
 		}
 	}
-	finish(result, updated ? ZF_STATUS_COMPLETED : ZF_STATUS_BUSY,
-	       updated ? ZF_ERROR_NONE : ZF_ERROR_BUSY, 0);
+	if (err == -EINVAL) {
+		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
+	} else {
+		finish_errno(result, err);
+	}
 }
 
 static void test_wifi(const request_t *request, result_t *result, int64_t now_ms)

@@ -2,7 +2,9 @@
  * @file control.h
  * @brief USB Feature 20 control dispatcher.
  *
- * Not thread-safe: callers serialize every call with one lock.
+ * Not thread-safe: callers serialize every call with the application lock.
+ * Runtime credential edits and settings reload/save operations use this dispatcher's admission so a pending
+ * operation excludes later edits and reloads until its result is published.
  */
 #ifndef ZEPHYRFORGE_CONTROL_H
 #define ZEPHYRFORGE_CONTROL_H

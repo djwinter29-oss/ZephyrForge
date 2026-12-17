@@ -14,11 +14,10 @@
 #ifndef ZEPHYRFORGE_SETTINGS_H
 #define ZEPHYRFORGE_SETTINGS_H
 
-#include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
-#include "protocol/management_protocol.h"
+/** Maximum length-delimited Wi-Fi SSID length in bytes (IEEE 802.11 limit). */
+#define ZF_SSID_MAX_BYTES 32u
 /** Maximum length-delimited Wi-Fi passphrase length in bytes. */
 #define ZF_WIFI_PASSWORD_MAX 63u
 /** Wi-Fi passphrase buffer size for consumers requiring a trailing NUL. */
@@ -34,12 +33,10 @@
  * Call in a thread where blocking is permitted, without other module locks. The mutex remains held through
  * writing and verification; other threads cannot read or change settings during that time. Any failure after
  * admission resets RAM to defaults. The single-copy write is not power-loss atomic; reboot belongs to management.
- * @param ssid_length Optional output receiving the saved SSID byte length; unchanged on failure.
- * @param key_length Optional output receiving the saved Bluetooth credential byte length; unchanged on failure.
  * @return 0 on success, -EBUSY on mutex contention (cache unchanged), otherwise a negative errno after
  * loading defaults. Flash-driver -EBUSY is mapped to -EIO.
  */
-int zf_settings_save(uint8_t *ssid_length, uint8_t *key_length);
+int zf_settings_save(void);
 /**
  * @brief Load or reload the RAM copy from flash, discarding unsaved changes.
  *
@@ -67,12 +64,13 @@ int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, u
  * @param ssid_length SSID byte length, zero through ZF_SSID_MAX_BYTES.
  * @param password Passphrase bytes; may be null only when password_length is zero.
  * @param password_length Zero for an open network, otherwise 8-63 non-NUL bytes; requires a nonempty SSID.
- * @return false on mutex contention or invalid input; RAM is unchanged on rejection.
+ * @return 0 on success, -EINVAL for invalid input, or -EBUSY on mutex contention.
+ * RAM is unchanged on rejection.
  */
-bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
-			    const uint8_t *password, uint8_t password_length);
-/** @brief Clear the cached Wi-Fi pair only; return false on mutex contention without changing RAM. */
-bool zf_settings_clear_wifi(void);
+int zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
+			   const uint8_t *password, uint8_t password_length);
+/** @brief Clear the cached Wi-Fi pair only; return 0 on success or -EBUSY without changing RAM. */
+int zf_settings_clear_wifi(void);
 
 /**
  * @brief Copy the Bluetooth credential; omit the key buffer for a non-secret length-only read.
@@ -85,8 +83,9 @@ int zf_settings_read_ble_key(uint8_t *key, uint8_t *length);
  * @brief Set or clear the opaque Bluetooth credential in RAM.
  * @param key Bytes to copy; may be null only when length is zero.
  * @param length Byte length, zero through ZF_BLE_KEY_MAX.
- * @return false on mutex contention or invalid input; RAM is unchanged on rejection.
+ * @return 0 on success, -EINVAL for invalid input, or -EBUSY on mutex contention.
+ * RAM is unchanged on rejection.
  */
-bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length);
+int zf_settings_set_ble_key(const uint8_t *key, uint8_t length);
 
 #endif

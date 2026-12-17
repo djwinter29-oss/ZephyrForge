@@ -6,7 +6,7 @@
  */
 #include "wifi/wifi.h"
 #include "protocol/report_codec.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "wifi/wifi_driver.h"
 #include "wifi/wifi_policy.h"
 #include "wifi/wifi_scan_table.h"
@@ -696,49 +696,49 @@ void zf_wifi_init(bool enabled)
 	k_work_queue_start(&request_queue, request_stack, K_THREAD_STACK_SIZEOF(request_stack), 5, NULL);
 }
 
-bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
+int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
 {
 	uint8_t current[ZF_SSID_MAX_BYTES];
 	uint8_t current_length;
-	bool updated = false;
+	int err;
 
 	if (length > ZF_SSID_MAX_BYTES || (!ssid && length)) {
-		return false;
+		return -EINVAL;
 	}
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	if (zf_settings_read_wifi(current, &current_length, NULL, NULL) == 0) {
+	err = zf_settings_read_wifi(current, &current_length, NULL, NULL);
+	if (!err) {
 		bool changed = length != current_length || (length && memcmp(ssid, current, length) != 0);
 
 		if (!length) {
-			updated = zf_settings_clear_wifi();
+			err = zf_settings_clear_wifi();
 		} else if (changed) {
-			updated = zf_settings_write_wifi(ssid, length, NULL, 0);
-		} else {
-			updated = true;
+			err = zf_settings_write_wifi(ssid, length, NULL, 0);
 		}
-		if (updated && changed) {
+		if (!err && changed) {
 			retry_blocked = true;
 		}
 	}
 	k_mutex_unlock(&wifi_lock);
-	return updated;
+	return err;
 }
 
-bool zf_wifi_set_password(const uint8_t *password, uint8_t length)
+int zf_wifi_set_password(const uint8_t *password, uint8_t length)
 {
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t ssid_length;
-	bool updated = false;
+	int err;
 
 	k_mutex_lock(&wifi_lock, K_FOREVER);
-	if (zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL) == 0) {
-		updated = zf_settings_write_wifi(ssid, ssid_length, password, length);
+	err = zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL);
+	if (!err) {
+		err = zf_settings_write_wifi(ssid, ssid_length, password, length);
 	}
-	if (updated) {
+	if (!err) {
 		retry_blocked = true;
 	}
 	k_mutex_unlock(&wifi_lock);
-	return updated;
+	return err;
 }
 
 void zf_wifi_settings_complete(int result)

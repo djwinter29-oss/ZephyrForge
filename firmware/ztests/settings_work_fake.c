@@ -1,5 +1,5 @@
 #include "settings_work_fake.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/flash.h>

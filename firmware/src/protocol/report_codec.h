@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "protocol/management_protocol.h"
+#include "platform/settings.h"
 
 /** Feature 1 identity payload source. */
 typedef struct {

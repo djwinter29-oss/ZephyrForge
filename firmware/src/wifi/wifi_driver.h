@@ -12,7 +12,7 @@
 #include <zephyr/net/net_if.h>
 
 #include "protocol/report_codec.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 
 /** Driver operation selected by the station lifecycle and executed by the Zephyr adapter. */
 typedef enum {

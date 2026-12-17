@@ -15,7 +15,7 @@
 #include <zephyr/sys/util.h>
 #include "protocol/management_protocol.h"
 #include "protocol/report_codec.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 
 #if IS_ENABLED(CONFIG_ZF_WIFI)
 /** Start the Wi-Fi state machine with saved-network joining enabled or disabled. */
@@ -24,16 +24,16 @@ void zf_wifi_init(bool enabled);
  * @brief Update the cached SSID, clearing its password and blocking automatic retries if it changes.
  * @param ssid SSID bytes; may be null only when length is zero.
  * @param length SSID byte length, at most ZF_SSID_MAX_BYTES.
- * @return true on acceptance, false on invalid input or settings contention.
+ * @return 0 on acceptance, -EINVAL on invalid input, or -EBUSY on settings contention.
  */
-bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length);
+int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length);
 /**
  * @brief Update the cached password and block automatic retries on acceptance.
  * @param password Password bytes; may be null only when length is zero.
  * @param length Password byte length, zero or 8 through ZF_WIFI_PASSWORD_MAX.
- * @return true on acceptance, false on invalid input or settings contention.
+ * @return 0 on acceptance, -EINVAL on invalid input, or -EBUSY on settings contention.
  */
-bool zf_wifi_set_password(const uint8_t *password, uint8_t length);
+int zf_wifi_set_password(const uint8_t *password, uint8_t length);
 /**
  * @brief Reconcile automatic retries after settings save/reload.
  * @param result Zero permits retries, an admitted failure blocks them; -EBUSY leaves policy unchanged.
@@ -86,31 +86,36 @@ static inline void zf_wifi_init(bool enabled)
 	(void)enabled;
 }
 
-static inline bool zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
+static inline int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length)
 {
 	uint8_t current[ZF_SSID_MAX_BYTES];
 	uint8_t current_length;
+	int err;
 
-	if (length > ZF_SSID_MAX_BYTES || (!ssid && length) ||
-	    zf_settings_read_wifi(current, &current_length, NULL, NULL) != 0) {
-		return false;
+	if (length > ZF_SSID_MAX_BYTES || (!ssid && length)) {
+		return -EINVAL;
+	}
+	err = zf_settings_read_wifi(current, &current_length, NULL, NULL);
+	if (err) {
+		return err;
 	}
 	if (!length) {
 		return zf_settings_clear_wifi();
 	}
 	if (length == current_length && memcmp(ssid, current, length) == 0) {
-		return true;
+		return 0;
 	}
 	return zf_settings_write_wifi(ssid, length, NULL, 0);
 }
 
-static inline bool zf_wifi_set_password(const uint8_t *password, uint8_t length)
+static inline int zf_wifi_set_password(const uint8_t *password, uint8_t length)
 {
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	uint8_t ssid_length;
+	int err = zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL);
 
-	if (zf_settings_read_wifi(ssid, &ssid_length, NULL, NULL) != 0) {
-		return false;
+	if (err) {
+		return err;
 	}
 	return zf_settings_write_wifi(ssid, ssid_length, password, length);
 }

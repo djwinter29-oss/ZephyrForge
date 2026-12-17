@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "app/runtime.h"
 #include "protocol/report_codec.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "transport/ble_gatt.h"
 #include "wifi/wifi.h"
 
@@ -52,18 +52,18 @@ int zf_settings_read_wifi(uint8_t *ssid, uint8_t *ssid_length, char *password, u
 	return 0;
 }
 
-bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
-			    const uint8_t *password, uint8_t password_length)
+int zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
+			   const uint8_t *password, uint8_t password_length)
 {
 	ARG_UNUSED(ssid);
 	ARG_UNUSED(ssid_length);
 	ARG_UNUSED(password);
 	ARG_UNUSED(password_length);
 	zassert_unreachable("unexpected Wi-Fi edit");
-	return false;
+	return -EINVAL;
 }
 
-bool zf_settings_clear_wifi(void) { return zf_settings_write_wifi(NULL, 0, NULL, 0); }
+int zf_settings_clear_wifi(void) { return zf_settings_write_wifi(NULL, 0, NULL, 0); }
 
 struct net_if *zf_test_wifi_iface(void) { return net_if_get_default(); }
 

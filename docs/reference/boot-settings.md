@@ -106,6 +106,11 @@ owner-module APIs is a subsequent phase. Owner modules MUST NOT
 introduce independently editable credential caches. Global save/discard must coordinate with owner updates and
 reconcile their operation metadata with the resulting settings.
 
+After boot, runtime credential edits and reload/save operations MUST use control admission. A pending operation
+excludes later edits and reloads through completion. Management reads credential-presence metadata within this
+reservation before saving, so its successful response describes the saved configuration without adding response
+outputs to the persistence API. Flash I/O still runs without the application or owner locks held.
+
 ### Copied reads
 
 - `zf_settings_read_wifi()` copies SSID, its length, a NUL-terminated password and its length under one
@@ -115,9 +120,6 @@ reconcile their operation metadata with the resulting settings.
   no secret bytes are copied. Supplied SSID, password and key buffers must hold `ZF_SSID_MAX_BYTES`,
   `ZF_WIFI_PASSWORD_SIZE` and `ZF_BLE_KEY_MAX` bytes respectively; unused bytes are zero-filled.
 - Secret-bearing copies MUST be cleared after use and MUST NOT be placed in host responses or logs.
-- `zf_settings_save()` optionally copies the saved SSID and Bluetooth credential lengths into caller-owned
-  outputs. These describe the record actually saved, without a separate read after releasing the mutex.
-  Both are unchanged if saving fails.
 
 No read returns a pointer into the cache. Temporary consumer copies and load/write buffers are not additional
 editable caches.
@@ -135,6 +137,7 @@ flash. Only a later save persists the cleared pair.
 
 One internal mutex covers every RAM access and the complete flash read/write operation, including validation,
 readback verification and cache publication. Settings does not acquire the application or radio-module locks.
+The mutex protects individual API calls; owners must coordinate operations spanning multiple calls.
 
 All cache and persistence operations are thread-only and attempt the mutex without waiting. Contention rejects
 the operation without changing the cache or read outputs. Flash drivers MUST NOT reenter settings from an
@@ -151,13 +154,14 @@ USB availability during these operations is defined by the
 
 ### Validation and errors
 
-Each writer MUST validate all requested values before changing the cache and check every setter's boolean result.
-Credential writes and Wi-Fi clear return `false` on mutex contention; writes also return `false` for invalid input.
+Credential writes validate all requested values before changing the cache. Callers MUST check every result.
+All settings APIs return zero on success or a negative errno; invalid writes and mutex contention are distinct.
 
 | API outcome | Return value |
 | --- | --- |
-| Load valid or erased flash; save succeeds | `0` |
-| Read/load/save rejected because another thread owns the mutex | `-EBUSY`; cache and output arguments unchanged |
+| Read/write/clear/save succeeds; load finds valid or erased flash | `0` |
+| Invalid credential write | `-EINVAL`; cache unchanged |
+| Any operation rejected because another thread owns the mutex | `-EBUSY`; cache and output arguments unchanged |
 | Load detects an invalid record | `-EBADMSG` |
 | Flash driver fails | Negative errno; unexpected positive errors become `-EIO` |
 
@@ -166,7 +170,8 @@ admitted failure that loaded defaults from a rejected operation that left the ca
 
 ## Saving
 
-`zf_settings_save()` is the only runtime firmware settings writer. Every admitted save attempts flash I/O, even
+`zf_settings_save(void)` persists the complete cache with no inputs or response outputs. It is the only runtime
+firmware settings flash writer. Every admitted save attempts flash I/O, even
 when the cache matches flash or contains defaults; this can repair an erased or invalid record.
 
 The persistence operation:

@@ -13,9 +13,9 @@ if(NOT ZF_TEST_BENCHMARK_ONLY)
     ${ZF_ROOT}/src/drivers/sdio_codec.c
     ${ZF_ROOT}/src/protocol/report_codec.c
     ${ZF_ROOT}/src/storage/storage_policy.c
-    ${ZF_ROOT}/src/settings/settings.c
+    ${ZF_ROOT}/src/platform/settings.c
     ${ZF_ROOT}/src/transport/sha256.c)
-  set_property(SOURCE ${ZF_ROOT}/src/settings/settings.c APPEND PROPERTY COMPILE_DEFINITIONS
+  set_property(SOURCE ${ZF_ROOT}/src/platform/settings.c APPEND PROPERTY COMPILE_DEFINITIONS
     flash_area_open=zf_test_settings_area_open flash_area_read=zf_test_settings_area_read
     flash_area_erase=zf_test_settings_area_erase flash_area_write=zf_test_settings_area_write
     flash_area_align=zf_test_settings_area_align z_impl_flash_get_page_info_by_offs=zf_test_settings_page_info)

@@ -1,6 +1,6 @@
 #include <zephyr/ztest.h>
 #include "management/control.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "app/runtime.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
@@ -104,8 +104,8 @@ ZTEST(pico_board, test_settings_can_be_loaded_saved_and_reloaded)
 	zassert_ok(zf_settings_load());
 	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
 	zassert_equal(0, length);
-	zassert_true(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
-	zassert_equal(0, zf_settings_save(NULL, NULL));
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
+	zassert_equal(0, zf_settings_save());
 	zassert_equal(1, write_calls);
 	zassert_ok(zf_settings_load());
 	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));

@@ -23,9 +23,9 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
 | `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
-| `src/app/`, `src/platform/` | Lifecycle and board integration |
+| `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
 | `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
-| `src/settings/`, `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
+| `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
 | `src/drivers/` | Zephyr API implementations |
 | `ztests/` | Portable, feature-gate and Zephyr `native_sim` suites |
 

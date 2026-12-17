@@ -1,7 +1,7 @@
 #include <zephyr/ztest.h>
 #include "management/control.h"
 #include <zephyr/sys/util.h>
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "protocol/report_codec.h"
 #include <zephyr/storage/flash_map.h>
 #include "control_fakes.h"
@@ -73,7 +73,7 @@ int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, 
 
 static int save_settings(void)
 {
-	return zf_settings_save(NULL, NULL);
+	return zf_settings_save();
 }
 
 static void copy_password(char out[ZF_WIFI_PASSWORD_SIZE])
@@ -108,7 +108,7 @@ static void before(void *fixture)
 	txn = 0;
 	zf_test_settings_work_reset();
 	zf_settings_load();
-	zassert_true(zf_settings_write_wifi((const uint8_t *)"home", 4, (const uint8_t *)"saved-password", 14));
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, (const uint8_t *)"saved-password", 14));
 	zassert_equal(0, save_settings());
 	write_calls = 0;
 	zf_control_init();
@@ -476,6 +476,29 @@ ZTEST(control, test_staging_is_blocked_while_save_is_in_flight)
 		      ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 }
 
+ZTEST(control, test_save_response_metadata_is_protected_by_the_pending_reservation)
+{
+	uint8_t result[ZF_CONTROL_SIZE];
+	uint8_t request[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 0x7Fu, ZF_OP_STAGE_SSID, 0};
+
+	assert_result(stage(ZF_OP_STAGE_KEY, "key", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zf_test_settings_work_defer(true);
+	assert_result(usb(ZF_OP_SAVE, 0, NULL, 0, 0), ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
+	zassert_false(zf_control_usb_set(request, sizeof(request), 0));
+	request[2] = ZF_OP_STAGE_KEY;
+	zassert_false(zf_control_usb_set(request, sizeof(request), 0));
+	request[2] = ZF_OP_CANCEL_TEST;
+	zassert_false(zf_control_usb_set(request, sizeof(request), 0));
+	expect_board_schedule_reboot(0);
+	complete_write();
+	zf_control_usb_get(result);
+	assert_result(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	zassert_equal(ZF_WIRELESS_WIFI | ZF_WIRELESS_BLE, result[8]);
+	zassert_equal(4, result[9]);
+	zassert_equal(4, flash[8]);
+	zassert_equal(3, flash[105]);
+}
+
 ZTEST(control, test_accepted_save_preserves_edits_until_worker_runs)
 {
 	const uint8_t args[4] = {0, 0, 0, 0};
@@ -522,7 +545,7 @@ ZTEST(control, test_save_queue_and_reboot_failure_preserve_cached_edits)
 	uint8_t state;
 
 	assert_result(stage(ZF_OP_STAGE_PASSWORD, "unsaved-password", 0), ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	zassert_true(zf_settings_set_ble_key((const uint8_t[]){1}, 1));
+	zassert_ok(zf_settings_set_ble_key((const uint8_t[]){1}, 1));
 	zassert_ok(zf_control_staging_status(&flags_before, &state_before));
 	zf_test_settings_work_fail(-EIO);
 	expect_board_schedule_reboot(-EIO);

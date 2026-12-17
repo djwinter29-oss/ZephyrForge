@@ -1,4 +1,4 @@
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -230,13 +230,15 @@ int zf_settings_read_ble_key(uint8_t *key, uint8_t *length)
 	return 0;
 }
 
-bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
-			    const uint8_t *password, uint8_t password_length)
+int zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
+			   const uint8_t *password, uint8_t password_length)
 {
 	if (ssid_length > sizeof(config.ssid) || (!ssid && ssid_length) ||
-	    !password_valid(password, password_length) || (!ssid_length && password_length) ||
-	    k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
-		return false;
+	    !password_valid(password, password_length) || (!ssid_length && password_length)) {
+		return -EINVAL;
+	}
+	if (k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
+		return -EBUSY;
 	}
 	if (ssid_length) {
 		memmove(config.ssid, ssid, ssid_length);
@@ -249,19 +251,21 @@ bool zf_settings_write_wifi(const uint8_t *ssid, uint8_t ssid_length,
 	config.ssid_length = ssid_length;
 	config.password_length = password_length;
 	k_mutex_unlock(&settings_mutex);
-	return true;
+	return 0;
 }
 
-bool zf_settings_clear_wifi(void)
+int zf_settings_clear_wifi(void)
 {
 	return zf_settings_write_wifi(NULL, 0, NULL, 0);
 }
 
-bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length)
+int zf_settings_set_ble_key(const uint8_t *key, uint8_t length)
 {
-	if (length > sizeof(config.key) || (!key && length) ||
-	    k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
-		return false;
+	if (length > sizeof(config.key) || (!key && length)) {
+		return -EINVAL;
+	}
+	if (k_mutex_lock(&settings_mutex, K_NO_WAIT) != 0) {
+		return -EBUSY;
 	}
 	if (length) {
 		memmove(config.key, key, length);
@@ -269,7 +273,7 @@ bool zf_settings_set_ble_key(const uint8_t *key, uint8_t length)
 	clear_sensitive(config.key + length, sizeof(config.key) - length);
 	config.key_length = length;
 	k_mutex_unlock(&settings_mutex);
-	return true;
+	return 0;
 }
 
 /** @brief Reset cached credentials; caller holds settings_mutex. */
@@ -278,7 +282,7 @@ static void reset_defaults(void)
 	memset(&config, 0, sizeof(config));
 }
 
-int zf_settings_save(uint8_t *ssid_length, uint8_t *key_length)
+int zf_settings_save(void)
 {
 	struct settings_write_block block = {0};
 	int err;
@@ -297,14 +301,6 @@ int zf_settings_save(uint8_t *ssid_length, uint8_t *key_length)
 	if (err) {
 		reset_defaults();
 		err = err < 0 && err != -EBUSY ? err : -EIO;
-	}
-	if (!err) {
-		if (ssid_length) {
-			*ssid_length = config.ssid_length;
-		}
-		if (key_length) {
-			*key_length = config.key_length;
-		}
 	}
 	k_mutex_unlock(&settings_mutex);
 	return err;

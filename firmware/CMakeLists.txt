@@ -128,7 +128,7 @@ target_sources(app PRIVATE
   src/management/control.c
   src/protocol/report_codec.c
   src/management/report_builder.c
-  src/settings/settings.c
+  src/platform/settings.c
   src/management/telemetry.c
   src/transport/usb_device.c)
 target_sources_ifdef(CONFIG_ZF_LED app PRIVATE src/platform/led.c)
