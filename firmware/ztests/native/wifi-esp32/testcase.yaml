@@ -11,6 +11,8 @@ tests:
       - wifi_esp32_lifecycle.driver_status_and_ipv4
       - wifi_esp32_lifecycle.driver_rejects_invalid_connect_profiles
       - wifi_esp32_lifecycle.prompt_join_failure
+      - wifi_esp32_lifecycle.rejected_connect_reconciles_current_link
+      - wifi_esp32_lifecycle.established_link_without_ipv4_recovers_or_cleans_up
       - wifi_esp32_lifecycle.missing_link_notifications
   zephyrforge.wifi.driver.esp32:
     extra_args:

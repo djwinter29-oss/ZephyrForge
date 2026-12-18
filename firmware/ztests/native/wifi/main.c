@@ -95,6 +95,7 @@ int net_mgmt_NET_REQUEST_WIFI_CONNECT(uint64_t request, struct net_if *iface, vo
 	if (params->psk_length) {
 		zassert_mem_equal(params->psk, expected_password, params->psk_length);
 	}
+	station_status.state = WIFI_STATE_ASSOCIATING;
 	return blocked_request();
 }
 
@@ -122,12 +123,12 @@ int net_mgmt_NET_REQUEST_WIFI_DISCONNECT(uint64_t request, struct net_if *iface,
 	ARG_UNUSED(data);
 	ARG_UNUSED(size);
 	++disconnected;
-	station_status.state = WIFI_STATE_DISCONNECTED;
-	station_status.ssid_len = 0;
-	net_if_ipv4_addr_rm(iface, &station_ipv4);
 	if (disconnect_uncertain) {
 		return -EIO;
 	}
+	station_status.state = WIFI_STATE_DISCONNECTED;
+	station_status.ssid_len = 0;
+	net_if_ipv4_addr_rm(iface, &station_ipv4);
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &status, sizeof(status));
 	return 0;
 }
@@ -245,6 +246,7 @@ ZTEST(wifi_worker, test_rejected_joins_preserve_driver_error)
 			net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 		}
 		k_sleep(K_MSEC(20));
+		station_status.state = WIFI_STATE_DISCONNECTED;
 		finish_request();
 		zassert_equal(wifi_state(), ZF_WIFI_TESTING, "worker must not publish a failure before polling");
 		poll_for(ZF_WIFI_TEST_FAILED);
@@ -663,6 +665,7 @@ ZTEST(wifi_worker, test_failed_join_and_delayed_interface_loss)
 	leaves_before = disconnected;
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
 	k_sleep(K_MSEC(20));
+	station_status.state = WIFI_STATE_DISCONNECTED;
 	finish_request();
 	zf_wifi_poll();
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "failed worker result must not release interface cleanup");
@@ -670,33 +673,27 @@ ZTEST(wifi_worker, test_failed_join_and_delayed_interface_loss)
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
-	zassert_equal(disconnected, leaves_before + 1, "failed join must still dispatch a disconnect");
+	zassert_equal(disconnected, leaves_before,
+		      "current down state confirms cleanup without replaying disconnect");
 	zassert_equal(wifi_state(), ZF_WIFI_TEST_FAILED);
 
 	start_test();
+	station_status.state = WIFI_STATE_DISCONNECTED;
 	finish_request();
 	poll_for(ZF_WIFI_TEST_FAILED);
 	leaves_before = disconnected;
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
 	k_sleep(K_MSEC(20));
 	zf_wifi_poll();
-	zassert_equal(zf_wifi_scan_start(), -EBUSY, "delayed interface loss must still require cleanup");
-	for (int i = 0; i < 100 && disconnected == leaves_before; ++i) {
-		zf_wifi_poll();
-		k_sleep(K_MSEC(5));
-	}
-	zassert_equal(disconnected, leaves_before + 1, "delayed interface loss must dispatch a disconnect");
-	for (int i = 0; i < 20; ++i) {
-		zf_wifi_poll();
-		k_sleep(K_MSEC(5));
-	}
+	zassert_equal(disconnected, leaves_before,
+		      "a delayed event after confirmed cleanup must not reopen the interface");
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
 	k_sleep(K_MSEC(20));
 	for (int i = 0; i < 20; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
-	zassert_equal(disconnected, leaves_before + 1, "late interface loss must not reopen completed cleanup");
+	zassert_equal(disconnected, leaves_before, "late interface loss must not reopen completed cleanup");
 }
 
 ZTEST(wifi_worker, test_unavailable_cached_pair_preserves_current_result)

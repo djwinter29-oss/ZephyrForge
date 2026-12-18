@@ -14,16 +14,6 @@
 #include "protocol/report_codec.h"
 #include "platform/settings.h"
 
-/** Driver operation selected by the station lifecycle and executed by the Zephyr adapter. */
-typedef enum {
-	ZF_WIFI_DRIVER_NONE, /**< No driver request is ready. */
-	ZF_WIFI_DRIVER_DISCONNECT, /**< Request that the station leave its current connection. */
-	ZF_WIFI_DRIVER_CONNECT, /**< Request association with the supplied profile. */
-	ZF_WIFI_DRIVER_SCAN, /**< Request a driver scan. */
-	ZF_WIFI_DRIVER_VERIFY_UP, /**< Require association and a preferred IPv4 address. */
-	ZF_WIFI_DRIVER_VERIFY_DOWN, /**< Require a confirmed down interface and no preferred IPv4 address. */
-} zf_wifi_driver_action_t;
-
 /** Credential profile passed to one connect request; callers wipe it after the request returns. */
 typedef struct {
 	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Raw SSID bytes. */
@@ -36,48 +26,55 @@ typedef struct {
 
 /** Untagged notifications; a link event may describe an earlier request. */
 typedef enum {
-	ZF_WIFI_DRIVER_EVENT_UP, /**< Link or address notification; verify current state before declaring success. */
-	ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, /**< A connect result failed or was unavailable; cleanup may follow. */
-	ZF_WIFI_DRIVER_EVENT_DISCONNECTED, /**< A disconnect was reported; verify the current link. */
-	ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, /**< A disconnect result was missing or reported failure. */
+	ZF_WIFI_DRIVER_EVENT_LINK_CHANGED, /**< Untagged link or address hint; observe current state. */
 	ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, /**< The interface went down; any link must be rebuilt. */
 	ZF_WIFI_DRIVER_EVENT_SCAN_INVALID, /**< A malformed scan result was discarded; completion remains pending. */
 	ZF_WIFI_DRIVER_EVENT_SCAN_DONE, /**< A scan finished with the given status. */
 } zf_wifi_driver_event_t;
 
-/** Receives one normalized event; status may be a Zephyr Wi-Fi status/reason or a negative errno. */
+/** Current externally observable state of the singleton Wi-Fi interface. */
+typedef enum {
+	ZF_WIFI_DRIVER_LINK_DOWN, /**< Interface is down with no address or radio association. */
+	ZF_WIFI_DRIVER_LINK_PENDING, /**< Association or cleanup is incomplete. */
+	ZF_WIFI_DRIVER_LINK_ASSOCIATED, /**< Radio association exists, but a preferred IPv4 address does not. */
+	ZF_WIFI_DRIVER_LINK_READY, /**< Radio association and a preferred IPv4 address are present. */
+} zf_wifi_driver_link_t;
+
+/** Receives one normalized event; status is meaningful only for scan events. */
 typedef void (*zf_wifi_driver_event_cb_t)(zf_wifi_driver_event_t event, int status);
 /** Receives one scan result with ZF_WIFI_SECURITY_* bits; ssid is valid only until the callback returns. */
 typedef void (*zf_wifi_driver_scan_cb_t)(const uint8_t *ssid, uint8_t ssid_length, int8_t rssi, uint8_t security);
 
 /**
- * @brief Subscribe to the interface's driver events; call once before the first request.
+ * @brief Initialize the singleton adapter and subscribe to the interface's driver events.
  * Link callbacks run in net_mgmt context. Scan callbacks run directly in the radio driver's thread, in result
  * order followed by completion. An invalid result does not end the scan. Callbacks can precede request return
  * and must be thread-safe and prompt. Link notifications can be delayed or lost; verify current state.
- * @param iface Non-NULL Wi-Fi interface used by all requests; other interfaces' events are ignored.
+ * The caller serializes all operations and admits at most one scan until completion.
+ * @param iface Non-NULL Wi-Fi interface used by every request.
  * @param on_event Non-NULL callback for normalized link and scan-completion events.
  * @param on_scan Non-NULL callback for individual scan results.
  */
-void zf_wifi_driver_listen(struct net_if *iface, zf_wifi_driver_event_cb_t on_event, zf_wifi_driver_scan_cb_t on_scan);
+void zf_wifi_driver_init(struct net_if *iface, zf_wifi_driver_event_cb_t on_event,
+			 zf_wifi_driver_scan_cb_t on_scan);
 
-/** Positive result: a synchronous leave or interface status confirmed the link is down. */
-enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
+/** @brief Request association with a validated profile; zero means accepted. */
+int zf_wifi_driver_connect(const zf_wifi_network_t *network);
+
+/** @brief Request disassociation; zero means accepted, not necessarily complete. */
+int zf_wifi_driver_disconnect(void);
 
 /**
- * @brief Execute one blocking operation. Serialize calls and allow only one outstanding scan until completion.
- * @param action Operation to perform.
- * @param iface The same Wi-Fi interface passed to zf_wifi_driver_listen.
- * @param network Profile required for connect; ignored otherwise. Keep it unchanged until the request returns.
- * @return For connect or scan, zero means the request was accepted. Scan completion is reported separately; connect
- *         notifications only prompt verification and do not guarantee an outcome. The caller must enforce a deadline.
- *         For disconnect, zero means accepted and ZF_WIFI_DRIVER_LINK_DOWN confirms a synchronous leave.
- *         Verify-up returns zero only when associated with preferred IPv4, ZF_WIFI_DRIVER_LINK_DOWN if down,
- *         -EAGAIN while association is pending, or -EADDRNOTAVAIL while IPv4 is pending. Verify-down returns
- *         zero only when down without preferred IPv4, or -EBUSY while cleanup is incomplete. AIROC requires
- *         a radio observation before confirming disassociation. Other failures return a negative errno.
+ * @brief Start one scan; zero means accepted and completion is reported by the event callback.
+ * @return -ENOTSUP without an offload scan API, -ENETDOWN while administratively down, otherwise driver result.
  */
-int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,
-			   const zf_wifi_network_t *network);
+int zf_wifi_driver_scan(void);
+
+/**
+ * @brief Observe current association, preferred IPv4 and radio cleanup state.
+ * @param state Output for the normalized link state.
+ * @return Zero on a complete observation, or a negative errno when the observation is uncertain.
+ */
+int zf_wifi_driver_status(zf_wifi_driver_link_t *state);
 
 #endif

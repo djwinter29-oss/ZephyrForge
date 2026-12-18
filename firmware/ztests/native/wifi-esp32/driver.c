@@ -65,7 +65,7 @@ static void *setup(void)
 	struct net_if *iface = net_if_get_default();
 
 	zassert_not_null(iface);
-	zf_wifi_driver_listen(iface, capture_event, capture_scan);
+	zf_wifi_driver_init(iface, capture_event, capture_scan);
 	return NULL;
 }
 
@@ -76,12 +76,12 @@ static void expect_event(zf_wifi_driver_event_t event, int status)
 	zassert_equal(last_status, status);
 }
 
-static void expect_request_result(zf_wifi_driver_event_t event, int status)
+static void expect_link_result(void)
 {
 	if (IS_ENABLED(CONFIG_WIFI_AIROC)) {
 		zassert_equal(k_sem_take(&received, K_MSEC(20)), -EAGAIN, "duplicate synchronous result");
 	} else {
-		expect_event(event, status);
+		expect_event(ZF_WIFI_DRIVER_EVENT_LINK_CHANGED, 0);
 	}
 }
 
@@ -92,7 +92,7 @@ static void notify(uint64_t event, int status)
 	net_mgmt_event_notify_with_info(event, net_if_get_default(), &info, sizeof(info));
 }
 
-ZTEST(wifi_driver_events, test_failed_connect_does_not_require_a_disconnect_event)
+ZTEST(wifi_driver_events, test_link_results_are_untyped_verification_hints)
 {
 	const int failures[] = {
 		WIFI_STATUS_CONN_FAIL, WIFI_STATUS_CONN_WRONG_PASSWORD, WIFI_STATUS_CONN_AP_NOT_FOUND, -EIO,
@@ -100,7 +100,7 @@ ZTEST(wifi_driver_events, test_failed_connect_does_not_require_a_disconnect_even
 
 	for (size_t i = 0; i < ARRAY_SIZE(failures); ++i) {
 		notify(NET_EVENT_WIFI_CONNECT_RESULT, failures[i]);
-		expect_request_result(ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, failures[i]);
+		expect_link_result();
 	}
 }
 
@@ -111,10 +111,10 @@ ZTEST(wifi_driver_events, test_success_waits_for_the_vendor_completion_signal)
 		zassert_equal(k_sem_take(&received, K_MSEC(20)), -EAGAIN, "association is not DHCP completion");
 		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, net_if_get_default());
 	}
-	expect_event(ZF_WIFI_DRIVER_EVENT_UP, 0);
+	expect_event(ZF_WIFI_DRIVER_EVENT_LINK_CHANGED, 0);
 }
 
-ZTEST(wifi_driver_events, test_disconnect_reasons_confirm_link_loss)
+ZTEST(wifi_driver_events, test_disconnect_reasons_request_verification)
 {
 	const int reasons[] = {
 		WIFI_REASON_DISCONN_SUCCESS, WIFI_REASON_DISCONN_UNSPECIFIED, WIFI_REASON_DISCONN_USER_REQUEST,
@@ -123,33 +123,30 @@ ZTEST(wifi_driver_events, test_disconnect_reasons_confirm_link_loss)
 
 	for (size_t i = 0; i < ARRAY_SIZE(reasons); ++i) {
 		notify(NET_EVENT_WIFI_DISCONNECT_RESULT, reasons[i]);
-		expect_request_result(ZF_WIFI_DRIVER_EVENT_DISCONNECTED, 0);
+		expect_link_result();
 	}
 }
 
-ZTEST(wifi_driver_events, test_disconnect_errors_and_unknown_reasons_remain_uncertain)
+ZTEST(wifi_driver_events, test_disconnect_errors_request_verification)
 {
 	const int errors[] = {-EIO, -EAGAIN, 1234};
 
 	for (size_t i = 0; i < ARRAY_SIZE(errors); ++i) {
 		notify(NET_EVENT_WIFI_DISCONNECT_RESULT, errors[i]);
-		expect_request_result(ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, errors[i]);
+		expect_link_result();
 	}
 }
 
-ZTEST(wifi_driver_events, test_missing_or_short_status_is_not_success)
+ZTEST(wifi_driver_events, test_missing_or_short_status_requests_verification)
 {
 	const uint64_t events[] = {NET_EVENT_WIFI_CONNECT_RESULT, NET_EVENT_WIFI_DISCONNECT_RESULT};
-	const zf_wifi_driver_event_t expected[] = {
-		ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED,
-	};
 	uint8_t short_status = 0;
 
 	for (size_t i = 0; i < ARRAY_SIZE(events); ++i) {
 		net_mgmt_event_notify(events[i], net_if_get_default());
-		expect_request_result(expected[i], -EIO);
+		expect_link_result();
 		net_mgmt_event_notify_with_info(events[i], net_if_get_default(), &short_status, sizeof(short_status));
-		expect_request_result(expected[i], -EIO);
+		expect_link_result();
 	}
 }
 
@@ -173,7 +170,7 @@ ZTEST(wifi_driver_events, test_scan_security_mapping)
 	};
 	struct wifi_scan_result result = {.ssid = "test", .ssid_length = 4, .rssi = -42};
 
-	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_SCAN, net_if_get_default(), NULL));
+	zassert_ok(zf_wifi_driver_scan());
 	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
 		result.security = cases[i].source;
 		report_scan(net_if_get_default(), 0, &result);
@@ -197,7 +194,7 @@ ZTEST(wifi_driver_events, test_malformed_scan_results_report_invalid_without_com
 {
 	struct wifi_scan_result result = {.ssid_length = ZF_SSID_MAX_BYTES + 1};
 
-	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_SCAN, net_if_get_default(), NULL));
+	zassert_ok(zf_wifi_driver_scan());
 	report_scan(net_if_get_default(), -EIO, &result);
 	expect_event(ZF_WIFI_DRIVER_EVENT_SCAN_INVALID, -EIO);
 	report_scan(net_if_get_default(), 0, &result);
@@ -211,7 +208,7 @@ ZTEST(wifi_driver_events, test_scan_burst_delivered_before_completion)
 	struct net_if *iface = net_if_get_default();
 	struct wifi_scan_result result = {.ssid = "test", .ssid_length = 4};
 
-	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_SCAN, iface, NULL));
+	zassert_ok(zf_wifi_driver_scan());
 	for (int i = 0; i < 64; ++i) {
 		result.rssi = -i;
 		report_scan(iface, 0, &result);

@@ -165,6 +165,7 @@ static void recovery_before(void *fixture)
 	if (zf_wifi_scan_active()) {
 		report_scan(wifi_iface, 0, NULL);
 	}
+	station_status.state = WIFI_STATE_DISCONNECTED;
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
 	for (int i = 0; i < 10; ++i) {
 		k_sleep(K_MSEC(5));
@@ -271,7 +272,7 @@ ZTEST(wifi_recovery, test_saved_link_cleanup_and_cancel)
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "automatic connection cleanup must exclude scans");
 	zassert_equal(scan_snapshot().test_generation, before_cleanup.test_generation);
 	zassert_equal(scan_snapshot().scan_generation, before_cleanup.scan_generation);
-	for (int i = 0; i < 1200 && disconnect_requests == 0; ++i) {
+	for (int i = 0; i < 2300 && disconnect_requests == 0; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
@@ -314,12 +315,14 @@ ZTEST(wifi_recovery, test_saved_link_cleanup_and_cancel)
 	settings_ssid[0] = '\0';
 	settings_password[0] = '\0';
 	zf_app_unlock();
+	station_status.state = WIFI_STATE_ASSOCIATED;
+	zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
 	for (int i = 0; i < 17; ++i) {
 		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, wifi_iface);
 	}
 	k_sleep(K_MSEC(20));
 	/* No interface-down event: the periodic check must still clear the driver's association. */
-	for (int i = 0; i < 1100 && disconnect_requests == disconnects_before_link_loss; ++i) {
+	for (int i = 0; i < 2300 && disconnect_requests == disconnects_before_link_loss; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
@@ -340,7 +343,6 @@ ZTEST(wifi_recovery, test_saved_link_cleanup_and_cancel)
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(connect_requests, 3, "saved network should reconnect after driver cleanup");
-	zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
 }
 
 ZTEST(wifi_recovery, test_saved_join_timeout_and_retry)
@@ -377,6 +379,7 @@ ZTEST(wifi_recovery, test_failed_join_interface_down_ordering)
 		unsigned int joins = connect_requests;
 
 		if (order == 0) {
+			station_status.state = WIFI_STATE_DISCONNECTED;
 			net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
 		}
 		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_CONNECT_RESULT, wifi_iface, &failed_connect,
@@ -384,21 +387,20 @@ ZTEST(wifi_recovery, test_failed_join_interface_down_ordering)
 		if (order == 2) {
 			k_sleep(K_MSEC(20));
 			zf_wifi_poll();
-			zassert_equal(wireless_state(), ZF_WIFI_FAILED);
+			zassert_equal(wireless_state(), ZF_WIFI_CONNECTING);
 			zassert_equal(disconnect_requests, leaves);
 		}
 		if (order != 0) {
+			station_status.state = WIFI_STATE_DISCONNECTED;
 			net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
 		}
 		k_sleep(K_MSEC(20));
 		zf_wifi_poll();
-		zassert_equal(zf_wifi_scan_start(), -EBUSY, "a failed join must not erase interface cleanup");
-		for (int i = 0; i < 100 &&
-		     (disconnect_requests == leaves || wireless_state() != ZF_WIFI_FAILED); ++i) {
+		for (int i = 0; i < 100 && wireless_state() != ZF_WIFI_FAILED; ++i) {
 			k_sleep(K_MSEC(5));
 			zf_wifi_poll();
 		}
-		zassert_equal(disconnect_requests, leaves + 1);
+		zassert_equal(disconnect_requests, leaves);
 		zassert_equal(wireless_state(), ZF_WIFI_FAILED);
 		k_sleep(K_MSEC(20));
 		zf_wifi_poll();

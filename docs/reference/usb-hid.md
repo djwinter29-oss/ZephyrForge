@@ -621,6 +621,7 @@ Link notifications trigger verification rather than deciding the outcome of a ne
 cover missing notifications. ESP32-S3 cleanup requires a disconnected, inactive or disabled interface with no
 preferred IPv4 address. On AIROC, a synchronous leave also requires the radio to report no association; a cached
 disconnected state alone is insufficient. Connection success requires association and a preferred IPv4 address.
+If an established connection loses its preferred IPv4 address, the station allows bounded recovery before cleanup.
 During a scan it leaves the scan running.
 Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the

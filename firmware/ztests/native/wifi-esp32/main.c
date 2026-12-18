@@ -22,6 +22,7 @@
 K_MUTEX_DEFINE(app_mutex);
 static struct wifi_iface_status station_status;
 static unsigned int connect_requests;
+static int connect_result;
 static uint8_t last_connect_ssid_length;
 static uint8_t last_connect_psk_length;
 static unsigned int disconnect_requests;
@@ -138,7 +139,7 @@ int net_mgmt_NET_REQUEST_WIFI_CONNECT(uint64_t request, struct net_if *iface, vo
 	last_connect_psk_length = params->psk_length;
 	++connect_requests;
 	station_status.state = WIFI_STATE_ASSOCIATING;
-	return 0;
+	return connect_result;
 }
 
 static int start_radio_scan(void)
@@ -185,6 +186,7 @@ static void esp32_before(void *fixture)
 	zf_wifi_test_cancel();
 	disconnect_state = WIFI_STATE_DISCONNECTED;
 	disconnect_result = 0;
+	connect_result = 0;
 	status_error = 0;
 	for (int i = 0; i < 10; ++i) {
 		zf_wifi_poll();
@@ -199,63 +201,63 @@ ZTEST(wifi_esp32_lifecycle, test_driver_status_and_ipv4)
 		WIFI_STATE_DISCONNECTED, WIFI_STATE_INTERFACE_DISABLED, WIFI_STATE_INACTIVE,
 	};
 	struct in_addr address;
+	zf_wifi_driver_link_t observed;
 
 	zassert_ok(net_addr_pton(AF_INET, "192.0.2.1", &address));
 	for (size_t i = 0; i < ARRAY_SIZE(down_states); ++i) {
 		station_status.state = down_states[i];
-		zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL),
-			      ZF_WIFI_DRIVER_LINK_DOWN);
-		zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL),
-			   "a positively observed down interface must complete cleanup");
+		zassert_ok(zf_wifi_driver_status(&observed));
+		zassert_equal(observed, ZF_WIFI_DRIVER_LINK_DOWN);
 		zassert_not_null(net_if_ipv4_addr_add(wifi_iface, &address, NET_ADDR_MANUAL, 0));
-		zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EBUSY,
+		zassert_ok(zf_wifi_driver_status(&observed));
+		zassert_equal(observed, ZF_WIFI_DRIVER_LINK_PENDING,
 			      "a retained IPv4 address must prevent cleanup confirmation");
 		zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
 	}
 	log_flush();
 	log_backend_enable(&verification_log, NULL, LOG_LEVEL_WRN);
 	station_status.state = WIFI_STATE_ASSOCIATING;
-	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EBUSY);
-	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EAGAIN);
+	zassert_ok(zf_wifi_driver_status(&observed));
+	zassert_equal(observed, ZF_WIFI_DRIVER_LINK_PENDING);
 	station_status.state = WIFI_STATE_COMPLETED;
-	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EADDRNOTAVAIL);
+	zassert_ok(zf_wifi_driver_status(&observed));
+	zassert_equal(observed, ZF_WIFI_DRIVER_LINK_ASSOCIATED);
 	log_flush();
 	zassert_equal(atomic_get(&verification_warnings), 0, "normal association and DHCP waits must not warn");
 	status_error = -EAGAIN;
-	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_UP, wifi_iface, NULL), -EAGAIN);
+	zassert_equal(zf_wifi_driver_status(&observed), -EAGAIN);
 	log_flush();
 	zassert_equal(atomic_get(&verification_warnings), 1, "an actual query error must still warn");
 	log_backend_disable(&verification_log);
-	zassert_equal(zf_wifi_driver_request(ZF_WIFI_DRIVER_VERIFY_DOWN, wifi_iface, NULL), -EAGAIN,
-		      "a failed query must not confirm cleanup");
+	zassert_equal(zf_wifi_driver_status(&observed), -EAGAIN, "a failed query must not confirm state");
 }
 
 ZTEST(wifi_esp32_lifecycle, test_driver_rejects_invalid_connect_profiles)
 {
 	zf_wifi_network_t network = {0};
 
-	zassert_equal(-EINVAL, zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	network.ssid_length = ZF_SSID_MAX_BYTES + 1;
-	zassert_equal(-EINVAL, zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	network.ssid_length = ZF_SSID_MAX_BYTES;
 	memset(network.ssid, 's', sizeof(network.ssid));
 	memset(network.password, 'p', sizeof(network.password));
-	zassert_equal(-EINVAL, zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	network.password[7] = '\0';
-	zassert_equal(-EINVAL, zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	zassert_equal(0, connect_requests);
 
 	network.password[0] = '\0';
-	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_ok(zf_wifi_driver_connect(&network));
 	zassert_equal(ZF_SSID_MAX_BYTES, last_connect_ssid_length);
 	zassert_equal(0, last_connect_psk_length);
 	memset(network.password, 'p', 8);
 	network.password[8] = '\0';
-	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_ok(zf_wifi_driver_connect(&network));
 	zassert_equal(8, last_connect_psk_length);
 	memset(network.password, 'p', sizeof(network.password) - 1);
 	network.password[sizeof(network.password) - 1] = '\0';
-	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_CONNECT, wifi_iface, &network));
+	zassert_ok(zf_wifi_driver_connect(&network));
 	zassert_equal(ZF_WIFI_PASSWORD_MAX, last_connect_psk_length);
 	zassert_equal(3, connect_requests);
 }
@@ -447,6 +449,55 @@ ZTEST(wifi_esp32_lifecycle, test_prompt_join_failure)
 	zf_wireless_t snapshot = wireless_snapshot();
 	zassert_equal(snapshot.wifi_state, ZF_WIFI_TEST_FAILED, "a failed event must not wait for the join timeout");
 	zassert_equal(snapshot.detail, ZF_WIRELESS_DETAIL_NONE, "an explicit failure is not an elapsed timeout");
+}
+
+ZTEST(wifi_esp32_lifecycle, test_rejected_connect_reconciles_current_link)
+{
+	struct in_addr address;
+
+	connect_result = -EAGAIN;
+	zassert_ok(zf_wifi_connect());
+	for (int i = 0; i < 100 && !connect_requests; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_equal(connect_requests, 1);
+	station_status.state = WIFI_STATE_COMPLETED;
+	zassert_ok(net_addr_pton(AF_INET, "192.0.2.8", &address));
+	zassert_not_null(net_if_ipv4_addr_add(wifi_iface, &address, NET_ADDR_MANUAL, 0));
+	for (int i = 0; i < 100 && !zf_wifi_test_joined(); ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_true(zf_wifi_test_joined(), "request rejection must not override a current ready link");
+	zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
+}
+
+ZTEST(wifi_esp32_lifecycle, test_established_link_without_ipv4_recovers_or_cleans_up)
+{
+	struct in_addr address;
+
+	zassert_ok(zf_wifi_connect());
+	for (int i = 0; i < 100 && !connect_requests; ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	station_status.state = WIFI_STATE_COMPLETED;
+	zassert_ok(net_addr_pton(AF_INET, "192.0.2.9", &address));
+	zassert_not_null(net_if_ipv4_addr_add(wifi_iface, &address, NET_ADDR_MANUAL, 0));
+	notify_connect_result(wifi_iface, 0);
+	for (int i = 0; i < 100 && !zf_wifi_test_joined(); ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_true(zf_wifi_test_joined());
+	zassert_true(net_if_ipv4_addr_rm(wifi_iface, &address));
+	for (int i = 0; i < 2300 && zf_wifi_test_joined(); ++i) {
+		zf_wifi_poll();
+		k_sleep(K_MSEC(5));
+	}
+	zassert_false(zf_wifi_test_joined(), "an established association without IPv4 must not remain joined");
+	zassert_equal(wireless_snapshot().detail, ZF_WIRELESS_DETAIL_LINK_LOST);
 }
 
 ZTEST(wifi_esp32_lifecycle, test_missing_link_notifications)
