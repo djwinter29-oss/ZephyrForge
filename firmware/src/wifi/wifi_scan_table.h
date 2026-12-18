@@ -14,7 +14,7 @@
 #include "platform/settings.h"
 #include "protocol/management_protocol.h"
 
-/** Maximum distinct SSIDs retained from one scan. */
+/** Maximum distinct SSIDs representable in one current scan result flow. */
 #define ZF_WIFI_SCAN_TABLE_MAX 18u
 
 /** One collected scan result. */
@@ -32,11 +32,12 @@ void zf_wifi_scan_table_reset(void);
 uint8_t zf_wifi_scan_table_count(void);
 
 /**
- * @brief Return the read-only array of scan entries.
- * @return Pointer to the array; only the first zf_wifi_scan_table_count() entries are valid.
- * An add or reset may invalidate previously observed entries and their indices.
+ * @brief Copy one valid scan entry.
+ * @param index Entry index, less than zf_wifi_scan_table_count().
+ * @param out Receives a copy which remains stable across later table mutations.
+ * @return Zero on success, or -EINVAL for a NULL output or out-of-range index.
  */
-const zf_wifi_scan_entry_t *zf_wifi_scan_table_entries(void);
+int zf_wifi_scan_table_get(uint8_t index, zf_wifi_scan_entry_t *out);
 
 /**
  * @brief Record one driver result; ignores empty SSIDs and equal or weaker duplicates.

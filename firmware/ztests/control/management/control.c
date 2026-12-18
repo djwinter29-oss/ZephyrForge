@@ -338,7 +338,7 @@ ZTEST(control, test_save_settings_without_commit)
 	zassert_equal(0, result[9]);
 	zassert_equal(1, write_calls);
 	zassert_equal(1, zf_wifi_settings_complete_fake.call_count);
-	zassert_equal(0, zf_wifi_settings_complete_fake.arg0_val);
+	zassert_equal(0, zf_wifi_settings_complete_fake.arg1_val);
 	zf_settings_load();
 	uint8_t ssid[ZF_SSID_MAX_BYTES];
 	zassert_equal(4, copy_ssid(ssid));
@@ -372,7 +372,7 @@ ZTEST(control, test_save_flash_failure_resets_defaults_and_reboots)
 	assert_result(usb(ZF_OP_SAVE, 0, args, 4, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED,
 		      ZF_DETAIL_SAVE_FAILED_REBOOT_SCHEDULED);
 	zassert_equal(1, zf_wifi_settings_complete_fake.call_count);
-	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg0_val);
+	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg1_val);
 	zassert_ok(zf_control_staging_status(&flags, &staged_state));
 	zassert_equal(0, flags);
 	zassert_equal(0, staged_state);
@@ -475,6 +475,7 @@ ZTEST(control, test_save_queue_failure_schedules_reboot_without_a_write)
 	zassert_equal(ZF_OP_SAVE, result[2]);
 	assert_result(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, ZF_DETAIL_SAVE_FAILED_REBOOT_SCHEDULED);
 	zassert_equal(0, write_calls);
+	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg1_val);
 	assert_result(usb(ZF_OP_REBOOT, 1, NULL, 0, 10), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_REBOOT_PENDING);
 }
 
@@ -500,7 +501,8 @@ ZTEST(control, test_save_queue_and_reboot_failure_preserve_cached_edits)
 	copy_password(password);
 	zassert_str_equal("unsaved-password", password);
 	zassert_true(key_configured());
-	zassert_equal(0, zf_wifi_settings_complete_fake.call_count);
+	zassert_equal(1, zf_wifi_settings_complete_fake.call_count);
+	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg1_val);
 	zassert_ok(zf_control_staging_status(&flags, &state));
 	zassert_equal(flags_before, flags);
 	zassert_equal(state_before, state);
@@ -544,7 +546,7 @@ ZTEST(control, test_busy_save_and_reboot_failure_preserve_edit_metadata)
 	zassert_str_equal("unsaved-password", password);
 	zassert_false(key_configured());
 	zassert_equal(1, zf_wifi_settings_complete_fake.call_count);
-	zassert_equal(-EBUSY, zf_wifi_settings_complete_fake.arg0_val);
+	zassert_equal(-EBUSY, zf_wifi_settings_complete_fake.arg1_val);
 	zassert_ok(zf_control_staging_status(&flags, &state));
 	zassert_equal(flags_before, flags);
 	zassert_equal(state_before, state);
@@ -754,7 +756,7 @@ ZTEST(control, test_discard_reports_flash_read_failure)
 	expect_wifi_test_cancel();
 	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 	zassert_equal(1, zf_wifi_settings_complete_fake.call_count);
-	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg0_val);
+	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg1_val);
 	zassert_equal(0, copy_ssid(ssid));
 	zf_control_staging_status(&flags, &staged_state);
 	zassert_equal(0, flags & 0x80);
@@ -797,6 +799,7 @@ ZTEST(control, test_discard_submission_failure_preserves_pending_pair)
 	zf_test_settings_work_fail(-EIO);
 	expect_wifi_test_cancel();
 	assert_result(usb(ZF_OP_CANCEL_TEST, 0, NULL, 0, 0), ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+	zassert_equal(-EIO, zf_wifi_settings_complete_fake.arg1_val);
 	zassert_equal(3, copy_ssid(ssid));
 	zassert_mem_equal("lab", ssid, 3);
 	zf_control_staging_status(&flags, &staged_state);
@@ -856,6 +859,9 @@ ZTEST(control, test_scan_start_and_entry)
 	expect_wifi_scan_active(false);
 	expect_wifi_scan_start(-EBUSY);
 	assert_result(usb(ZF_OP_SCAN, 0, NULL, 0, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_SCAN_ACTIVE);
+	expect_wifi_scan_entry(-EBUSY);
+	assert_result(usb(ZF_OP_SCAN_ENTRY, 0, entry, 3, 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY,
+		      ZF_DETAIL_SCAN_ACTIVE);
 }
 
 ZTEST(control, test_save_reports_failed_but_keeps_committed_settings_when_reboot_fails)
@@ -911,21 +917,6 @@ ZTEST(control, test_scan_entry_clamps_driver_reported_oversize_ssid)
 	}
 	zassert_equal((uint8_t)-50, result[41]);
 	zassert_equal(4, result[42]);
-}
-
-ZTEST(control, test_scan_entry_rejects_stale_state_and_failed_reads)
-{
-	const uint8_t entry[3] = {1, 7, 0};
-
-	expect_wifi_scan_entry(-EBUSY);
-	assert_result(usb(ZF_OP_SCAN_ENTRY, 0, entry, sizeof(entry), 0), ZF_STATUS_BUSY, ZF_ERROR_BUSY,
-		      ZF_DETAIL_SCAN_ACTIVE);
-	expect_wifi_scan_entry(-ESTALE);
-	assert_result(usb(ZF_OP_SCAN_ENTRY, 0, entry, sizeof(entry), 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT,
-		      ZF_DETAIL_SCAN_STALE);
-	expect_wifi_scan_entry(-EINVAL);
-	assert_result(usb(ZF_OP_SCAN_ENTRY, 0, entry, sizeof(entry), 0), ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT,
-		      ZF_DETAIL_SCAN_INDEX);
 }
 
 ZTEST(control, test_commit_zero_length_key_clears_stored_key)

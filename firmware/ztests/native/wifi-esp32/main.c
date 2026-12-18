@@ -72,9 +72,10 @@ static void notify_disconnect_result(struct net_if *iface, int result)
 static zf_wireless_t wireless_snapshot(void)
 {
 	zf_wireless_t status = {0};
+	bool configured;
 
 	zf_app_lock();
-	(void)zf_wifi_status(&status);
+	(void)zf_wifi_status(&status, &configured);
 	zf_app_unlock();
 	return status;
 }
@@ -280,7 +281,7 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 
 	disconnect_result = -1;
 	zf_app_lock();
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	zf_app_unlock();
 	zf_wifi_poll();
 	for (int i = 0; i < 100 && connect_requests == 0; ++i) {
@@ -309,7 +310,7 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	settings_ssid = "replacement";
 	settings_password = "new-password";
 	zf_app_lock();
-	admission = zf_wifi_connect();
+	admission = zf_wifi_test_start();
 	zf_app_unlock();
 	zassert_equal(admission, -EBUSY, "an associated driver must remain quarantined");
 
@@ -317,7 +318,7 @@ ZTEST(wifi_esp32_lifecycle, test_cancel_connecting_reconciles_esp32_disconnect_r
 	for (int i = 0; i < 1400 && admission == -EBUSY; ++i) {
 		zf_wifi_poll();
 		zf_app_lock();
-		admission = zf_wifi_connect();
+		admission = zf_wifi_test_start();
 		zf_app_unlock();
 		if (admission == -EBUSY) {
 			k_sleep(K_MSEC(5));
@@ -358,7 +359,7 @@ ZTEST(wifi_esp32_lifecycle, test_connected_scan_and_link_recovery)
 	struct in_addr address;
 
 	zf_app_lock();
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	zf_app_unlock();
 	unsigned int connects_before_join = connect_requests;
 	zf_wifi_poll();
@@ -446,7 +447,7 @@ ZTEST(wifi_esp32_lifecycle, test_prompt_join_failure)
 {
 	unsigned int connects_before_join = connect_requests;
 
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	for (int i = 0; i < 100 && connect_requests == connects_before_join; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
@@ -468,7 +469,7 @@ ZTEST(wifi_esp32_lifecycle, test_rejected_connect_reconciles_current_link)
 	struct in_addr address;
 
 	connect_result = -EAGAIN;
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	for (int i = 0; i < 100 && !connect_requests; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
@@ -489,7 +490,7 @@ ZTEST(wifi_esp32_lifecycle, test_established_link_without_ipv4_recovers_or_clean
 {
 	struct in_addr address;
 
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	for (int i = 0; i < 100 && !connect_requests; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
@@ -516,7 +517,7 @@ ZTEST(wifi_esp32_lifecycle, test_missing_link_notifications)
 {
 	struct in_addr address;
 
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	for (int i = 0; i < 100 && !connect_requests; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));

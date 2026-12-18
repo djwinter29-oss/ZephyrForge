@@ -3,7 +3,8 @@
  * @brief Wi-Fi station: saved-network connection, candidate tests, scans and the Feature 12 Wi-Fi fields.
  *
  * Credential edits are shared by all targets; Wi-Fi-less images report the cached SSID without starting a radio.
- * Without Wi-Fi support, lifecycle calls are inert and radio commands return -ENOTSUP.
+ * Without Wi-Fi support, credential staging and cached-SSID status remain available, lifecycle polling is inert and
+ * radio operations return -ENOTSUP.
  */
 #ifndef ZEPHYRFORGE_WIFI_H
 #define ZEPHYRFORGE_WIFI_H
@@ -30,21 +31,33 @@ int zf_wifi_set_ssid(const uint8_t *ssid, uint8_t length, bool *changed);
  */
 int zf_wifi_set_password(const uint8_t *password, uint8_t length);
 /**
- * @brief Reconcile automatic retries after settings save/reload.
- * @param result Zero permits retries, an admitted failure blocks them; -EBUSY leaves policy unchanged.
- * Call before admitting further credential edits.
+ * @brief Reserve a generation for one admitted settings save/reload.
+ * Every admitted transaction must call zf_wifi_settings_complete() exactly once, including work-submission failure.
+ * Abandoning completion intentionally leaves automatic Wi-Fi retries blocked.
  */
-void zf_wifi_settings_complete(int result);
+uint16_t zf_wifi_settings_begin(void);
+/**
+ * @brief Reconcile automatic retries for an admitted settings transaction.
+ * @param generation Generation returned by zf_wifi_settings_begin().
+ * @param result Zero permits retries, an admitted failure blocks them; -EBUSY leaves policy unchanged.
+ * Stale generations are ignored.
+ */
+void zf_wifi_settings_complete(uint16_t generation, int result);
 
 /**
  * @brief Fill the Wi-Fi fields of a Feature 12 snapshot; caller holds the application lock.
- * @param status Snapshot whose ble_state and Bluetooth-failure detail are already set. The Wi-Fi image may
- *        replace detail with a Wi-Fi join detail; it fills wifi_state, SSID, IPv4 and scan fields.
- * @return 1 when a network is configured, 0 when absent, or -EBUSY if settings are unavailable (output unchanged).
+ * @param status Non-NULL snapshot. The caller owns ble_state, flags, staged_state and fallback detail. The station
+ *        replaces detail when Wi-Fi supplies a relevant terminal detail and fills wifi_state, SSID, IPv4 and scan fields.
+ * @param configured Non-NULL output receiving whether a saved network is present.
+ * @return Zero on success, -EINVAL for invalid output pointers, or -EBUSY if settings are unavailable. Outputs are
+ *         unchanged on failure.
  */
-int zf_wifi_status(zf_wireless_t *status);
+int zf_wifi_status(zf_wireless_t *status, bool *configured);
 
-/** Start the Wi-Fi state machine with saved-network joining enabled or disabled. */
+/**
+ * @brief Start the Wi-Fi state machine with saved-network joining enabled or disabled.
+ * Radio initialization failures remain visible through later status and command results.
+ */
 void zf_wifi_init(bool enabled);
 /** Advance connects, tests and scans; call from the main service loop. */
 void zf_wifi_poll(void);
@@ -54,22 +67,24 @@ void zf_wifi_poll(void);
  */
 int64_t zf_wifi_next_deadline(void);
 
-/** True while a candidate test is joining (Feature 12 wifi_state 4). */
+/** Point-in-time query: true while a candidate test is joining (Feature 12 wifi_state 4). */
 bool zf_wifi_test_active(void);
-/** True while a candidate test has joined and holds the link (Feature 12 wifi_state 5). */
+/** Point-in-time query: true while a candidate test has joined and holds the link (Feature 12 wifi_state 5). */
 bool zf_wifi_test_joined(void);
-/** True while a scan or its timed-out driver request is still active. */
+/** Point-in-time query: true while a scan or its timed-out driver request is still active. */
 bool zf_wifi_scan_active(void);
 
 /**
- * @brief Request one connection using an immutable copy of the current cached credential pair.
+ * @brief Admit one candidate-network test using an immutable copy of the cached credential pair.
+ * This does not replace saved-network ownership. Admission, join progress and the retained test result are exposed
+ * through the Wi-Fi test state fields.
  * @return 0 on admission, -EINVAL for an empty SSID, -EAGAIN on settings contention,
  *         -EBUSY during a test, scan or connection cleanup, -ENODEV without an interface,
  *         or -ENOTSUP without Wi-Fi support.
  * Busy or invalid admission leaves the current result and generation unchanged. An absent interface retains a new
  * failed result. Progress and the retained outcome are reported through the test fields.
  */
-int zf_wifi_connect(void);
+int zf_wifi_test_start(void);
 /** Drop any candidate test link and return to the saved network when Wi-Fi is enabled. */
 void zf_wifi_test_cancel(void);
 
@@ -83,12 +98,12 @@ int zf_wifi_scan_start(void);
  * @brief Copy one entry from a completed scan generation under one state lock.
  * @param generation Expected scan generation.
  * @param index Entry index.
- * @param ssid Receives ZF_SSID_MAX_BYTES bytes.
- * @param ssid_length Receives the SSID byte length.
- * @param rssi Receives signal strength.
- * @param security Receives the Feature 12 security mask.
- * @return 0 on success, -EBUSY while a scan is active, -ESTALE for an unavailable generation, or -EINVAL for an
- *         out-of-range index.
+ * @param ssid Non-NULL buffer receiving ZF_SSID_MAX_BYTES bytes.
+ * @param ssid_length Non-NULL output receiving the SSID byte length.
+ * @param rssi Non-NULL output receiving signal strength.
+ * @param security Non-NULL output receiving the Feature 12 security mask.
+ * @return 0 on success, -EBUSY while a scan is active, -ESTALE for an unavailable generation, or -EINVAL for invalid
+ *         output pointers or an out-of-range index. Outputs are unchanged on failure.
  */
 int zf_wifi_scan_entry(uint16_t generation, uint8_t index, uint8_t *ssid, uint8_t *ssid_length, int8_t *rssi,
 		       uint8_t *security);

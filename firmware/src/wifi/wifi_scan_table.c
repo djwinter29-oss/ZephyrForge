@@ -19,9 +19,13 @@ uint8_t zf_wifi_scan_table_count(void)
 	return table.count;
 }
 
-const zf_wifi_scan_entry_t *zf_wifi_scan_table_entries(void)
+int zf_wifi_scan_table_get(uint8_t index, zf_wifi_scan_entry_t *out)
 {
-	return table.entries;
+	if (out == NULL || index >= table.count) {
+		return -EINVAL;
+	}
+	*out = table.entries[index];
+	return 0;
 }
 
 int zf_wifi_scan_table_add(const uint8_t *ssid, uint8_t ssid_length, int rssi, uint8_t security)

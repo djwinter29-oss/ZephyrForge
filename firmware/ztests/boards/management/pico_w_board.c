@@ -65,7 +65,7 @@ static void after(void *fixture)
 	zassert_equal(expected_reboots, zf_board_schedule_reboot_fake.call_count);
 	zassert_equal(expected_scans, zf_wifi_scan_start_fake.call_count);
 	zassert_equal(0, zf_wifi_scan_entry_fake.call_count);
-	zassert_equal(0, zf_wifi_connect_fake.call_count);
+	zassert_equal(0, zf_wifi_test_start_fake.call_count);
 	zassert_equal(0, zf_wifi_test_cancel_fake.call_count);
 	zassert_equal(0, zf_wifi_test_joined_fake.call_count);
 }

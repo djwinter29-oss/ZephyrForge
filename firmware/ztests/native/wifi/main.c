@@ -136,9 +136,10 @@ int net_mgmt_NET_REQUEST_WIFI_DISCONNECT(uint64_t request, struct net_if *iface,
 static uint8_t wifi_state(void)
 {
 	zf_wireless_t status = {0};
+	bool configured;
 
 	zf_app_lock();
-	(void)zf_wifi_status(&status);
+	(void)zf_wifi_status(&status, &configured);
 	zf_app_unlock();
 	return status.wifi_state;
 }
@@ -146,9 +147,10 @@ static uint8_t wifi_state(void)
 static zf_wireless_t scan_snapshot(void)
 {
 	zf_wireless_t status = {0};
+	bool configured;
 
 	zf_app_lock();
-	(void)zf_wifi_status(&status);
+	(void)zf_wifi_status(&status, &configured);
 	zf_app_unlock();
 	return status;
 }
@@ -185,7 +187,7 @@ static void start_test(void)
 	settings_ssid = expected_ssid = "candidate";
 	settings_password = expected_password = "password";
 	zf_app_lock();
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "a queued join must exclude scans without management checks");
 	zf_app_unlock();
 	before = k_uptime_get();
@@ -231,7 +233,7 @@ static void worker_before(void *fixture)
 	disconnected = 0;
 	status_queries = 0;
 	settings_busy = false;
-	zf_wifi_settings_complete(-EIO);
+	zf_wifi_settings_complete(zf_wifi_settings_begin(), -EIO);
 }
 
 ZTEST(wifi_worker, test_rejected_joins_preserve_driver_error)
@@ -340,7 +342,7 @@ ZTEST(wifi_worker, test_scan_results_and_quarantine)
 	zassert_ok(zf_wifi_scan_start());
 	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_RUNNING, "an admitted scan must report running before dispatch");
 	zassert_equal(-EBUSY, zf_wifi_scan_start(), "reject a duplicate scan before driver dispatch");
-	zassert_equal(-EBUSY, zf_wifi_connect(),
+	zassert_equal(-EBUSY, zf_wifi_test_start(),
 		      "a candidate join must not overtake a pending scan");
 	zf_app_unlock();
 	scan_generation = scan_snapshot().scan_generation;
@@ -510,7 +512,7 @@ ZTEST(wifi_worker, test_dhcp_and_interface_loss_during_leave)
 	}
 	zassert_true(status_queries > queries_before_leave);
 	zf_wifi_poll();
-	zassert_equal(zf_wifi_connect(), -EBUSY, "interface-down during disconnect still requires cleanup");
+	zassert_equal(zf_wifi_test_start(), -EBUSY, "interface-down during disconnect still requires cleanup");
 	zassert_equal(zf_wifi_scan_start(), -EBUSY);
 	disconnect_uncertain = false;
 	int64_t leave_retry = zf_wifi_next_deadline();
@@ -533,7 +535,7 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 	start_test();
 	zf_app_lock();
 	zf_wifi_test_cancel();
-	zassert_equal(zf_wifi_connect(), -EBUSY,
+	zassert_equal(zf_wifi_test_start(), -EBUSY,
 		      "a replacement must wait until the canceled driver connection is quiescent");
 	zf_app_unlock();
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &success, sizeof(success));
@@ -546,7 +548,7 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 	k_sleep(K_MSEC(20));
 	zf_wifi_poll();
-	zassert_equal(zf_wifi_connect(), -EBUSY, "a late event must not release undispatched cleanup");
+	zassert_equal(zf_wifi_test_start(), -EBUSY, "a late event must not release undispatched cleanup");
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "cleanup must also exclude scans");
 	zassert_equal(disconnected, 0, "cleanup must wait for the blocking request to return");
 	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a canceled join must wait for its worker, not spin");
@@ -561,7 +563,7 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 	}
 	zassert_true(status_queries > queries_before_cleanup);
 	zf_wifi_poll();
-	zassert_equal(zf_wifi_connect(), -EBUSY, "interface-down cleanup requires a successful disconnect event");
+	zassert_equal(zf_wifi_test_start(), -EBUSY, "interface-down cleanup requires a successful disconnect event");
 	zassert_equal(zf_wifi_scan_start(), -EBUSY);
 	zassert_true(zf_wifi_next_deadline() > k_uptime_get(), "uncertain cleanup must retain its paced retry");
 	disconnect_uncertain = false;
@@ -571,7 +573,7 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 	for (int i = 0; i < 1200 && start_status == -EBUSY; ++i) {
 		zf_wifi_poll();
 		zf_app_lock();
-		start_status = zf_wifi_connect();
+		start_status = zf_wifi_test_start();
 		zf_app_unlock();
 		if (start_status == -EBUSY) {
 			k_sleep(K_MSEC(5));
@@ -607,12 +609,12 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 
 	settings_ssid = expected_ssid = "open";
 	settings_password = expected_password = "";
-	zassert_ok(zf_wifi_connect());
+	zassert_ok(zf_wifi_test_start());
 	uint8_t generation = scan_snapshot().test_generation;
 
 	settings_ssid = "edited-after-admission";
 	settings_password = "edited-password";
-	zassert_equal(-EBUSY, zf_wifi_connect(), "a queued request cannot be replaced");
+	zassert_equal(-EBUSY, zf_wifi_test_start(), "a queued request cannot be replaced");
 	zassert_equal(generation, scan_snapshot().test_generation);
 	int ready = -EAGAIN;
 
@@ -704,10 +706,10 @@ ZTEST(wifi_worker, test_unavailable_cached_pair_preserves_current_result)
 	const char *ssid = settings_ssid;
 
 	settings_busy = true;
-	zassert_equal(-EAGAIN, zf_wifi_connect());
+	zassert_equal(-EAGAIN, zf_wifi_test_start());
 	settings_busy = false;
 	settings_ssid = "";
-	zassert_equal(-EINVAL, zf_wifi_connect());
+	zassert_equal(-EINVAL, zf_wifi_test_start());
 	settings_ssid = ssid;
 	zf_wireless_t after = scan_snapshot();
 
@@ -716,6 +718,54 @@ ZTEST(wifi_worker, test_unavailable_cached_pair_preserves_current_result)
 	zassert_equal(before.detail, after.detail);
 	zassert_equal(before.ssid_length, after.ssid_length);
 	zassert_mem_equal(before.ssid, after.ssid, sizeof(before.ssid));
+}
+
+ZTEST(wifi_worker, test_output_validation_does_not_mutate_results)
+{
+	zf_wireless_t status = {.wifi_state = 99, .ssid_length = 7};
+	bool configured = true;
+
+	zassert_equal(zf_wifi_status(NULL, &configured), -EINVAL);
+	zassert_true(configured);
+	zassert_equal(zf_wifi_status(&status, NULL), -EINVAL);
+	zassert_equal(status.wifi_state, 99);
+	zassert_equal(status.ssid_length, 7);
+	zassert_equal(zf_wifi_scan_entry(0, 0, NULL, NULL, NULL, NULL), -EINVAL);
+}
+
+ZTEST(wifi_worker, test_status_clears_reused_wifi_outputs)
+{
+	zf_wireless_t status = {
+		.wifi_state = ZF_WIFI_CONNECTED,
+		.detail = ZF_WIRELESS_DETAIL_RADIO,
+		.ble_state = ZF_BLE_CONNECTED,
+		.flags = 0xAA,
+		.ipv4 = {192, 0, 2, 1},
+		.ssid_length = 4,
+		.ssid = {'o', 'l', 'd', '!'},
+		.scan_state = ZF_SCAN_COMPLETE,
+		.scan_generation = 9,
+		.scan_count = 4,
+		.test_generation = 3,
+		.staged_state = 0x05,
+	};
+	bool configured;
+	const char *ssid = settings_ssid;
+
+	settings_ssid = "";
+	zassert_ok(zf_wifi_status(&status, &configured));
+	settings_ssid = ssid;
+	zassert_false(configured);
+	zassert_equal(status.ipv4[0], 0);
+	zassert_equal(status.ipv4[1], 0);
+	zassert_equal(status.ipv4[2], 0);
+	zassert_equal(status.ipv4[3], 0);
+	zassert_mem_equal(status.ssid, (uint8_t[ZF_SSID_MAX_BYTES]){0}, ZF_SSID_MAX_BYTES);
+	zassert_equal(status.scan_count, 0);
+	zassert_equal(status.detail, ZF_WIRELESS_DETAIL_RADIO);
+	zassert_equal(status.ble_state, ZF_BLE_CONNECTED);
+	zassert_equal(status.flags, 0xAA);
+	zassert_equal(status.staged_state, 0x05);
 }
 
 ZTEST_SUITE(wifi_worker, NULL, worker_setup, worker_before, NULL, NULL);
