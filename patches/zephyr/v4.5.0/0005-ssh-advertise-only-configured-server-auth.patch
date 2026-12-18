@@ -1,8 +1,7 @@
 diff --git a/subsys/net/lib/ssh/ssh_transport.c b/subsys/net/lib/ssh/ssh_transport.c
-index 3bac30cf7..ba0eba1d0 100644
 --- a/subsys/net/lib/ssh/ssh_transport.c
 +++ b/subsys/net/lib/ssh/ssh_transport.c
-@@ -131,12 +131,25 @@ int ssh_transport_start(struct ssh_transport *transport, bool server, void *pare
+@@ -131,12 +131,20 @@ int ssh_transport_start(struct ssh_transport *transport, bool server, void *pare
  		.callback = callback,
  		.callback_user_data = user_data,
  		.recv_state = SSH_RECV_STATE_IDENTITY_INIT,
@@ -16,13 +15,8 @@ index 3bac30cf7..ba0eba1d0 100644
 +	if (server) {
 +		const struct ssh_server *sshd = parent;
 +
-+		transport->auths_allowed_mask = 0;
-+		if (sshd->password[0] != '\0') {
-+			transport->auths_allowed_mask |= BIT(SSH_AUTH_PASSWORD);
-+		}
-+		if (sshd->authorized_keys_len > 0) {
-+			transport->auths_allowed_mask |= BIT(SSH_AUTH_PUBKEY);
-+		}
++		transport->auths_allowed_mask = (sshd->password[0] ? BIT(SSH_AUTH_PASSWORD) : 0) |
++						(sshd->authorized_keys_len ? BIT(SSH_AUTH_PUBKEY) : 0);
 +	}
 +#endif
 +

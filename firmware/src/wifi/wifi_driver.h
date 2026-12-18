@@ -24,36 +24,40 @@ typedef enum {
 	ZF_WIFI_DRIVER_VERIFY_DOWN, /**< Require a confirmed down interface and no preferred IPv4 address. */
 } zf_wifi_driver_action_t;
 
-/** Credential profile passed to one connect request; callers wipe it after dispatch. */
+/** Credential profile passed to one connect request; callers wipe it after the request returns. */
 typedef struct {
 	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Raw SSID bytes. */
-	uint8_t ssid_length; /**< SSID length, 0..ZF_SSID_MAX_BYTES. */
-	char password[ZF_WIFI_PASSWORD_SIZE]; /**< NUL-terminated credential. */
+	uint8_t ssid_length; /**< SSID length, 1..ZF_SSID_MAX_BYTES for connect. */
+	char password[ZF_WIFI_PASSWORD_SIZE]; /**< NUL-terminated credential: empty or 8..63 bytes. */
 } zf_wifi_network_t;
 
 /** Driver scan timeout; AIROC scans every channel more slowly than the Espressif driver. */
 #define ZF_WIFI_DRIVER_SCAN_TIMEOUT_MS (IS_ENABLED(CONFIG_WIFI_AIROC) ? 15000 : 10000)
 
-/** Driver notifications after vendor differences are normalized; delivered from net_mgmt context. */
+/** Untagged notifications; a link event may describe an earlier request. */
 typedef enum {
-	ZF_WIFI_DRIVER_EVENT_UP, /**< Joined: association on Espressif, DHCP bound on AIROC. */
+	ZF_WIFI_DRIVER_EVENT_UP, /**< Link or address notification; verify current state before declaring success. */
 	ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, /**< A connect result failed or was unavailable; cleanup may follow. */
-	ZF_WIFI_DRIVER_EVENT_DISCONNECTED, /**< The station left or lost its connection. */
+	ZF_WIFI_DRIVER_EVENT_DISCONNECTED, /**< A disconnect was reported; verify the current link. */
 	ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, /**< A disconnect result was missing or reported failure. */
 	ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, /**< The interface went down; any link must be rebuilt. */
+	ZF_WIFI_DRIVER_EVENT_SCAN_INVALID, /**< A malformed scan result was discarded; completion remains pending. */
 	ZF_WIFI_DRIVER_EVENT_SCAN_DONE, /**< A scan finished with the given status. */
 } zf_wifi_driver_event_t;
 
-/** Receives one normalized driver event and its status (zero when the event carries none). */
+/** Receives one normalized event; status may be a Zephyr Wi-Fi status/reason or a negative errno. */
 typedef void (*zf_wifi_driver_event_cb_t)(zf_wifi_driver_event_t event, int status);
-/** Receives one scan result with ZF_WIFI_SECURITY_* bits. */
+/** Receives one scan result with ZF_WIFI_SECURITY_* bits; ssid is valid only until the callback returns. */
 typedef void (*zf_wifi_driver_scan_cb_t)(const uint8_t *ssid, uint8_t ssid_length, int8_t rssi, uint8_t security);
 
 /**
  * @brief Subscribe to the interface's driver events; call once before the first request.
- * @param iface Wi-Fi interface whose events are reported; other interfaces are ignored.
- * @param on_event Normalized link and scan-completion events.
- * @param on_scan Individual scan results.
+ * Link callbacks run in net_mgmt context. Scan callbacks run directly in the radio driver's thread, in result
+ * order followed by completion. An invalid result does not end the scan. Callbacks can precede request return
+ * and must be thread-safe and prompt. Link notifications can be delayed or lost; verify current state.
+ * @param iface Non-NULL Wi-Fi interface used by all requests; other interfaces' events are ignored.
+ * @param on_event Non-NULL callback for normalized link and scan-completion events.
+ * @param on_scan Non-NULL callback for individual scan results.
  */
 void zf_wifi_driver_listen(struct net_if *iface, zf_wifi_driver_event_cb_t on_event, zf_wifi_driver_scan_cb_t on_scan);
 
@@ -61,12 +65,17 @@ void zf_wifi_driver_listen(struct net_if *iface, zf_wifi_driver_event_cb_t on_ev
 enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
 
 /**
- * @brief Execute one Wi-Fi operation through Zephyr net_mgmt.
+ * @brief Execute one blocking operation. Serialize calls and allow only one outstanding scan until completion.
  * @param action Operation to perform.
- * @param iface Wi-Fi interface selected by the application.
- * @param network Profile required for connect; ignored otherwise.
- * @return Zero on success, ZF_WIFI_DRIVER_LINK_DOWN for a confirmed leave or observed down interface, or a negative errno.
- *         Verify-up returns -EAGAIN while association is pending and -EADDRNOTAVAIL while IPv4 is pending.
+ * @param iface The same Wi-Fi interface passed to zf_wifi_driver_listen.
+ * @param network Profile required for connect; ignored otherwise. Keep it unchanged until the request returns.
+ * @return For connect or scan, zero means the request was accepted. Scan completion is reported separately; connect
+ *         notifications only prompt verification and do not guarantee an outcome. The caller must enforce a deadline.
+ *         For disconnect, zero means accepted and ZF_WIFI_DRIVER_LINK_DOWN confirms a synchronous leave.
+ *         Verify-up returns zero only when associated with preferred IPv4, ZF_WIFI_DRIVER_LINK_DOWN if down,
+ *         -EAGAIN while association is pending, or -EADDRNOTAVAIL while IPv4 is pending. Verify-down returns
+ *         zero only when down without preferred IPv4, or -EBUSY while cleanup is incomplete. AIROC requires
+ *         a radio observation before confirming disassociation. Other failures return a negative errno.
  */
 int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,
 			   const zf_wifi_network_t *network);

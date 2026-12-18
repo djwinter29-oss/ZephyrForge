@@ -386,5 +386,5 @@ export function decodeScanEntry(result) {
   return { generation: data[0] | data[1] << 8, index: data[2], ssid: displaySsid(raw), ssid_hex: bytesToHex(raw),
     rssi: new DataView(data.buffer, data.byteOffset, data.byteLength).getInt8(36), secured: Boolean(security),
     security: security & 4 ? security & 2 ? "WPA/RSN" : "RSN (WPA2/WPA3)"
-      : security & 2 ? "WPA" : security & 1 ? "WEP" : "Open" };
+      : security & 2 ? "WPA" : security & 1 ? "Protected or unknown" : "Open" };
 }

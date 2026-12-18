@@ -133,6 +133,8 @@ done
 kconfig=()
 if [[ -n "$ssh_authorized_key" ]]; then
 	kconfig+=("-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE=\"$ssh_authorized_key\"")
+	# SSH needs Curve25519 alongside Bluetooth's P-256; use the software backend for both.
+	kconfig+=("-DCONFIG_MBEDTLS_PSA_P256M_DRIVER_ENABLED=n")
 fi
 # Keep customized images separate from the default directories used by flashing and release wrappers.
 for i in "${!module_names[@]}"; do
@@ -189,8 +191,9 @@ if [[ -f "$cache" ]]; then
 		printf 'Build toolchain changed; cleaning %s before rebuilding.\n' "$root/build/$build"
 		needs_pristine=true
 	fi
-	# CMake keeps earlier -DCONFIG_ZF_* overrides, which would silently survive a changed request.
-	cached_kconfig="$(sed -n 's/^CLI_\(CONFIG_ZF_[A-Z0-9_]*\):[^=]*=/-D\1=/p' "$cache" | sort)"
+	# CMake keeps earlier Kconfig overrides, which would silently survive a changed request.
+	cached_kconfig="$(sed -En 's/^CLI_(CONFIG_(ZF_[A-Z0-9_]*|MBEDTLS_PSA_P256M_DRIVER_ENABLED)):[^=]*=/-D\1=/p' \
+		"$cache" | sort)"
 	if [[ "$cached_kconfig" != "$(printf '%s\n' "${kconfig[@]}" | sed '/^$/d' | sort)" ]]; then
 		printf 'Module selection changed; cleaning %s before rebuilding.\n' "$root/build/$build"
 		needs_pristine=true

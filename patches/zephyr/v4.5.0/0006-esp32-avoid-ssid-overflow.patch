@@ -1,0 +1,11 @@
+diff --git a/drivers/wifi/esp32/src/esp_wifi_drv.c b/drivers/wifi/esp32/src/esp_wifi_drv.c
+--- a/drivers/wifi/esp32/src/esp_wifi_drv.c
++++ b/drivers/wifi/esp32/src/esp_wifi_drv.c
+@@ -1639,7 +1639,6 @@ static int esp32_wifi_connect(const struct device *dev,
+ 	memset(&wifi_config, 0, sizeof(wifi_config_t));
+ 
+ 	memcpy(wifi_config.sta.ssid, params->ssid, params->ssid_length);
+-	wifi_config.sta.ssid[params->ssid_length] = '\0';
+ 
+ #if defined(CONFIG_ESP32_WIFI_ENTERPRISE)
+ 	if (!esp32_wifi_is_enterprise_security(params->security)) {

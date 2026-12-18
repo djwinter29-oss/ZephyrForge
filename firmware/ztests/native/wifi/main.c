@@ -31,14 +31,7 @@ static const char *expected_password;
 static struct wifi_iface_status station_status;
 static const struct in_addr station_ipv4 = {.s4_addr = {198, 51, 100, 1}};
 
-static void iface_init(struct net_if *iface)
-{
-	net_if_flag_set(iface, NET_IF_NO_AUTO_START);
-}
-
-static const struct net_if_api iface_api = {.init = iface_init};
-NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT,
-		&iface_api, DUMMY_L2, NET_L2_GET_CTX_TYPE(DUMMY_L2), 1500);
+#include "scan_device.h"
 
 void zf_app_lock(void) { zassert_ok(k_mutex_lock(&app_mutex, K_FOREVER)); }
 void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
@@ -116,12 +109,8 @@ int net_mgmt_NET_REQUEST_WIFI_IFACE_STATUS(uint64_t request, struct net_if *ifac
 	return 0;
 }
 
-int net_mgmt_NET_REQUEST_WIFI_SCAN(uint64_t request, struct net_if *iface, void *data, size_t size)
+static int start_radio_scan(void)
 {
-	ARG_UNUSED(request);
-	ARG_UNUSED(iface);
-	ARG_UNUSED(data);
-	ARG_UNUSED(size);
 	return blocked_request();
 }
 
@@ -279,7 +268,7 @@ ZTEST(wifi_worker, test_scan_generation_and_worker_handoff)
 	for (int i = 0; i < 17; ++i) {
 		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 	}
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, success.status, NULL);
 	k_sleep(K_MSEC(20));
 	finish_request();
 	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_RUNNING, "worker must not publish scan failure");
@@ -289,10 +278,10 @@ ZTEST(wifi_worker, test_scan_generation_and_worker_handoff)
 	zassert_ok(zf_wifi_scan_start());
 	zf_wifi_poll();
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, success.status, NULL);
 	poll_scan_for(ZF_SCAN_COMPLETE);
 	zassert_ok(zf_wifi_scan_start());
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_RESULT, iface, &scan_result, sizeof(scan_result));
+	report_scan(iface, 0, &scan_result);
 	k_sleep(K_MSEC(20));
 	k_sem_reset(&service_wakeup);
 	k_sem_give(&release_request);
@@ -305,7 +294,7 @@ ZTEST(wifi_worker, test_scan_generation_and_worker_handoff)
 	zf_wifi_poll();
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)), "old scan request must not fail the new scan");
 	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_RUNNING);
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, success.status, NULL);
 	poll_scan_for(ZF_SCAN_COMPLETE);
 	zassert_equal(scan_snapshot().scan_count, 0, "a late result cannot enter an undispatched scan");
 	finish_request();
@@ -318,7 +307,7 @@ ZTEST(wifi_worker, test_queued_scan_timeout_does_not_quarantine)
 	zassert_ok(zf_wifi_scan_start());
 	zf_wifi_poll();
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, net_if_get_default(), &success, sizeof(success));
+	report_scan(net_if_get_default(), success.status, NULL);
 	poll_scan_for(ZF_SCAN_COMPLETE);
 	zassert_ok(zf_wifi_scan_start());
 	int64_t deadline = zf_wifi_next_deadline();
@@ -337,6 +326,7 @@ ZTEST(wifi_worker, test_scan_results_and_quarantine)
 	struct net_if *iface = net_if_get_default();
 	struct wifi_status success = {.status = 0};
 	struct wifi_scan_result scan_result = {.ssid = "partial", .ssid_length = 7, .rssi = -30};
+	struct wifi_scan_result weak_result = {.ssid = "weak", .ssid_length = 4, .rssi = -70};
 	uint8_t entry_ssid[ZF_SSID_MAX_BYTES];
 	uint8_t entry_length;
 	int8_t entry_rssi;
@@ -364,22 +354,44 @@ ZTEST(wifi_worker, test_scan_results_and_quarantine)
 		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 	}
 	k_sleep(K_MSEC(20));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_RESULT, iface, &scan_result, sizeof(scan_result));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, 0, &weak_result);
+	report_scan(iface, 0, &scan_result);
+	report_scan(iface, success.status, NULL);
 	for (int i = 0; i < 100 && scan_snapshot().scan_state != ZF_SCAN_COMPLETE; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}
 	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_COMPLETE);
-	zassert_false(zf_wifi_scan_active(), "scan completion must release quarantine after event queue overflow");
+	zassert_equal(scan_snapshot().scan_count, 2);
+	zassert_false(zf_wifi_scan_active(), "a burst of link events must not hide scan completion");
 	zassert_equal(-ESTALE, zf_wifi_scan_entry(scan_generation - 1, 0, entry_ssid, &entry_length, &entry_rssi,
 						  &entry_security));
 	zassert_ok(zf_wifi_scan_entry(scan_generation, 0, entry_ssid, &entry_length, &entry_rssi, &entry_security));
 	zassert_equal(entry_length, 7);
 	zassert_mem_equal(entry_ssid, "partial", 7);
 	zassert_equal(entry_rssi, -30);
-	zassert_equal(-EINVAL, zf_wifi_scan_entry(scan_generation, 1, entry_ssid, &entry_length, &entry_rssi,
+	zassert_ok(zf_wifi_scan_entry(scan_generation, 1, entry_ssid, &entry_length, &entry_rssi, &entry_security));
+	zassert_equal(entry_length, 4);
+	zassert_mem_equal(entry_ssid, "weak", 4);
+	zassert_equal(entry_rssi, -70);
+	zassert_equal(-EINVAL, zf_wifi_scan_entry(scan_generation, 2, entry_ssid, &entry_length, &entry_rssi,
 						  &entry_security));
+	finish_request();
+
+	zassert_ok(zf_wifi_scan_start());
+	zf_wifi_poll();
+	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
+	report_scan(iface, 0, &weak_result);
+	report_scan(iface, success.status, NULL);
+	poll_scan_for(ZF_SCAN_COMPLETE);
+	zassert_equal(scan_snapshot().scan_count, 1, "a new scan must discard previous results");
+	zassert_equal(-ESTALE, zf_wifi_scan_entry(scan_generation, 0, entry_ssid, &entry_length, &entry_rssi,
+						  &entry_security));
+	scan_generation = scan_snapshot().scan_generation;
+	zassert_ok(zf_wifi_scan_entry(scan_generation, 0, entry_ssid, &entry_length, &entry_rssi, &entry_security));
+	zassert_equal(entry_length, 4);
+	zassert_mem_equal(entry_ssid, "weak", 4);
+	zassert_equal(entry_rssi, -70);
 	finish_request();
 
 	zf_app_lock();
@@ -387,9 +399,9 @@ ZTEST(wifi_worker, test_scan_results_and_quarantine)
 	zf_app_unlock();
 	zf_wifi_poll();
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_RESULT, iface, &scan_result, sizeof(scan_result));
+	report_scan(iface, 0, &scan_result);
 	success.status = -EIO;
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, success.status, NULL);
 	poll_scan_for(ZF_SCAN_FAILED);
 	zassert_equal(scan_snapshot().scan_count, 0, "failed scans must discard partial results");
 	finish_request();
@@ -411,7 +423,7 @@ ZTEST(wifi_worker, test_scan_results_and_quarantine)
 	zassert_equal(zf_wifi_scan_start(), -EBUSY, "do not replace a scan whose driver is still active");
 	zf_app_unlock();
 	success.status = 0;
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, success.status, NULL);
 	for (int i = 0; i < 100 && zf_wifi_scan_active(); ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
@@ -424,8 +436,40 @@ ZTEST(wifi_worker, test_scan_results_and_quarantine)
 	zf_app_unlock();
 	zf_wifi_poll();
 	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
-	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, iface, &success, sizeof(success));
+	report_scan(iface, success.status, NULL);
 	poll_scan_for(ZF_SCAN_COMPLETE);
+	finish_request();
+}
+
+ZTEST(wifi_worker, test_malformed_scan_result_fails_after_driver_completion)
+{
+	struct net_if *iface = net_if_get_default();
+	struct wifi_status success = {.status = 0};
+	struct wifi_scan_result result = {.ssid = "valid", .ssid_length = 5, .rssi = -40};
+
+	zassert_ok(zf_wifi_scan_start());
+	zf_wifi_poll();
+	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
+	report_scan(iface, 0, &result);
+	k_sem_reset(&service_wakeup);
+	report_scan(iface, -EIO, &result);
+	zassert_ok(k_sem_take(&service_wakeup, K_SECONDS(1)));
+	zf_wifi_poll();
+	zassert_equal(scan_snapshot().scan_state, ZF_SCAN_RUNNING);
+	zassert_equal(-EBUSY, zf_wifi_scan_start(), "driver completion is still pending");
+
+	report_scan(iface, success.status, NULL);
+	poll_scan_for(ZF_SCAN_FAILED);
+	zassert_equal(0, scan_snapshot().scan_count);
+	finish_request();
+
+	zassert_ok(zf_wifi_scan_start());
+	zf_wifi_poll();
+	zassert_ok(k_sem_take(&entered, K_SECONDS(1)));
+	report_scan(iface, 0, &result);
+	report_scan(iface, success.status, NULL);
+	poll_scan_for(ZF_SCAN_COMPLETE);
+	zassert_equal(1, scan_snapshot().scan_count);
 	finish_request();
 }
 
@@ -587,9 +631,9 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
 	k_sleep(K_MSEC(20));
 	zf_wifi_poll();
-	zassert_equal(zf_wifi_next_deadline(), INT64_MAX, "a delayed leave must not stop the new link");
+	zassert_true(zf_wifi_test_joined(), "a delayed leave must not stop the new link");
+	zassert_equal(disconnected, 3);
 	net_if_flag_clear(iface, NET_IF_RUNNING);
-	net_if_flag_clear(iface, NET_IF_UP);
 	zf_wireless_t joined = scan_snapshot();
 
 	zassert_equal(joined.ssid_length, 4);

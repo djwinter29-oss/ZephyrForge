@@ -456,6 +456,15 @@ public sealed class WirelessTests
     }
 
     [Fact]
+    public void PrivacyOnlyScanDoesNotClaimWep()
+    {
+        using var wire = new Wire { ScanSecurity = 1 };
+        var network = Assert.Single(wire.Hid.ScanWireless());
+        Assert.True(network.Secured);
+        Assert.Equal("Protected or unknown", network.Security);
+    }
+
+    [Fact]
     public void StaleScanEntryCannotBeShownAsCurrent()
     {
         using var wire = new Wire { StaleScanEntry = true };
@@ -662,6 +671,7 @@ public sealed class WirelessTests
         public byte ConfigurationFlags { get; set; } = 0x1c;
         public bool FailConfiguration { get; set; }
         public bool StaleScanEntry { get; set; }
+        public byte ScanSecurity { get; set; } = 4;
         public bool SaveDisconnect { get; set; }
         public bool WrongSaveMask { get; set; }
         public bool ReplaceTestOnKeyStage { get; init; }
@@ -740,7 +750,7 @@ public sealed class WirelessTests
                     result[10] = 65;
                     result[12] = 255;
                     result[42] = unchecked((byte)-42);
-                    result[43] = 4;
+                    result[43] = ScanSecurity;
                     break;
                 case 5:
                     result[9] = (byte)(StatusReport[5] & 3);

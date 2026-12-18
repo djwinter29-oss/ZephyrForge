@@ -2,6 +2,7 @@
 #include "wifi/wifi_driver.h"
 
 #include <errno.h>
+#include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/net/net_event.h>
 #include <zephyr/net/net_mgmt.h>
@@ -11,15 +12,36 @@
 K_SEM_DEFINE(received, 0, 1);
 static zf_wifi_driver_event_t last_event;
 static int last_status;
+static uint8_t last_ssid[ZF_SSID_MAX_BYTES];
+static uint8_t last_ssid_length;
+static int8_t last_rssi;
+static uint8_t last_security;
 
-static void iface_init(struct net_if *iface)
+#include "../wifi/scan_device.h"
+
+static int start_radio_scan(void)
 {
-	net_if_flag_set(iface, NET_IF_NO_AUTO_START);
+	return 0;
 }
 
-static const struct net_if_api iface_api = {.init = iface_init};
-NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT,
-		&iface_api, DUMMY_L2, NET_L2_GET_CTX_TYPE(DUMMY_L2), 1500);
+int net_mgmt_NET_REQUEST_WIFI_CONNECT(uint64_t request, struct net_if *iface, void *data, size_t size)
+{
+	ARG_UNUSED(request);
+	ARG_UNUSED(iface);
+	ARG_UNUSED(data);
+	ARG_UNUSED(size);
+	return -ENOTSUP;
+}
+
+int net_mgmt_NET_REQUEST_WIFI_DISCONNECT(uint64_t request, struct net_if *iface, void *data, size_t size)
+{
+	return net_mgmt_NET_REQUEST_WIFI_CONNECT(request, iface, data, size);
+}
+
+int net_mgmt_NET_REQUEST_WIFI_IFACE_STATUS(uint64_t request, struct net_if *iface, void *data, size_t size)
+{
+	return net_mgmt_NET_REQUEST_WIFI_CONNECT(request, iface, data, size);
+}
 
 static void capture_event(zf_wifi_driver_event_t event, int status)
 {
@@ -28,13 +50,14 @@ static void capture_event(zf_wifi_driver_event_t event, int status)
 	k_sem_give(&received);
 }
 
-static void ignore_scan(const uint8_t *ssid, uint8_t length, int8_t rssi, uint8_t security)
+static void capture_scan(const uint8_t *ssid, uint8_t length, int8_t rssi, uint8_t security)
 {
-	ARG_UNUSED(ssid);
-	ARG_UNUSED(length);
-	ARG_UNUSED(rssi);
-	ARG_UNUSED(security);
-	zassert_unreachable("unexpected scan result");
+	zassert_true(length <= sizeof(last_ssid));
+	memcpy(last_ssid, ssid, length);
+	last_ssid_length = length;
+	last_rssi = rssi;
+	last_security = security;
+	k_sem_give(&received);
 }
 
 static void *setup(void)
@@ -42,7 +65,7 @@ static void *setup(void)
 	struct net_if *iface = net_if_get_default();
 
 	zassert_not_null(iface);
-	zf_wifi_driver_listen(iface, capture_event, ignore_scan);
+	zf_wifi_driver_listen(iface, capture_event, capture_scan);
 	return NULL;
 }
 
@@ -128,6 +151,75 @@ ZTEST(wifi_driver_events, test_missing_or_short_status_is_not_success)
 		net_mgmt_event_notify_with_info(events[i], net_if_get_default(), &short_status, sizeof(short_status));
 		expect_request_result(expected[i], -EIO);
 	}
+}
+
+ZTEST(wifi_driver_events, test_scan_security_mapping)
+{
+	const struct {
+		enum wifi_security_type source;
+		uint8_t expected;
+	} cases[] = {
+		{WIFI_SECURITY_TYPE_NONE, 0},
+		{WIFI_SECURITY_TYPE_WEP, ZF_WIFI_SECURITY_PRIVACY},
+		{WIFI_SECURITY_TYPE_WPA_PSK, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_WPA},
+		{WIFI_SECURITY_TYPE_PSK, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_RSN},
+		{WIFI_SECURITY_TYPE_PSK_SHA256, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_RSN},
+		{WIFI_SECURITY_TYPE_WPA_AUTO_PERSONAL, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_RSN},
+		{WIFI_SECURITY_TYPE_SAE, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_RSN},
+		{WIFI_SECURITY_TYPE_SAE_H2E, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_RSN},
+		{WIFI_SECURITY_TYPE_SAE_AUTO, ZF_WIFI_SECURITY_PRIVACY | ZF_WIFI_SECURITY_RSN},
+		{WIFI_SECURITY_TYPE_EAP, ZF_WIFI_SECURITY_PRIVACY},
+		{WIFI_SECURITY_TYPE_UNKNOWN, ZF_WIFI_SECURITY_PRIVACY},
+	};
+	struct wifi_scan_result result = {.ssid = "test", .ssid_length = 4, .rssi = -42};
+
+	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_SCAN, net_if_get_default(), NULL));
+	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
+		result.security = cases[i].source;
+		report_scan(net_if_get_default(), 0, &result);
+		zassert_ok(k_sem_take(&received, K_SECONDS(1)));
+		zassert_equal(4, last_ssid_length);
+		zassert_mem_equal("test", last_ssid, 4);
+		zassert_equal(-42, last_rssi);
+		zassert_equal(cases[i].expected, last_security);
+	}
+	memset(result.ssid, 'x', ZF_SSID_MAX_BYTES);
+	result.ssid_length = ZF_SSID_MAX_BYTES;
+	report_scan(net_if_get_default(), 0, &result);
+	zassert_ok(k_sem_take(&received, K_SECONDS(1)));
+	zassert_equal(ZF_SSID_MAX_BYTES, last_ssid_length);
+	zassert_mem_equal(result.ssid, last_ssid, ZF_SSID_MAX_BYTES);
+	report_scan(net_if_get_default(), 0, NULL);
+	expect_event(ZF_WIFI_DRIVER_EVENT_SCAN_DONE, 0);
+}
+
+ZTEST(wifi_driver_events, test_malformed_scan_results_report_invalid_without_completion)
+{
+	struct wifi_scan_result result = {.ssid_length = ZF_SSID_MAX_BYTES + 1};
+
+	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_SCAN, net_if_get_default(), NULL));
+	report_scan(net_if_get_default(), -EIO, &result);
+	expect_event(ZF_WIFI_DRIVER_EVENT_SCAN_INVALID, -EIO);
+	report_scan(net_if_get_default(), 0, &result);
+	expect_event(ZF_WIFI_DRIVER_EVENT_SCAN_INVALID, -EBADMSG);
+	report_scan(net_if_get_default(), 0, NULL);
+	expect_event(ZF_WIFI_DRIVER_EVENT_SCAN_DONE, 0);
+}
+
+ZTEST(wifi_driver_events, test_scan_burst_delivered_before_completion)
+{
+	struct net_if *iface = net_if_get_default();
+	struct wifi_scan_result result = {.ssid = "test", .ssid_length = 4};
+
+	zassert_ok(zf_wifi_driver_request(ZF_WIFI_DRIVER_SCAN, iface, NULL));
+	for (int i = 0; i < 64; ++i) {
+		result.rssi = -i;
+		report_scan(iface, 0, &result);
+		zassert_ok(k_sem_take(&received, K_NO_WAIT));
+		zassert_equal(last_rssi, -i);
+	}
+	report_scan(iface, 0, NULL);
+	expect_event(ZF_WIFI_DRIVER_EVENT_SCAN_DONE, 0);
 }
 
 ZTEST_SUITE(wifi_driver_events, NULL, setup, NULL, NULL, NULL);

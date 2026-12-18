@@ -26,14 +26,7 @@ static char settings_ssid[ZF_SSID_MAX_BYTES + 1] = "saved";
 static char settings_password[ZF_WIFI_PASSWORD_SIZE] = "old-password";
 static bool settings_busy;
 
-static void iface_init(struct net_if *iface)
-{
-	net_if_flag_set(iface, NET_IF_NO_AUTO_START);
-}
-
-static const struct net_if_api iface_api = {.init = iface_init};
-NET_DEVICE_INIT(wifi_test, "wifi_test", NULL, NULL, NULL, NULL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT,
-		&iface_api, DUMMY_L2, NET_L2_GET_CTX_TYPE(DUMMY_L2), 1500);
+#include "../wifi/scan_device.h"
 
 void zf_app_lock(void) { zassert_ok(k_mutex_lock(&app_mutex, K_FOREVER)); }
 void zf_app_unlock(void) { zassert_ok(k_mutex_unlock(&app_mutex)); }
@@ -115,12 +108,8 @@ int net_mgmt_NET_REQUEST_WIFI_CONNECT(uint64_t request, struct net_if *iface, vo
 	return connect_error;
 }
 
-int net_mgmt_NET_REQUEST_WIFI_SCAN(uint64_t request, struct net_if *iface, void *data, size_t size)
+static int start_radio_scan(void)
 {
-	ARG_UNUSED(request);
-	ARG_UNUSED(iface);
-	ARG_UNUSED(data);
-	ARG_UNUSED(size);
 	++scan_requests;
 	return 0;
 }
@@ -169,14 +158,12 @@ static void *recovery_setup(void)
 
 static void recovery_before(void *fixture)
 {
-	struct wifi_status done = {0};
-
 	ARG_UNUSED(fixture);
 	settings_busy = false;
 	connect_error = 0;
 	zf_wifi_settings_complete(-EIO);
 	if (zf_wifi_scan_active()) {
-		net_mgmt_event_notify_with_info(NET_EVENT_WIFI_SCAN_DONE, wifi_iface, &done, sizeof(done));
+		report_scan(wifi_iface, 0, NULL);
 	}
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, wifi_iface);
 	for (int i = 0; i < 10; ++i) {
@@ -331,8 +318,8 @@ ZTEST(wifi_recovery, test_saved_link_cleanup_and_cancel)
 		net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, wifi_iface);
 	}
 	k_sleep(K_MSEC(20));
-	net_mgmt_event_notify_with_info(NET_EVENT_IF_DOWN, wifi_iface, NULL, 0);
-	for (int i = 0; i < 100 && disconnect_requests == disconnects_before_link_loss; ++i) {
+	/* No interface-down event: the periodic check must still clear the driver's association. */
+	for (int i = 0; i < 1100 && disconnect_requests == disconnects_before_link_loss; ++i) {
 		zf_wifi_poll();
 		k_sleep(K_MSEC(5));
 	}

@@ -311,7 +311,7 @@ internal static partial class HidProtocol
             BinaryPrimitives.ReadUInt16LittleEndian(data) == generation && data[2] == index,
             "Scan entry belongs to another scan");
         var ssid = data.AsSpan(4, data[3]).ToArray();
-        var security = new[] { "Open", "WEP", "WPA", "WPA", "RSN (WPA2/WPA3)", "RSN (WPA2/WPA3)",
+        var security = new[] { "Open", "Protected or unknown", "WPA", "WPA", "RSN (WPA2/WPA3)", "RSN (WPA2/WPA3)",
             "WPA/RSN", "WPA/RSN" }[data[37]];
         return new(DisplaySsid(ssid), unchecked((sbyte)data[36]), data[37] != 0, security,
             Convert.ToHexString(ssid));

@@ -46,9 +46,9 @@ The pinned Zephyr 4.5.0 checkout uses seven [maintained patches](patches/zephyr/
 | [ESP32 pin drive](patches/zephyr/v4.5.0/0002-pinctrl-esp32-drive-strength.patch) | Allow pin configuration to specify output drive strength. |
 | [SD writes](patches/zephyr/v4.5.0/0003-sd-do-not-replay-writes.patch) | Disable automatic SD-stack write retries when the outcome may be uncertain. |
 | [STM32 SDMMC](patches/zephyr/v4.5.0/0004-stm32-sdmmc-cid-and-bounded-waits.patch) | Expose CID and bound transfer and card-ready waits. |
-| [SSH shell queue](patches/zephyr/v4.5.0/0005-shell-ssh-independent-log-queue.patch) | Give the SSH shell its own log-queue configuration. |
-| [Bluetooth ECC](patches/zephyr/v4.5.0/0006-bluetooth-avoid-partial-pk-curve-acceleration.patch) | Avoid an incompatible single-curve accelerator when generic public-key code needs other curves. |
-| [SSH authentication](patches/zephyr/v4.5.0/0007-ssh-advertise-only-configured-server-auth.patch) | Advertise only server authentication methods configured with credentials. |
+| [SSH authentication](patches/zephyr/v4.5.0/0005-ssh-advertise-only-configured-server-auth.patch) | Advertise only configured server authentication methods. |
+| [ESP32 SSID](patches/zephyr/v4.5.0/0006-esp32-avoid-ssid-overflow.patch) | Avoid writing past a 32-byte SSID during connection. |
+| [Wi-Fi scans](patches/zephyr/v4.5.0/0007-wifi-scan-failure-and-ssid.patch) | Preserve AIROC SSID bytes and report AIROC aborts and ESP32 scan retrieval errors. |
 
 The build wrapper applies them automatically; [manual builds](docs/development/manual-builds.md#manual-workspace-setup)
 must apply them explicitly.

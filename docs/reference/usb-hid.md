@@ -617,18 +617,22 @@ Reload runs asynchronously and may return Pending. A read or validation failure 
 hosts MUST report the failure rather than claiming the previous credentials were restored.
 During connection cleanup, new tests and scans are Busy until disconnect is confirmed. Cleanup waits for an unfinished
 connection request before issuing disconnect. This applies to automatic and explicit connections.
-A successful disconnect result, including a known
-disconnect reason, or a driver-status check confirms disconnect; ambiguous results are reconciled before admission
-resumes. Driver-status confirmation requires a successful query reporting a disconnected, inactive or
-disabled interface with no preferred IPv4 address. A delayed connection event is accepted only when the interface
-is connected and has a current IPv4 address.
+Link notifications trigger verification rather than deciding the outcome of a newer connection. Periodic checks
+cover missing notifications. ESP32-S3 cleanup requires a disconnected, inactive or disabled interface with no
+preferred IPv4 address. On AIROC, a synchronous leave also requires the radio to report no association; a cached
+disconnected state alone is insufficient. Connection success requires association and a preferred IPv4 address.
 During a scan it leaves the scan running.
 Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the
-18 strongest unique SSIDs. The scan timeout starts at admission and includes time waiting for the radio.
-A failed scan publishes zero results. A timeout before dispatch releases the scan immediately. After dispatch,
-another scan remains Busy until the driver reports completion, so a delayed result cannot complete a newer scan.
+18 strongest unique SSIDs. Results are strongest-first; equal-strength entries follow the order in which they
+reached that strength. Equal-strength duplicates retain the existing result. The scan timeout starts at admission
+and includes time waiting for the radio.
+A failed scan, including one with a malformed driver result, publishes zero results. A timeout before
+dispatch releases the scan immediately. After dispatch, another scan remains Busy until the driver reports completion,
+so a delayed result cannot complete a newer scan.
 If the driver never reports completion, reboot is required to recover scan admission.
+On ESP32-S3, the radio's scan records do not supply an SSID length, so names containing NUL bytes may be truncated
+or omitted. Scan results cannot reliably identify those names; a truncated result can refer to a different SSID.
 Scan during a test or another scan, test during scan, and save with edits during test/scan return Busy
 with detail `25` or `26` as applicable.
 
@@ -637,6 +641,8 @@ It returns Busy/detail `26` during scanning, Invalid/detail `22` unless the requ
 and Invalid/detail `23` for an out-of-range entry.
 Scan security bits are privacy bit 0, WPA bit 1 and RSN bit 2.
 RSN identifies a WPA2/WPA3-family advertisement, not verified WPA3 support; enterprise modes are not distinguished.
+Privacy without WPA or RSN means protected or unknown security, not necessarily WEP. Unknown driver security is
+conservatively reported this way and does not establish that the network is protected.
 Scan results contain no credentials.
 
 Scans and tests may run without a saved SSID; an SSID controls the automatic saved-network join.

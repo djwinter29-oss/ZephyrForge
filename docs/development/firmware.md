@@ -166,17 +166,25 @@ build/native-wifi-recovery/zephyr/zephyr.exe
 
 - The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
   delayed interface loss from a previous connection, queued versus dispatched scan timeouts, scan completion
-  during queue overflow, and wakeup-driven dispatch after a request becomes idle.
+  during link-event bursts, and wakeup-driven dispatch after a request becomes idle.
 - The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
-  query-failure guards, scan progress during verification retries, and prompt connect-failure and link-loss reports.
+  query-failure guards, scan progress during verification retries, and delayed or missing link notifications.
 - The driver-event suites check that AIROC uses synchronous join and leave results, ignores delayed duplicates
   and waits for DHCP before verifying a join. ESP32 checks cover asynchronous join failures, known disconnect
-  reasons, and conservative handling of errors, unknown reasons and incomplete status data.
-- The recovery suite checks AIROC cleanup after interface loss, including queue overflow, join failures with
+  reasons, and conservative handling of errors, unknown reasons and incomplete status data. Both suites check
+  that scan bursts go directly to the station without using the network event queue.
+- The recovery suite checks AIROC cleanup after interface loss, including link-event bursts, join failures with
   concurrent or delayed interface-down notifications, and late disconnect errors. Cleanup excludes joins and scans
   without advancing either generation. A dispatched scan blocks saved-network joins until the driver releases it.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
+With `ZEPHYR_BASE` pointing to patched Zephyr, run the radio boundary tests with:
+
+```sh
+python -m unittest discover -s tests/firmware -p test_wifi_scan_drivers.py -v
+```
+
+These compile the scan callbacks and AIROC disconnect check with controlled radio doubles, not complete target drivers.
 
 ## Build and tooling checks
 
