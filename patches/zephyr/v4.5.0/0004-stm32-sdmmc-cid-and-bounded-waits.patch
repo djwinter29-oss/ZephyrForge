@@ -1,5 +1,4 @@
 diff --git a/drivers/disk/sdmmc_stm32.c b/drivers/disk/sdmmc_stm32.c
-index a933faa9f..f647381d1 100644
 --- a/drivers/disk/sdmmc_stm32.c
 +++ b/drivers/disk/sdmmc_stm32.c
 @@ -18,6 +18,7 @@
@@ -78,13 +77,13 @@ index a933faa9f..f647381d1 100644
 +	return -ETIMEDOUT;
 +}
 +
-+static int stm32_sdmmc_wait_transfer_ready(struct stm32_sdmmc_priv *priv)
++static int stm32_sdmmc_wait_transfer_ready(struct stm32_sdmmc_priv *priv, const char *op)
 +{
 +	int64_t end = k_uptime_get() + STM32_SDMMC_READY_TIMEOUT_MS;
 +
 +	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
 +		if (k_uptime_get() >= end) {
-+			return -ETIMEDOUT;
++			return stm32_sdmmc_fail_transfer(priv, op);
 +		}
 +		k_msleep(1);
 +	}
@@ -125,18 +124,16 @@ index a933faa9f..f647381d1 100644
  
  #if STM32_SDMMC_USE_DMA || IS_ENABLED(DT_PROP(DT_DRV_INST(0), idma))
  	/* Invalidate again after the operation is complete, to protect against
-@@ -597,7 +664,9 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
+@@ -597,7 +664,6 @@ static int stm32_sdmmc_access_read(struct disk_info *disk, uint8_t *data_buf,
  		goto end;
  	}
  
 -	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
-+	err = stm32_sdmmc_wait_transfer_ready(priv);
-+	if (err != 0) {
-+		err = stm32_sdmmc_fail_transfer(priv, "ready");
- 	}
+-	}
++	err = stm32_sdmmc_wait_transfer_ready(priv, "ready");
  
  end:
-@@ -662,12 +731,16 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
+@@ -662,12 +728,16 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
  	sys_cache_data_flush_range((void *)data_buf, BLOCKSIZE * num_sector);
  #endif
  
@@ -154,29 +151,25 @@ index a933faa9f..f647381d1 100644
  
  #if STM32_SDMMC_USE_DMA_SHARED
  	if (HAL_DMA_DeInit(&priv->dma_txrx_handle) != HAL_OK) {
-@@ -683,7 +756,9 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
+@@ -683,7 +753,6 @@ static int stm32_sdmmc_access_write(struct disk_info *disk,
  		goto end;
  	}
  
 -	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
-+	err = stm32_sdmmc_wait_transfer_ready(priv);
-+	if (err != 0) {
-+		err = stm32_sdmmc_fail_transfer(priv, "ready");
- 	}
+-	}
++	err = stm32_sdmmc_wait_transfer_ready(priv, "ready");
  
  end:
-@@ -712,7 +787,9 @@ static int stm32_sdmmc_access_erase(struct disk_info *disk, uint32_t sector, uin
+@@ -712,7 +781,6 @@ static int stm32_sdmmc_access_erase(struct disk_info *disk, uint32_t sector, uin
  		goto end;
  	}
  
 -	while (!stm32_sdmmc_is_card_in_transfer(&priv->hsd)) {
-+	err = stm32_sdmmc_wait_transfer_ready(priv);
-+	if (err != 0) {
-+		err = stm32_sdmmc_fail_transfer(priv, "erase");
- 	}
+-	}
++	err = stm32_sdmmc_wait_transfer_ready(priv, "erase");
  
  end:
-@@ -756,6 +833,21 @@ static int stm32_sdmmc_access_ioctl(struct disk_info *disk, uint8_t cmd,
+@@ -756,6 +824,21 @@ static int stm32_sdmmc_access_ioctl(struct disk_info *disk, uint8_t cmd,
  	case DISK_IOCTL_GET_ERASE_BLOCK_SZ:
  		*(uint32_t *)buff = 1;
  		break;
@@ -198,7 +191,7 @@ index a933faa9f..f647381d1 100644
  	case DISK_IOCTL_CTRL_SYNC:
  		/* we use a blocking API, so nothing to do for sync */
  		break;
-@@ -1012,6 +1104,7 @@ static struct stm32_pclken pclken_sdmmc[] = STM32_DT_INST_CLOCKS(0);
+@@ -1012,6 +1095,7 @@ static struct stm32_pclken pclken_sdmmc[] = STM32_DT_INST_CLOCKS(0);
  
  static struct stm32_sdmmc_priv stm32_sdmmc_priv_1 = {
  	.irq_config = stm32_sdmmc_irq_config_func,

@@ -73,8 +73,9 @@ config ZF_WIFI
 	select NET_MGMT
 	select NET_MGMT_EVENT
 	select NET_MGMT_EVENT_INFO
+	select WIFI_NM
 	help
-	  IPv4 Wi-Fi station managed from the dashboard.
+	  IPv4 Wi-Fi station using Zephyr network-manager operation selection when available.
 
 config ZF_SSH_SHELL
 	bool "SSH diagnostic shell"

@@ -54,6 +54,7 @@ bash zephyrforge/tools/firmware/internal/apply-zephyr-patches.sh "$(west list ze
 For an existing checkout, put it at `zephyrforge-workspace/zephyrforge` or use a Linux symlink, then run
 `west init -l zephyrforge` in the new workspace. Do not nest a second workspace inside an existing one.
 The manifest pins Zephyr and imports only the required modules; do not substitute an unrelated Zephyr checkout.
+When switching from a larger patch set, use a fresh Zephyr checkout. The patch script does not undo retired patches.
 
 ## Manual builds
 
@@ -62,6 +63,8 @@ modules that hardware supports. Paths in `CONF_FILE` and `DTC_OVERLAY_FILE` are 
 
 - **ESP32-S3:** add `boards/esp32s3/board.conf`; overlays `boards/esp32s3/board.overlay` and, for storage,
   `boards/esp32s3/storage/sdmmc.overlay` or `boards/esp32s3/storage/sd_spi.overlay`.
+  For SSH builds, pass `-DCONFIG_MBEDTLS_PSA_P256M_DRIVER_ENABLED=n` so SSH Curve25519 and Bluetooth P-256
+  use the same software backend. The build wrapper sets this automatically.
 - **Pico family:** overlays `boards/rpi_pico/board.overlay`, the matching `boards/rpi_pico/soc/rp2040.overlay` or
   `boards/rpi_pico/soc/rp2350.overlay`, and, for storage, `boards/rpi_pico/storage/sdmmc.overlay` or
   `boards/rpi_pico/storage/sd_spi.overlay`.

@@ -63,18 +63,18 @@ typedef struct {
 
 /** Feature 12 wireless payload source; states and details share the management wire enum. */
 typedef struct {
-	uint8_t wifi_state; /**< Wi-Fi state enum as documented for Report 12. */
-	uint8_t detail; /**< Failure detail paired with the state; zero when the state needs none. */
-	uint8_t ble_state; /**< ZF_BLE_OFF / ZF_BLE_ADVERTISING / ZF_BLE_CONNECTED. */
-	uint8_t flags; /**< Feature 12 flag bits; reserved bits 2-3 are cleared on the wire. */
-	uint8_t ipv4[4]; /**< Assigned address, all zero when unbound. */
+	uint8_t wifi_state; /**< Station-owned Wi-Fi state enum as documented for Report 12. */
+	uint8_t detail; /**< Station-owned failure detail when terminal; caller fallback otherwise. */
+	uint8_t ble_state; /**< Caller-owned ZF_BLE_OFF / ZF_BLE_ADVERTISING / ZF_BLE_CONNECTED. */
+	uint8_t flags; /**< Caller-owned Feature 12 flags; reserved bits 2-3 are cleared on the wire. */
+	uint8_t ipv4[4]; /**< Station-owned assigned address, all zero when unbound. */
 	uint8_t ssid_length; /**< Length of ssid, clamped to ZF_SSID_MAX_BYTES on the wire. */
-	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Active or retained test SSID, otherwise the saved SSID. */
-	uint8_t scan_state; /**< ZF_SCAN_* value of the scan table. */
-	uint16_t scan_generation; /**< Identifies the scan result set entries belong to. */
-	uint8_t scan_count; /**< Entries in the completed scan table. */
-	uint8_t test_generation; /**< Candidate test generation counter, incremented on every test start. */
-	uint8_t staged_state; /**< Feature 12 staged_state bits (staging-owned values). */
+	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Station-owned active or retained test SSID, otherwise the saved SSID. */
+	uint8_t scan_state; /**< Station-owned ZF_SCAN_* value of the scan table. */
+	uint16_t scan_generation; /**< Station-owned scan result set generation. */
+	uint8_t scan_count; /**< Station-owned entries in the completed scan table. */
+	uint8_t test_generation; /**< Station-owned candidate test generation counter. */
+	uint8_t staged_state; /**< Caller-owned Feature 12 staged_state bits. */
 } zf_wireless_t;
 
 /** Coherent storage snapshot; invalid samples carry no live SD fields on the wire. */

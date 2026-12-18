@@ -139,7 +139,7 @@ ZTEST(wifi_disabled, test_disabled_wifi_refuses_driver_operations)
 	zf_wifi_init(true);
 	zf_wifi_poll();
 	zassert_equal(INT64_MAX, zf_wifi_next_deadline());
-	zassert_equal(-ENOTSUP, zf_wifi_connect());
+	zassert_equal(-ENOTSUP, zf_wifi_test_start());
 	zf_wifi_test_cancel();
 	zassert_equal(-ENOTSUP, zf_wifi_scan_start());
 	zassert_equal(-ENOTSUP, zf_wifi_scan_entry(1, 0, ssid, &length, &rssi, &security));

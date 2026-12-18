@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   decodeIdentityReport, decodeConfigReport, decodeTelemetryReport, decodeStorageReport, decodeBenchmarkReport,
-  decodeControlResult, buildControlRequest, decodeWireless, displaySsid, matchesZephyrForge, ssidBytes,
+  decodeControlResult, buildControlRequest, decodeWireless, decodeScanEntry, displaySsid, matchesZephyrForge, ssidBytes,
   decodeMemoryInventory,
 } from "../../web/js/protocol/codec.mjs";
 import { identity, config, telemetry, storage, result, memoryInventory } from "../support/fixtures.mjs";
@@ -430,4 +430,11 @@ test("strict result validation enforces details, scan padding, commit masks and 
   const saved = result(1, 5); saved.set([0, 0, 0, 3, 7], 5);
   assert.equal(decodeControlResult(saved).commit_mask, 7);
   saved[9] = 8; assert.throws(() => decodeControlResult(saved));
+});
+
+test("privacy-only scan security does not claim WEP", () => {
+  const scan = result(1, 12); scan.set([1, 0, 0, 1, 65], 5); scan[42] = 1;
+  const network = decodeScanEntry(decodeControlResult(scan));
+  assert.equal(network.secured, true);
+  assert.equal(network.security, "Protected or unknown");
 });

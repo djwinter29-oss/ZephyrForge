@@ -170,7 +170,8 @@ def parse_scan_entry(data: bytes) -> WirelessNetwork:
         raise ValueError("Invalid wireless scan entry")
     raw = data[4:4 + length]
     security = data[37]
-    labels = ("Open", "WEP", "WPA", "WPA", "RSN (WPA2/WPA3)", "RSN (WPA2/WPA3)", "WPA/RSN", "WPA/RSN")
+    labels = ("Open", "Protected or unknown", "WPA", "WPA", "RSN (WPA2/WPA3)", "RSN (WPA2/WPA3)",
+              "WPA/RSN", "WPA/RSN")
     return {"generation": generation, "index": index, "ssid": display_ssid(raw),
             "ssid_hex": raw.hex(),
             "rssi": int.from_bytes(data[36:37], "little", signed=True),

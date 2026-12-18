@@ -3,6 +3,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(wifi_recovery)
 set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../)
 target_sources(app PRIVATE main.c ${ZF_ROOT}/src/wifi/wifi_station.c
+  ${ZF_ROOT}/src/wifi/wifi_station_settings.c
   ${ZF_ROOT}/src/wifi/wifi_driver.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/wifi/wifi_scan_table.c)

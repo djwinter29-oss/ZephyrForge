@@ -40,13 +40,18 @@ int zf_wifi_set_password(const uint8_t *password, uint8_t length)
 	return length && !ssid_length ? -ENOENT : zf_settings_write_wifi(ssid, ssid_length, password, length);
 }
 
-DEFINE_FAKE_VOID_FUNC(zf_wifi_settings_complete, int);
+DEFINE_FAKE_VOID_FUNC(zf_wifi_settings_complete, uint16_t, int);
+
+uint16_t zf_wifi_settings_begin(void)
+{
+	return 1;
+}
 FAKE_VALUE_FUNC(int, zf_board_schedule_reboot);
 FAKE_VALUE_FUNC(int, zf_led_request, uint8_t);
 FAKE_VALUE_FUNC(bool, zf_wifi_test_active);
 FAKE_VALUE_FUNC(bool, zf_wifi_scan_active);
 FAKE_VALUE_FUNC(bool, zf_wifi_test_joined);
-FAKE_VALUE_FUNC(int, zf_wifi_connect);
+FAKE_VALUE_FUNC(int, zf_wifi_test_start);
 FAKE_VOID_FUNC(zf_wifi_test_cancel);
 FAKE_VALUE_FUNC(int, zf_wifi_scan_start);
 FAKE_VALUE_FUNC(int, zf_wifi_scan_entry, uint16_t, uint8_t, uint8_t *, uint8_t *, int8_t *, uint8_t *);
@@ -178,7 +183,7 @@ void reset_control_fakes(void)
 	RESET_FAKE(zf_wifi_test_active);
 	RESET_FAKE(zf_wifi_scan_active);
 	RESET_FAKE(zf_wifi_test_joined);
-	RESET_FAKE(zf_wifi_connect);
+	RESET_FAKE(zf_wifi_test_start);
 	RESET_FAKE(zf_wifi_test_cancel);
 	RESET_FAKE(zf_wifi_scan_start);
 	RESET_FAKE(zf_wifi_scan_entry);
@@ -210,7 +215,7 @@ void verify_control_fakes(void)
 	zassert_equal(reboot_expected, zf_board_schedule_reboot_fake.call_count);
 	zassert_equal(led_expected, zf_led_request_fake.call_count);
 	zassert_equal(joined_expected, zf_wifi_test_joined_fake.call_count);
-	zassert_equal(connect_expected, zf_wifi_connect_fake.call_count);
+	zassert_equal(connect_expected, zf_wifi_test_start_fake.call_count);
 	zassert_equal(cancel_expected, zf_wifi_test_cancel_fake.call_count);
 	zassert_equal(scan_start_expected, zf_wifi_scan_start_fake.call_count);
 	zassert_equal(scan_entry_expected, zf_wifi_scan_entry_fake.call_count);
@@ -294,8 +299,8 @@ void expect_wifi_test_joined(bool result)
 
 void expect_wifi_connect(int result)
 {
-	zassert_equal(connect_expected++, zf_wifi_connect_fake.call_count);
-	zf_wifi_connect_fake.return_val = result;
+	zassert_equal(connect_expected++, zf_wifi_test_start_fake.call_count);
+	zf_wifi_test_start_fake.return_val = result;
 }
 
 void expect_wifi_test_cancel(void)

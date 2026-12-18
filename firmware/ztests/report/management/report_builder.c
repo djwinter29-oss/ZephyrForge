@@ -28,7 +28,7 @@ FAKE_VOID_FUNC(zf_led_status, uint8_t *, bool *);
 FAKE_VALUE_FUNC(bool, zf_usb_device_configured);
 FAKE_VOID_FUNC(zf_telemetry_report, uint8_t, bool, bool, uint8_t, uint8_t *);
 FAKE_VALUE_FUNC(int, zf_control_staging_status, uint8_t *, uint8_t *);
-FAKE_VALUE_FUNC(int, zf_wifi_status, zf_wireless_t *);
+FAKE_VALUE_FUNC(int, zf_wifi_status, zf_wireless_t *, bool *);
 #if IS_ENABLED(CONFIG_ZF_STORAGE)
 FAKE_VOID_FUNC(zf_storage_report, uint8_t, uint8_t *);
 static bool msc_available;
@@ -79,10 +79,11 @@ static void copy_config(zf_config_t *out)
 	*out = hardware_config;
 }
 
-static int copy_wifi(zf_wireless_t *out)
+static int copy_wifi(zf_wireless_t *out, bool *configured)
 {
 	*out = wifi_status;
-	return true;
+	*configured = true;
+	return 0;
 }
 
 static void led_status(uint8_t *colour, bool *available)
