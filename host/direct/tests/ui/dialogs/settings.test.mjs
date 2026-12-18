@@ -40,13 +40,14 @@ test("configuration dialog confirms a settings save and reboot dialog dispatches
     isDisposed: () => false,
   });
   try {
-    dom.element("select#settings-clock").value = "160";
+    dom.element("select#direct-settings-ble").value = "1";
     await dom.fire("#settings-save", "click");
     assert.equal(dom.element("dialog#configuration-dialog").open, true);
     assert.match(dom.element("#configuration-board-target").textContent, /Test board.*board-1.*USB HID/);
     await dom.fire("#confirm-configuration", "click");
     assert.equal(calls[0][0], "save");
-    assert.equal(calls[0][1].settings.system_clock_mhz, 160);
+    assert.equal(calls[0][1].settings.system_clock_mhz, 80);
+    assert.equal(calls[0][1].settings.radios, 2);
     assert.equal(dom.element("dialog#configuration-dialog").open, false);
     assert.ok(updates.some(update => update.settings_dirty === false));
     ui.dispatch({ type: "patch", changes: { settings_dirty: true } });

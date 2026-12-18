@@ -13,7 +13,7 @@ test("LED commands use reported colour, ignore SD readiness and never replay unc
   const status = telemetry(); status[21] |= 8;
   emit(device, 3, status);
   await client.setLedColour(4);
-  assert.deepEqual(sent[0].slice(0, 6), [20, 1, 1, 1, 0, 4]);
+  assert.deepEqual(sent[0].slice(0, 6), [20, 2, 1, 1, 0, 4]);
   assert.equal(client.state.runtime, null);
   await assert.rejects(client.setLedColour(2));
   const receive = device.receiveFeatureReport;
@@ -41,7 +41,7 @@ test("benchmark admission invalidates snapshots and uncertain starts are never r
   await assert.rejects(client.benchmark(true, 8, false));
   assert.equal(sent.length, 0);
   await client.benchmark(true, 8, true);
-  assert.deepEqual(sent[0].slice(0, 10), [20, 1, 1, 4, 0, 1, 8, 0, 0, 0]);
+  assert.deepEqual(sent[0].slice(0, 10), [20, 2, 1, 4, 0, 1, 8, 0, 0, 0]);
   assert.equal(client.state.self_test, null);
   assert.equal(client.state.memory, null);
   assert.equal(client.state.freshness[11], "stale");
@@ -51,7 +51,7 @@ test("benchmark admission invalidates snapshots and uncertain starts are never r
   const busy = new Uint8Array(34); busy[0] = busy[2] = 1;
   emit(device, 10, busy); emit(device, 11, active);
   await client.benchmark(false, 0, false);
-  assert.deepEqual(sent[1].slice(0, 10), [20, 1, 2, 4, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(sent[1].slice(0, 10), [20, 2, 2, 4, 0, 0, 0, 0, 0, 0]);
   emit(device, 10, storage()); emit(device, 11, idle);
   const receive = device.receiveFeatureReport;
   device.receiveFeatureReport = async id => {
@@ -97,7 +97,7 @@ for (const spi of [false, true]) test(`MSC over ${spi ? "SPI" : "SDMMC"} require
   await client.connect();
   emit(device, 10, mounted);
   await client.setMsc(true);
-  assert.deepEqual(sent[0].slice(0, 6), [20, 1, 1, 3, 0, 1]);
+  assert.deepEqual(sent[0].slice(0, 6), [20, 2, 1, 3, 0, 1]);
   assert.equal(client.state.memory, null);
   await assert.rejects(client.reboot(true), says(/Fresh storage status/));
   const owned = new Uint8Array(34);
@@ -108,7 +108,7 @@ for (const spi of [false, true]) test(`MSC over ${spi ? "SPI" : "SDMMC"} require
   await client.setMsc(true);
   emit(device, 10, owned);
   await client.setMsc(false, true);
-  assert.deepEqual(sent[2].slice(0, 6), [20, 1, 3, 3, 1, 0]);
+  assert.deepEqual(sent[2].slice(0, 6), [20, 2, 3, 3, 1, 0]);
   emit(device, 10, mounted);
   device.receiveFeatureReport = async id => {
     if (id === 20) throw new Error("Result lost");
@@ -128,29 +128,31 @@ test("stale storage and settings capability gates stop writes", async () => {
   await client.connect();
   await assert.rejects(client.reboot(true), says(/Fresh storage status/));
   emit(device, 3, telemetry()); emit(device, 10, storage());
-  await assert.rejects(client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }),
+  await assert.rejects(client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 }),
     says(/capability/));
   await client.disconnect();
   const stale = fakeConnection({ now: () => now });
   await stale.client.connect();
   emit(stale.device, 10, storage());
   now = 5000;
-  await assert.rejects(stale.client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }),
+  await assert.rejects(stale.client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 }),
     says(/Fresh storage status/));
   assert.equal(sent.length + stale.sent.length, 0);
   await stale.client.disconnect();
 });
 
-test("settings save sends ZephyrForge clocks and switch bits and verifies them", async () => {
-  const { client, device, sent } = fakeConnection();
+test("settings save rejects runtime overrides and confirms cached radios with zero request arguments", async () => {
+  const { client, device, sent } = fakeConnection({ radios: 2 });
   await client.connect();
   emit(device, 10, storage());
   await assert.rejects(client.saveSettings({ system_clock_mhz: 200, sdcard_profile: 0, radios: 0 }), says(/Invalid/));
-  await assert.rejects(client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 1, radios: 0 }), says(/Invalid/));
-  await assert.rejects(client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 4 }), says(/Invalid/));
+  await assert.rejects(client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 1, radios: 2 }), says(/Invalid/));
+  await assert.rejects(client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 4 }), says(/Invalid/));
+  await assert.rejects(client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 1 }),
+    says(/Invalid wireless configuration/));
   assert.equal(sent.length, 0);
-  await client.saveSettings({ system_clock_mhz: 80, sdcard_profile: 0, radios: 2 });
-  assert.deepEqual(sent[0], [20, 1, 1, 5, 0, 80, 0, 0, 2, ...Array(60).fill(0)]);
+  await client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 2 });
+  assert.deepEqual(sent[0], [20, 2, 1, 5, 0, ...Array(64).fill(0)]);
   assert.equal(client.state.settings.radios, 2);
   await client.disconnect();
 });
@@ -159,8 +161,8 @@ test("settings save queues the firmware reboot and a confirmed reboot is a singl
   const { client, device, sent } = fakeConnection();
   await client.connect();
   emit(device, 10, storage());
-  await client.saveSettings({ system_clock_mhz: 160, sdcard_profile: 0, radios: 0 });
-  assert.deepEqual(sent[0], [20, 1, 1, 5, 0, 160, 0, 0, 0, ...Array(60).fill(0)]);
+  await client.saveSettings({ system_clock_mhz: 0, sdcard_profile: 0, radios: 0 });
+  assert.deepEqual(sent[0], [20, 2, 1, 5, 0, ...Array(64).fill(0)]);
   assert.equal(sent.length, 1, "firmware reboot requires no second command");
   assert.equal(client.state.reboot_pending, true);
   await client.disconnect();
@@ -168,7 +170,7 @@ test("settings save queues the firmware reboot and a confirmed reboot is a singl
   emit(device, 10, storage());
   await assert.rejects(client.reboot(false), says(/confirmation/));
   await client.reboot(true);
-  assert.deepEqual(sent[1].slice(0, 5), [20, 1, 2, 2, 1]);
+  assert.deepEqual(sent[1].slice(0, 5), [20, 2, 2, 2, 1]);
   assert.equal(client.state.reboot_pending, true);
   await client.disconnect();
 });
@@ -214,14 +216,14 @@ test("tested pair saves without restaging, key staging retains test, "
   const raw = Uint8Array.from([65, 0, 255]);
   radio(setup);
   const tested = await setup.client.testWireless({ ssid: "display only", ssid_hex: "4100FF", password: "password" });
-  assert.ok(tested.remaining_seconds > 0 && tested.remaining_seconds <= 600);
+  assert.equal(tested.remaining_seconds, null);
   assert.deepEqual(setup.sent.map(bytes => bytes[3]), [6, 7, 9]);
   assert.deepEqual(setup.sent[0].slice(5, 9), [3, ...raw]);
   const saved = await setup.client.saveWireless({ ssid: tested.ssid, ssid_hex: tested.ssid_hex,
     use_tested_wifi: true, wifi_enabled: true, ble_enabled: true,
     ble_key: "ab".repeat(32), board: { ...BOARD, radios: 3 } });
   assert.deepEqual(setup.sent.map(bytes => bytes[3]), [6, 7, 9, 8, 5]);
-  assert.deepEqual(setup.sent.at(-1).slice(1, 9), [1, 5, 5, 2, 160, 0, 0, 3]);
+  assert.deepEqual(setup.sent.at(-1), [20, 2, 5, 5, 0, ...Array(64).fill(0)]);
   assert.equal(saved.ssid_hex, "4100ff");
   assert.equal(saved.ssid, "A\\x00\\xFF");
   assert.equal(setup.client.state.reboot_pending, true);

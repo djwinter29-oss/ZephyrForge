@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "app/runtime.h"
 #include "management/control.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "storage/storage.h"
 #include "storage/storage_export.h"
 #include "storage/storage_policy.h"
@@ -19,8 +19,12 @@
 
 K_SEM_DEFINE(flash_entered, 0, 1);
 K_SEM_DEFINE(flash_release, 0, 1);
+K_SEM_DEFINE(discard_done, 0, 1);
 K_SEM_DEFINE(job_entered, 0, 1);
 K_SEM_DEFINE(job_release, 0, 1);
+K_THREAD_STACK_DEFINE(discard_stack, 2048);
+static struct k_thread discard_thread;
+extern struct k_mutex app_lock;
 
 ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_section)
 {
@@ -38,17 +42,46 @@ ZTEST(runtime, test_application_mutex_timing_includes_the_entire_recursive_secti
 }
 
 static bool pause_flash;
+static bool pause_flash_read;
 static bool fail_flash;
+static bool corrupt_flash;
+static size_t test_flash_alignment;
+static size_t flash_written_size;
+static size_t test_area_size;
+static bool misalign_area;
+static unsigned int flash_erases;
+static unsigned int flash_reads;
+static unsigned int fail_flash_read_at;
 static unsigned int reboots;
 static unsigned int write_attempts;
 static unsigned int read_retries;
 static unsigned int media_opens;
+static int discard_result;
 static int write_error;
 static bool job_media_present;
 static const struct device *const detect = DEVICE_DT_GET(DT_NODELABEL(gpio0));
 
+int zf_test_flash_open(uint8_t partition, const struct flash_area **area)
+{
+	static struct flash_area altered;
+	int err = flash_area_open(partition, area);
+
+	if (!err && (test_area_size || misalign_area)) {
+		altered = **area;
+		if (test_area_size) {
+			altered.fa_size = test_area_size;
+		}
+		if (misalign_area) {
+			++altered.fa_off;
+		}
+		*area = &altered;
+	}
+	return err;
+}
+
 int zf_test_flash_erase(const struct flash_area *area, off_t offset, size_t size)
 {
+	++flash_erases;
 	if (pause_flash) {
 		k_sem_give(&flash_entered);
 		zassert_ok(k_sem_take(&flash_release, K_SECONDS(2)));
@@ -58,7 +91,37 @@ int zf_test_flash_erase(const struct flash_area *area, off_t offset, size_t size
 
 int zf_test_flash_write(const struct flash_area *area, off_t offset, const void *data, size_t size)
 {
-	return fail_flash ? -EIO : flash_area_write(area, offset, data, size);
+	uint8_t corrupt[256];
+
+	flash_written_size = size;
+	if (fail_flash) {
+		return -EIO;
+	}
+	if (corrupt_flash) {
+		zassert_true(size <= sizeof(corrupt));
+		memcpy(corrupt, data, size);
+		corrupt[0] ^= 1;
+		return flash_area_write(area, offset, corrupt, size);
+	}
+	return flash_area_write(area, offset, data, size);
+}
+
+int zf_test_flash_read(const struct flash_area *area, off_t offset, void *data, size_t size)
+{
+	++flash_reads;
+	if (pause_flash_read) {
+		k_sem_give(&flash_entered);
+		zassert_ok(k_sem_take(&flash_release, K_SECONDS(2)));
+	}
+	if (flash_reads == fail_flash_read_at) {
+		return -EIO;
+	}
+	return flash_area_read(area, offset, data, size);
+}
+
+uint32_t zf_test_flash_align(const struct flash_area *area)
+{
+	return test_flash_alignment ? test_flash_alignment : flash_area_align(area);
 }
 
 int zf_board_schedule_reboot(void)
@@ -113,9 +176,18 @@ static void storage_job(void *context)
 	job_media_present = zf_storage_media_present();
 }
 
+static void discard_settings(void *a, void *b, void *c)
+{
+	ARG_UNUSED(a);
+	ARG_UNUSED(b);
+	ARG_UNUSED(c);
+	discard_result = zf_settings_load();
+	k_sem_give(&discard_done);
+}
+
 static uint8_t control(uint8_t opcode, uint8_t argument, uint8_t flags)
 {
-	uint8_t request[ZF_CONTROL_SIZE] = {1, 7};
+	uint8_t request[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 7};
 	uint8_t result[ZF_CONTROL_SIZE];
 
 	request[2] = opcode;
@@ -212,41 +284,243 @@ ZTEST(runtime, test_sd_partial_write_is_not_replayed_and_reads_keep_their_retry_
 	zassert_equal(read_retries, CONFIG_SD_DATA_RETRIES);
 }
 
+static void assert_settings_busy(void)
+{
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	char password[ZF_WIFI_PASSWORD_SIZE];
+	uint8_t key[ZF_BLE_KEY_MAX];
+	uint8_t length = 99;
+	uint8_t password_length = 98;
+	uint8_t key_length = 97;
+	uint8_t unchanged[ZF_WIFI_PASSWORD_SIZE];
+
+	memset(ssid, 0xA5, sizeof(ssid));
+	memset(password, 0xA5, sizeof(password));
+	memset(key, 0xA5, sizeof(key));
+	memset(unchanged, 0xA5, sizeof(unchanged));
+	zassert_equal(-EBUSY, zf_settings_read_wifi(ssid, &length, password, &password_length));
+	zassert_mem_equal(unchanged, ssid, sizeof(ssid));
+	zassert_mem_equal(unchanged, password, sizeof(password));
+	zassert_equal(99, length);
+	zassert_equal(98, password_length);
+	zassert_equal(-EBUSY, zf_settings_read_wifi(NULL, &length, NULL, &password_length));
+	zassert_equal(99, length);
+	zassert_equal(98, password_length);
+	zassert_equal(-EBUSY, zf_settings_read_ble_key(key, &length));
+	zassert_mem_equal(unchanged, key, sizeof(key));
+	zassert_equal(99, length);
+	zassert_equal(-EBUSY, zf_settings_read_ble_key(NULL, &key_length));
+	zassert_equal(97, key_length);
+	zassert_equal(-EBUSY, zf_settings_write_wifi((const uint8_t *)"new", 3, (const uint8_t *)"password", 8));
+	zassert_equal(-EBUSY, zf_settings_clear_wifi());
+	zassert_equal(-EBUSY, zf_settings_set_ble_key(NULL, 0));
+	zassert_equal(-EBUSY, zf_settings_save());
+	zassert_equal(-EBUSY, zf_settings_load());
+}
+
 ZTEST(runtime, test_settings_worker_releases_the_app_lock_and_preserves_terminal_results)
 {
+	uint8_t length;
+
 	pause_flash = true;
 	fail_flash = true;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+	test_flash_alignment = 32;
+	zf_app_lock();
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
+	zf_app_unlock();
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	zassert_equal(result_status(), ZF_STATUS_PENDING);
-	uint8_t usb_request[ZF_CONTROL_SIZE] = {1, 8, ZF_OP_REBOOT, 1};
+	uint8_t usb_request[ZF_CONTROL_SIZE] = {ZF_CONTROL_REPORT_VERSION, 8, ZF_OP_REBOOT, 1};
 
 	zf_app_lock();
 	zassert_false(zf_control_usb_set(usb_request, sizeof(usb_request), k_uptime_get()));
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
-	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
+	assert_settings_busy();
 	zf_app_unlock();
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_FAILED);
-	zassert_equal(reboots, 0);
+	zassert_equal(reboots, 1);
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_DEFAULT);
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
+	zassert_equal(0, length);
 	zf_app_unlock();
+}
 
-	fail_flash = false;
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_PENDING);
+ZTEST(runtime, test_successful_settings_save_schedules_reboot)
+{
+	uint8_t length;
+
+	pause_flash = true;
+	test_flash_alignment = 32;
+	zf_app_lock();
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
+	zf_app_unlock();
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
 	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
 	k_sem_give(&flash_release);
 	wait_save(ZF_STATUS_COMPLETED);
+	zassert_equal(256, flash_written_size);
 	zassert_equal(reboots, 1);
 	zassert_equal(result_status(), ZF_STATUS_COMPLETED);
 	zf_app_lock();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
-	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_DEFAULT);
-	zf_settings_load();
-	zassert_equal(zf_settings_sysclk(), ZF_SYSCLK_80MHZ);
-	zassert_equal(zf_settings_boot_sysclk(), ZF_SYSCLK_80MHZ);
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
+	zassert_equal(4, length);
 	zf_app_unlock();
+	zassert_ok(zf_settings_load());
+	zf_app_lock();
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
+	zassert_equal(4, length);
+	zf_app_unlock();
+}
+
+ZTEST(runtime, test_discard_is_independent_of_app_lock_and_rejects_all_access)
+{
+	uint8_t length;
+
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
+	pause_flash_read = true;
+	zf_app_lock();
+	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
+			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
+	int entered = k_sem_take(&flash_entered, K_SECONDS(1));
+
+	if (entered) {
+		zf_app_unlock();
+		zassert_ok(entered, "discard must not acquire the application lock");
+	}
+	assert_settings_busy();
+	zf_app_unlock();
+	k_sem_give(&flash_release);
+	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
+	zassert_ok(discard_result);
+	zf_app_lock();
+	zassert_ok(zf_settings_read_wifi(NULL, &length, NULL, NULL));
+	zassert_equal(0, length);
+	zf_app_unlock();
+}
+
+ZTEST(runtime, test_save_failure_does_not_reset_cache_during_other_flash_io)
+{
+	zf_app_lock();
+	zassert_ok(zf_settings_write_wifi((const uint8_t *)"home", 4, NULL, 0));
+	zf_app_unlock();
+	pause_flash_read = true;
+	k_thread_create(&discard_thread, discard_stack, K_THREAD_STACK_SIZEOF(discard_stack), discard_settings,
+			NULL, NULL, NULL, 5, 0, K_NO_WAIT);
+	zassert_ok(k_sem_take(&flash_entered, K_SECONDS(1)));
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(reboots, 1);
+	zf_app_lock();
+	assert_settings_busy();
+	zf_app_unlock();
+	k_sem_give(&flash_release);
+	zassert_ok(k_sem_take(&discard_done, K_SECONDS(1)));
+	zassert_ok(discard_result);
+}
+
+ZTEST(runtime, test_settings_save_erases_only_the_first_page)
+{
+	const uint8_t partition = PARTITION_ID(storage_partition);
+	const struct flash_area *area;
+	const uint8_t sentinel = 0x5a;
+	uint8_t value;
+
+	zassert_ok(flash_area_open(partition, &area));
+	zassert_ok(flash_area_write(area, 300, &sentinel, sizeof(sentinel)));
+	zassert_ok(flash_area_write(area, 4096, &sentinel, sizeof(sentinel)));
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_COMPLETED);
+	zassert_ok(flash_area_read(area, 300, &value, sizeof(value)));
+	zassert_equal(0xff, value);
+	zassert_ok(flash_area_read(area, 4096, &value, sizeof(value)));
+	zassert_equal(sentinel, value);
+	flash_area_close(area);
+}
+
+ZTEST(runtime, test_settings_save_rejects_invalid_geometry_before_erase)
+{
+	test_area_size = 128;
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, reboots);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+}
+
+ZTEST(runtime, test_settings_save_rejects_misaligned_area_before_erase)
+{
+	misalign_area = true;
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, reboots);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+}
+
+ZTEST(runtime, test_settings_save_rejects_invalid_alignment_before_erase)
+{
+	test_flash_alignment = 512;
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, reboots);
+	zassert_equal(0, flash_erases);
+	zassert_equal(0, flash_written_size);
+}
+
+ZTEST(runtime, test_settings_save_reports_verification_mismatch)
+{
+	corrupt_flash = true;
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, flash_erases);
+	zassert_equal(1, reboots);
+}
+
+ZTEST(runtime, test_settings_save_reports_read_failure_after_erase)
+{
+	fail_flash_read_at = 1;
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_PENDING);
+	wait_save(ZF_STATUS_FAILED);
+	zassert_equal(1, flash_erases);
+	zassert_equal(256, flash_written_size);
+	zassert_equal(1, reboots);
+}
+
+ZTEST(runtime, test_verification_failure_reloads_the_valid_new_record)
+{
+	const uint8_t expected_ssid[] = "new-network";
+	const uint8_t expected_password[] = "new-password";
+	const uint8_t expected_key[] = {0, 0x80, 0};
+	uint8_t ssid[ZF_SSID_MAX_BYTES];
+	char password[ZF_WIFI_PASSWORD_SIZE];
+	uint8_t key[ZF_BLE_KEY_MAX];
+	uint8_t ssid_length;
+	uint8_t password_length;
+	uint8_t key_length;
+
+	zassert_ok(zf_settings_write_wifi(expected_ssid, sizeof(expected_ssid) - 1,
+					 expected_password, sizeof(expected_password) - 1));
+	zassert_ok(zf_settings_set_ble_key(expected_key, sizeof(expected_key)));
+	fail_flash_read_at = flash_reads + 1;
+	zassert_equal(-EIO, zf_settings_save());
+	zassert_equal(256, flash_written_size);
+	zassert_ok(zf_settings_read_wifi(NULL, &ssid_length, NULL, &password_length));
+	zassert_ok(zf_settings_read_ble_key(NULL, &key_length));
+	zassert_equal(0, ssid_length);
+	zassert_equal(0, password_length);
+	zassert_equal(0, key_length);
+
+	fail_flash_read_at = 0;
+	zassert_ok(zf_settings_load());
+	zassert_ok(zf_settings_read_wifi(ssid, &ssid_length, password, &password_length));
+	zassert_ok(zf_settings_read_ble_key(key, &key_length));
+	zassert_equal(sizeof(expected_ssid) - 1, ssid_length);
+	zassert_equal(sizeof(expected_password) - 1, password_length);
+	zassert_equal(sizeof(expected_key), key_length);
+	zassert_mem_equal(expected_ssid, ssid, ssid_length);
+	zassert_mem_equal(expected_password, password, sizeof(expected_password));
+	zassert_mem_equal(expected_key, key, key_length);
 }
 
 ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_reads)
@@ -255,7 +529,7 @@ ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_re
 	zassert_ok(k_sem_take(&job_entered, K_SECONDS(1)));
 	zassert_true(zf_storage_in_use());
 	zassert_equal(zf_storage_request(true, 7), -EBUSY);
-	zassert_equal(control(ZF_OP_SAVE, 80, 0), ZF_STATUS_BUSY);
+	zassert_equal(control(ZF_OP_SAVE, 0, 0), ZF_STATUS_BUSY);
 	zassert_equal(control(ZF_OP_REBOOT, 0, 1), ZF_STATUS_BUSY);
 	k_sem_give(&job_release);
 	wait_storage(false);
@@ -300,16 +574,20 @@ static void before(void *fixture)
 	const struct flash_area *area;
 
 	ARG_UNUSED(fixture);
-	pause_flash = fail_flash = false;
+	pause_flash = pause_flash_read = fail_flash = corrupt_flash = false;
+	test_flash_alignment = flash_written_size = test_area_size = 0;
+	misalign_area = false;
+	flash_erases = flash_reads = fail_flash_read_at = 0;
 	reboots = 0;
 	wait_storage(false);
 	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size));
 	flash_area_close(area);
+	zassert_ok(zf_settings_load());
 	zf_app_lock();
-	zf_settings_load();
 	zf_control_init();
 	zf_app_unlock();
+	flash_reads = 0;
 }
 
 ZTEST_SUITE(runtime, NULL, setup, before, NULL, NULL);

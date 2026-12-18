@@ -10,7 +10,7 @@ target_sources(app PRIVATE main.c
   ${ZF_ROOT}/src/transport/sha256.c)
 target_include_directories(app BEFORE PRIVATE include ${ZF_ROOT}/src)
 target_compile_definitions(app PRIVATE CONFIG_SOC_FAMILY_STM32=1 CONFIG_ZF_STORAGE=1
-  CONFIG_ZF_USB_MSC=1 CONFIG_ZF_LED=0 ZF_SYSCLK_MAX_PROFILE=0u)
+  CONFIG_ZF_USB_MSC=1 CONFIG_ZF_LED=0)
 if(ZF_TEST_NATIVE_SD)
   target_compile_definitions(app PRIVATE CONFIG_SPI_SDHC=0)
 else()

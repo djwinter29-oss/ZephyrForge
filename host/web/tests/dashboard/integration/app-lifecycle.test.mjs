@@ -19,7 +19,9 @@ const statusSnapshot = connected => ({
 });
 
 test("dialog keyboard interaction never registers additional confirmation cleanup listeners", async context => {
-  const { handlers, elements, savedSettings } = await appFixture(context);
+  const { handlers, elements, savedSettings, connected, state } = await appFixture(context);
+  connected.hardware.capabilities |= 128;
+  await state.tick();
   const registrations = [];
   const configuration = elements.get("#configuration-dialog");
   const add = configuration.addEventListener;
@@ -27,8 +29,8 @@ test("dialog keyboard interaction never registers additional confirmation cleanu
     registrations.push(type);
     return add.call(this, type, ...args);
   });
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   for (const id of ["configuration", "reboot"]) {
     const dialog = elements.get(`#${id}-dialog`);
     dialog.showModal();
@@ -79,8 +81,8 @@ test("switching boards requires confirmation before discarding settings drafts",
   const { connected, state, handlers, elements } = await appFixture(context);
   connected.hardware.capabilities |= 128;
   await state.tick();
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
 
   elements.get("#board-select").value = "board-b";
   await handlers.get("#board-select:change")();
@@ -90,7 +92,7 @@ test("switching boards requires confirmation before discarding settings drafts",
   assert.match(elements.get("#board-switch-next").textContent, /\/hid\/b/);
   await handlers.get("#cancel-board-switch:click")();
   assert.equal(elements.get("#board-select").value, "board-a");
-  assert.equal(elements.get("#settings-clock").value, "80");
+  assert.equal(elements.get("#settings-ble").value, "1");
 
   elements.get("#board-select").value = "board-b";
   await handlers.get("#board-select:change")();
@@ -99,7 +101,7 @@ test("switching boards requires confirmation before discarding settings drafts",
   await state.tick();
   await settle();
   assert.equal(elements.get("#board-select").value, "board-b");
-  assert.equal(elements.get("#settings-clock").value, "160");
+  assert.equal(elements.get("#settings-ble").value, "0");
 });
 
 test("browser unload warns only while dashboard drafts are dirty", async context => {
@@ -109,14 +111,16 @@ test("browser unload warns only while dashboard drafts are dirty", async context
     state.beforeUnload(event);
     return event;
   };
+  connected.hardware.capabilities |= 128;
+  await state.tick();
   assert.equal(unload().prevented, false);
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   const dirty = unload();
   assert.equal(dirty.prevented, true);
   assert.equal(dirty.returnValue, "");
-  elements.get("#settings-clock").value = "240";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "0";
+  await handlers.get("#settings-ble:change")();
   assert.equal(unload().prevented, false);
   connected.hardware.capabilities |= 128;
   await state.tick();
@@ -131,11 +135,11 @@ test("browser unload warns only while dashboard drafts are dirty", async context
     "untested credentials are still shown as a local draft");
   assert.match(elements.get("#settings-note").textContent, /Untested Wi-Fi details are a local draft/);
   assert.equal(unload().prevented, true, "untested credentials must be protected from reload loss");
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   await handlers.get("#settings-save:click")();
   assert.equal(elements.get("#configuration-draft-warning").hidden, false,
-    "a clock-only reboot warns that an untested wireless draft will be lost");
+    "a radio-only reboot warns that an untested wireless draft will be lost");
   assert.equal(elements.get("#configuration-wireless-warning").hidden, true,
     "the saved-credentials warning is not shown for an untested draft");
   await handlers.get("#cancel-configuration:click")();
@@ -173,11 +177,11 @@ test("A focused remote radio refresh never creates a credential erase", async co
   await state.tick();
   assert.equal(elements.get("#settings-ble").value, "1");
   assert.equal(elements.get("#settings-save").disabled, true, "Configure is not a configuration edit");
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "0";
+  await handlers.get("#settings-ble:change")();
   await saveAndConfirm();
   assert.equal(wirelessSettings.length, 0);
-  assert.equal(savedSettings[0].radios, 3);
+  assert.equal(savedSettings[0].radios, 1);
 });
 
 test("Save uses recorded field drafts, not later DOM-only changes", async context => {
@@ -185,18 +189,19 @@ test("Save uses recorded field drafts, not later DOM-only changes", async contex
   connected.hardware.capabilities |= 128;
   connected.settings.radios = 1;
   await state.tick();
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
-  elements.get("#settings-clock").value = "0";
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   elements.get("#settings-wifi").value = "0";
   await saveAndConfirm();
-  assert.deepEqual(savedSettings[0], { system_clock_mhz: 80, sdcard_profile: 0, radios: 1 });
+  assert.deepEqual(savedSettings[0], { system_clock_mhz: 240, sdcard_profile: 0, radios: 3 });
 });
 
 test("Save confirmation rechecks the projected eligibility and reports the same blocking reason", async context => {
   const { state, connected, elements, handlers, savedSettings, wirelessSettings } = await appFixture(context);
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  connected.hardware.capabilities |= 128;
+  await state.tick();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   await handlers.get("#settings-save:click")();
   connected.storage_stale = true;
   await state.tick();
@@ -214,26 +219,29 @@ test("Save requires renewed confirmation when remote settings change the reviewe
   connected.hardware.capabilities |= 128;
   connected.settings.radios = 1;
   await state.tick();
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   await handlers.get("#settings-save:click")();
-  assert.match(elements.get("#configuration-dialog-profile").textContent, /240 MHz to 80 MHz/);
   assert.match(elements.get("#configuration-dialog-wireless").textContent,
-    /Wi-Fi radio: unchanged; Bluetooth radio: unchanged/);
+    /Wi-Fi radio: unchanged; Bluetooth radio: Disabled to Enabled/);
   assert.match(elements.get("#configuration-dialog-wireless").textContent,
     /Wi-Fi credentials: unchanged/);
   assert.equal(elements.get("#configuration-wireless-row").hidden, false);
   assert.equal(elements.get("#configuration-wireless-warning").hidden, true);
-  connected.settings.radios = 3;
-  state.wirelessStatus = { ble_enabled: true, ble_key_configured: true };
+  connected.settings.radios = 0;
+  state.wirelessStatus = { wifi_enabled: false };
   await state.tick();
   await handlers.get("#confirm-configuration:click")();
   assert.equal(savedSettings.length, 0);
-  assert.match(elements.get("#settings-note").textContent, /changed.*confirm again/);
+  assert.match(elements.get("#settings-note").textContent, /Wireless configuration changed/);
+  await handlers.get("#wireless-discard:click")();
+  await state.tick();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   await handlers.get("#settings-save:click")();
-  assert.match(elements.get("#configuration-dialog-wireless").textContent, /Bluetooth radio: unchanged/);
+  assert.match(elements.get("#configuration-dialog-wireless").textContent, /Bluetooth radio: Disabled to Enabled/);
   await handlers.get("#confirm-configuration:click")();
-  assert.deepEqual(savedSettings[0], { system_clock_mhz: 80, sdcard_profile: 0, radios: 3 });
+  assert.deepEqual(savedSettings[0], { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 });
 });
 
 test("clearing the only tested network restores disabled Wi-Fi and preserves other drafts", async context => {
@@ -242,8 +250,8 @@ test("clearing the only tested network restores disabled Wi-Fi and preserves oth
   connected.hardware.capabilities |= 128;
   state.wirelessStatus = { ssid: "", wifi_enabled: false };
   await state.tick();
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   configureRadio("wifi");
   elements.get("#wifi-ssid").value = "temporary-network";
   await handlers.get("#wifi-ssid:input")();
@@ -256,10 +264,10 @@ test("clearing the only tested network restores disabled Wi-Fi and preserves oth
   await handlers.get("#wifi-cancel:click")();
   for (let poll = 0; poll < 3; poll++) await state.tick();
   assert.equal(elements.get("#settings-wifi").value, "0");
-  assert.equal(elements.get("#settings-clock").value, "80");
+  assert.equal(elements.get("#settings-ble").value, "1");
   await saveAndConfirm();
   assert.equal(wirelessSettings.length, 0);
-  assert.deepEqual(savedSettings[0], { system_clock_mhz: 80, sdcard_profile: 0, radios: 0 });
+  assert.deepEqual(savedSettings[0], { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 });
 });
 
 test("late fixture test replies and cancellation cannot stage credentials on another board", async context => {
@@ -320,7 +328,7 @@ test("Save confirmation identity includes radio edits but ignores repeated obser
   }
 });
 
-test("local wireless discard waits for cleanup and fresh status without losing clock drafts", async context => {
+test("local wireless discard waits for cleanup and fresh status", async context => {
   for (const staged of [false, true]) {
     await context.test(staged ? "tested pair" : "radio draft", async context => {
       const { state, connected, handlers, elements, configureRadio, savedSettings, wirelessSettings, saveAndConfirm } =
@@ -328,8 +336,6 @@ test("local wireless discard waits for cleanup and fresh status without losing c
       connected.hardware.capabilities |= 128;
       connected.settings.radios = 1;
       await state.tick();
-      elements.get("#settings-clock").value = "80";
-      await handlers.get("#settings-clock:change")();
       if (staged) {
         configureRadio("wifi");
         elements.get("#wifi-ssid").value = "temporary-network";
@@ -364,10 +370,10 @@ test("local wireless discard waits for cleanup and fresh status without losing c
       assert.equal(elements.get("#wireless-discard").hidden, true);
       state.wirelessReadFails = false;
       await state.tick();
-      assert.equal(elements.get("#settings-clock").value, "80");
-      await saveAndConfirm();
+      assert.equal(elements.get("#settings-ble").value, "0");
+      assert.equal(elements.get("#settings-save").disabled, true);
       assert.equal(wirelessSettings.length, 0);
-      assert.deepEqual(savedSettings[0], { system_clock_mhz: 80, sdcard_profile: 0, radios: 1 });
+      assert.equal(savedSettings.length, 0);
     });
   }
 });
@@ -432,25 +438,21 @@ test("Bluetooth can be enabled without a legacy key", async context => {
   assert.equal(savedSettings[0].radios & 2, 2);
 });
 
-test("clock drafts refresh untouched radios without manufacturing credential erasure", async context => {
+test("remote radio updates do not manufacture credential erasure", async context => {
   const { state, connected, elements, handlers, saveAndConfirm, savedSettings, wirelessSettings } =
     await appFixture(context);
   connected.hardware.capabilities |= 128;
   connected.settings.radios = 1;
   state.wirelessStatus = { ssid_hex: "7361766564", ble_enabled: false, ble_key_configured: false };
   await state.tick();
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
   connected.settings.radios = 3;
   state.wirelessStatus = { ssid_hex: "7361766564", ble_enabled: true, ble_key_configured: true };
   await state.tick();
   await state.tick();
   assert.equal(elements.get("#settings-ble").value, "1", "untouched radios follow the accepted baseline");
-  assert.equal(elements.get("#settings-clock").value, "80");
-  assert.equal(elements.get("#settings-save").disabled, false);
-  await saveAndConfirm();
+  assert.equal(elements.get("#settings-save").disabled, true);
   assert.equal(wirelessSettings.length, 0, "an unrelated edit cannot stage or erase credentials");
-  assert.deepEqual(savedSettings, [{ system_clock_mhz: 80, sdcard_profile: 0, radios: 3 }]);
+  assert.deepEqual(savedSettings, []);
 });
 
 test("local re-rendering cannot synchronize editable values or manufacture radio edit intent", async context => {
@@ -460,17 +462,15 @@ test("local re-rendering cannot synchronize editable values or manufacture radio
   connected.settings.radios = 1;
   await state.tick();
   elements.get("#settings-wifi").value = "0";
-  elements.get("#settings-clock").value = "240";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   assert.equal(elements.get("#settings-wifi").value, "0", "a cached re-render must not synchronize input values");
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
   await saveAndConfirm();
   assert.equal(wirelessSettings.length, 0, "DOM-only differences cannot authorize credential erasure");
-  assert.equal(savedSettings[0].radios, 1, "untouched radio bits come from accepted saved settings");
+  assert.equal(savedSettings[0].radios, 3, "untouched radio bits come from accepted saved settings");
 });
 
-test("missing first wireless status blocks radio changes but permits unrelated saves preserving saved radios",
+test("missing first wireless status blocks radio changes",
   async context => {
     const { state, connected, elements, handlers, savedSettings, wirelessSettings, saveAndConfirm } =
       await appFixture(context);
@@ -480,11 +480,8 @@ test("missing first wireless status blocks radio changes but permits unrelated s
     await state.tick();
     assert.equal(elements.get("#settings-wifi").disabled, true);
     assert.match(elements.get("#settings-note").textContent, /Waiting for fresh wireless configuration/);
-    elements.get("#settings-clock").value = "80";
-    await handlers.get("#settings-clock:change")();
-    await saveAndConfirm();
-    assert.equal(savedSettings.length, 1);
-    assert.equal(savedSettings[0].radios, 1);
+    assert.equal(elements.get("#settings-save").disabled, true);
+    assert.equal(savedSettings.length, 0);
     assert.equal(wirelessSettings.length, 0);
   });
 
@@ -762,7 +759,6 @@ test("lost reboot delivery waits for the originating board's disconnect without 
       await switchBoard("board-b");
       assert.equal(elements.get("#board-model").textContent, "ESP32-S3-DevKitC-1");
       assert.equal(elements.get("#board-mcu").textContent, "ESP32-S3");
-      assert.equal(elements.get("#settings-clock").value, "160");
       assert.equal(elements.get("#reboot-control").disabled, false);
       boardStatuses.get("board-b").connected = false;
       await state.tick();
@@ -1022,8 +1018,8 @@ test("a fresh uptime reset settles an acknowledged reboot missed while the dashb
   await state.tick();
   await settle();
 
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   configureRadio("wifi");
   elements.get("#wifi-ssid").value = "temporary-network";
   await handlers.get("#wifi-ssid:input")();
@@ -1033,7 +1029,7 @@ test("a fresh uptime reset settles an acknowledged reboot missed while the dashb
   await handlers.get("#reboot-control:click")();
   await handlers.get("#confirm-reboot:click")();
   assert.equal(elements.get("#reboot-control").disabled, true);
-  assert.equal(elements.get("#settings-clock").disabled, true);
+  assert.equal(elements.get("#settings-ble").disabled, true);
 
   globalThis.document.hidden = true;
   connected.connected = false;
@@ -1049,8 +1045,8 @@ test("a fresh uptime reset settles an acknowledged reboot missed while the dashb
   await handlers.get("document:visibilitychange")();
   assert.equal(elements.get("#connection-label").textContent, "Connected");
   assert.equal(elements.get("#reboot-control").disabled, false);
-  assert.equal(elements.get("#settings-clock").disabled, false);
-  assert.equal(elements.get("#settings-clock").value, "240", "reboot settlement discards the clock draft");
+  assert.equal(elements.get("#settings-ble").disabled, false);
+  assert.equal(elements.get("#settings-ble").value, "0", "reboot settlement discards the radio draft");
   assert.equal(elements.get("#settings-save").disabled, true, "discarded drafts no longer block Save");
   assert.doesNotMatch(elements.get("#wireless-summary").textContent, /temporary-network/,
     "reboot settlement discards the tested Wi-Fi candidate");
@@ -1082,8 +1078,8 @@ test("acknowledged rebooting operations remain gated across old polls and board 
       await state.tick();
       await settle();
       if (operation === "save") {
-        elements.get("#settings-clock").value = "80";
-        await handlers.get("#settings-clock:change")();
+        elements.get("#settings-ble").value = "1";
+        await handlers.get("#settings-ble:change")();
         await saveAndConfirm();
       } else if (operation === "resync") {
         connected.command_outcome_uncertain = true;
@@ -1118,9 +1114,11 @@ test("acknowledged rebooting operations remain gated across old polls and board 
 
 test("successful save readback mismatch stays unresolved and does not replay", async context => {
   const { state, handlers, elements, savedSettings, saveAndConfirm, switchBoard, connected } = await appFixture(context);
+  connected.hardware.capabilities |= 128;
+  await state.tick();
   state.readbackMismatch = true;
-  elements.get("#settings-clock").value = "80";
-  await handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  await handlers.get("#settings-ble:change")();
   await saveAndConfirm();
   await settle();
   assert.match(elements.get("#settings-note").textContent, /outcome is uncertain/);
@@ -1144,14 +1142,16 @@ test("malformed mutation success bodies are unresolved, not safe retry signals",
     for (const invalid of ["json", "shape"]) {
       await context.test(`${mutation}: ${invalid}`, async context => {
         const fixture = await appFixture(context);
-        const { state, handlers, elements, requestedUrls } = fixture;
+        const { state, connected, handlers, elements, requestedUrls } = fixture;
+        connected.hardware.capabilities |= 128;
+        await state.tick();
         state.responses.set(`/api/${mutation}`, () => invalid === "json"
           ? { ok: true, status: 200, json: async () => { throw new SyntaxError("bad JSON"); } }
           : reply({ ok: false }));
         const execute = async () => {
           if (mutation === "settings") {
-            elements.get("#settings-clock").value = "80";
-            await handlers.get("#settings-clock:change")();
+            elements.get("#settings-ble").value = "1";
+            await handlers.get("#settings-ble:change")();
             await fixture.saveAndConfirm();
           }
           if (mutation === "reboot") {

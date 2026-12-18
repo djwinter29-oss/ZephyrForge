@@ -54,7 +54,7 @@ public sealed class DashboardApplicationTests
         foreach (var chunked in new[] { false, true })
         foreach (var (route, json, size) in new[]
         {
-            ("/api/settings", "{\"system_clock_mhz\":240,\"sdcard_profile\":0,\"radios\":0}", 4097)
+            ("/api/settings", "{\"system_clock_mhz\":0,\"sdcard_profile\":0,\"radios\":0}", 4097)
         })
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, route + "?board=a")
@@ -68,7 +68,7 @@ public sealed class DashboardApplicationTests
         }
         Assert.Equal(0, boards.Lookups);
         using var valid = new StringContent(
-            "{\"system_clock_mhz\":240,\"sdcard_profile\":0,\"radios\":0}".PadRight(4096),
+            "{\"system_clock_mhz\":0,\"sdcard_profile\":0,\"radios\":0}".PadRight(4096),
             Encoding.UTF8, "application/json");
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/settings?board=a", valid)).StatusCode);
         Assert.Equal(1, boards.Lookups);

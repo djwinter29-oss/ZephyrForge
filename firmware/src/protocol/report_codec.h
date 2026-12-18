@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "protocol/management_protocol.h"
+#include "platform/settings.h"
 
 /** Feature 1 identity payload source. */
 typedef struct {
@@ -34,8 +35,7 @@ typedef struct {
 
 /** Saved configuration and hardware pin allocation. */
 typedef struct {
-	uint16_t stored_clock_mhz; /**< Next-boot clock profile in MHz; zero selects the build default. */
-	uint8_t stored_radios; /**< Saved ZF_WIRELESS_* bits, limited to radios built into this image. */
+	uint8_t stored_radios; /**< Cached ZF_WIRELESS_* bits, limited to radios built into this image. */
 	uint8_t monitor_uart_index; /**< Console UART controller index, sampled from devicetree; 255 when unnamed. */
 	uint8_t monitor_uart_tx_gpio; /**< Console TX pin from the chosen console's devicetree pinctrl. */
 	uint8_t monitor_uart_rx_gpio; /**< Console RX pin from the chosen console's devicetree pinctrl. */
@@ -116,8 +116,6 @@ typedef struct {
 void zf_report_encode_identity(const zf_identity_t *identity, uint8_t out[ZF_IDENTITY_SIZE]);
 /** Encode the boot memory inventory; unavailable components have zero wire values. */
 void zf_report_encode_memory(const zf_memory_inventory_t *memory, uint8_t out[ZF_MEMORY_SIZE]);
-/** Encode the boot settings source using the ZF_SETTINGS_HEALTH_* values. */
-void zf_report_encode_settings_health(uint8_t source, uint8_t out[ZF_SETTINGS_HEALTH_SIZE]);
 /** Encode Feature 2 from a saved-configuration snapshot. */
 void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SIZE]);
 /** Encode Feature 3 from a telemetry snapshot. */

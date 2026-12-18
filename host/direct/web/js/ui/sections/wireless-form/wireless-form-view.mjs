@@ -66,7 +66,8 @@ export function renderWirelessForm({
       ? "Reconnect the board before retrying." : "Use Retry clearing test before continuing."}`
     : available && !persistent ? "Wi-Fi scans and tests are temporary; settings saving and Bluetooth are unavailable."
     : available ? saveBlockReason ?? (select("direct-settings-wifi").value === "1" && wifiStage?.use_tested_wifi
-      ? `Wi-Fi “${wifiStage.ssid}” tested; expires in ${remainingSeconds}s.` : "") : "";
+      ? wifiStage.remaining_seconds === null ? `Wi-Fi “${wifiStage.ssid}” tested and ready to save.`
+        : `Wi-Fi “${wifiStage.ssid}” tested; expires in ${remainingSeconds}s.` : "") : "";
   setText({ "direct-wireless-summary": summaryText });
   summary.hidden = !summaryText;
 }

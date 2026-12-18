@@ -7,9 +7,9 @@ disabled=()
 enabled=()
 benchmark_chunk_size=""
 ssh_authorized_key=""
-module_names=(wifi bluetooth ssh-shell uart-shell cpu-load temperature settings-save usb-msc benchmark led)
+module_names=(wifi bluetooth ssh-shell uart-shell cpu-load temperature usb-msc benchmark led)
 module_symbols=(
-	WIFI BLUETOOTH SSH_SHELL UART_SHELL CPU_LOAD TEMPERATURE SETTINGS_SAVE
+	WIFI BLUETOOTH SSH_SHELL UART_SHELL CPU_LOAD TEMPERATURE
 	USB_MSC STORAGE_BENCHMARK LED
 )
 
@@ -79,7 +79,7 @@ while (($#)); do
 				'       [--ssh-authorized-key PEM_FILE] (requires --with ssh-shell)' \
 				'       Boards: esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
 				'       Modules: wifi bluetooth ssh-shell uart-shell cpu-load temperature' \
-				'               settings-save usb-msc benchmark led'
+				'               usb-msc benchmark led'
 			exit 0 ;;
 		*) printf 'Error: unknown argument: %s\n' "$1" >&2; exit 1 ;;
 	esac

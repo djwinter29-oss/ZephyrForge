@@ -12,6 +12,7 @@ from zephyrforge.reports import (
     InvalidRequest,
     ProtocolError,
     build_control_command_report,
+    parse_control_result_report,
     parse_status_report,
 )
 from zephyrforge.reports.common import BoardConflict
@@ -47,19 +48,19 @@ class HidEnumerationTests(unittest.TestCase):
 
 
 class HidDeviceTests(unittest.TestCase):
-    def test_settings_health_is_read_only_when_advertised(self):
+    def test_failed_save_without_reboot_warns_cache_may_differ_from_flash(self):
+        result = parse_control_result_report(control_result(opcode=5, status=6, error=6))
+        with self.assertRaisesRegex(BoardConflict, "Flash may differ from the cache; reboot"):
+            ZephyrForgeHid.require_completed(result)
+
+    def test_legacy_settings_health_advertisement_is_ignored(self):
         client = self.connection()
         client._expected_serial_number = None
         report = bytearray(identity_report())
         report[17] = 2
-        client._device.feature_reports = {1: [report], 14: [bytes((14, 1, 3))]}
-        self.assertEqual("read_error", client.read_info()["boot_settings_source"])
-        client._device.feature_reports = {1: [identity_report()]}
-        self.assertIsNone(client.read_info()["boot_settings_source"])
+        client._device.feature_reports = {1: [report]}
+        self.assertTrue(client.read_info()["supported"])
         self.assertEqual((1, 27), client._device.last_get)
-        client._device.feature_reports = {1: [report], 14: [bytes((14, 1, 5))]}
-        with self.assertRaises(ProtocolError):
-            client.read_info()
 
     def test_identity_reads_only_advertised_memory_inventory_and_rejects_bad_reports(self):
         client = self.connection()
@@ -285,7 +286,7 @@ class HidDeviceTests(unittest.TestCase):
             client = ZephyrForgeHid()
         self.assertIsNone(client.configuration)
         self.assertIsNone(client._tested_generation)
-        self.assertIsNone(client._tested_at)
+        self.assertIsNone(client._tested_id)
 
     def test_capability_gate_reuses_cached_identity(self):
         client = self.connection()
@@ -297,9 +298,9 @@ class HidDeviceTests(unittest.TestCase):
     def test_forced_save_and_removed_feature_methods_are_unavailable(self):
         client = self.connection()
         with self.assertRaises(TypeError):
-            client.set_settings({"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0}, force=True)
+            client.set_settings({"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0}, force=True)
         with self.assertRaises(InvalidRequest):
-            client.set_settings({"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0,
+            client.set_settings({"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0,
                                  "tcp_cli_enabled": True})
         for name in ("set_led", "set_self_test", "tcp_cli_auth_proof", "_reopen_for_result"):
             self.assertFalse(hasattr(client, name), name)
@@ -315,14 +316,14 @@ class HidDeviceTests(unittest.TestCase):
         client._device.feature_reports[2] = [bytes(config)]
         client._device.feature_reports[20] = [control_result(opcode=3)]
         self.assertEqual(client.set_msc(True)["status"], "completed")
-        self.assertEqual(client._device.sent, [bytes([20, 1, 1, 3, 0, 1]) + bytes(63)])
+        self.assertEqual(client._device.sent, [bytes([20, 2, 1, 3, 0, 1]) + bytes(63)])
         for enabled, confirmation in ((False, False), (1, False), (False, 1)):
             with self.subTest(enabled=enabled, confirmation=confirmation), self.assertRaises(ValueError):
                 client.set_msc(enabled, confirmation)
         self.assertEqual(len(client._device.sent), 1)
         client._device.feature_reports[20] = [control_result(opcode=3, transaction=2)]
         client.set_msc(False, True)
-        self.assertEqual(client._device.sent[1], bytes([20, 1, 2, 3, 1]) + bytes(64))
+        self.assertEqual(client._device.sent[1], bytes([20, 2, 2, 3, 1]) + bytes(64))
 
     def test_msc_rejects_board_flag_without_runtime_capability(self):
         client = self.connection()
@@ -347,14 +348,14 @@ class HidDeviceTests(unittest.TestCase):
         self.assertEqual(client._device.sent, [build_control_command_report(1, 2, flags=1)])
         self.assertEqual(client._device.last_get, (20, CONTROL_FEATURE_SIZE))
 
-    def test_settings_save_uses_one_command_and_verified_result_without_configuration_read(self):
+    def test_settings_save_uses_one_command_and_no_post_save_configuration_read(self):
         client = self.connection()
         client._device.feature_reports[20] = [control_result(opcode=5)]
         client._device.feature_reports[2] = [configuration()]
-        settings = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0}
+        settings = {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0}
         self.assertEqual(client.set_settings(settings), {**settings, "tcp_cli_enabled": False})
-        self.assertEqual(client._device.sent, [build_control_command_report(1, 5, arguments=bytes((240, 0, 0, 0)))])
-        self.assertEqual(client._device.feature_reports[2], [configuration()])
+        self.assertEqual(client._device.sent, [bytes((20, 2, 1, 5, 0)) + bytes(64)])
+        self.assertEqual(client._device.feature_reports[2], [])
         self.assertEqual(client._device.last_get, (20, 69))
 
     def test_unavailable_capability_blocks_control_write(self):
@@ -365,7 +366,7 @@ class HidDeviceTests(unittest.TestCase):
         self.assertEqual(client._device.sent, [])
         client.identity["capabilities"] = 0x0A
         with self.assertRaisesRegex(RuntimeError, "persistent settings"):
-            client.set_settings({"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0})
+            client.set_settings({"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0})
         client.identity["capabilities"] = 0x96 & ~128
         with self.assertRaisesRegex(RuntimeError, "Wireless"):
             client.cancel_wireless_test()
@@ -378,7 +379,7 @@ class HidDeviceTests(unittest.TestCase):
             lambda: client.set_settings({"system_clock_mhz": 100, "sdcard_profile": 0, "radios": 0}),
             lambda: client.set_settings({"system_clock_mhz": 150, "sdcard_profile": 0}),
             lambda: client.set_settings({"system_clock_mhz": 200, "sdcard_profile": 0, "radios": 0}),
-            lambda: client.set_settings({"system_clock_mhz": 240, "sdcard_profile": 1, "radios": 0}),
+            lambda: client.set_settings({"system_clock_mhz": 0, "sdcard_profile": 1, "radios": 0}),
             lambda: client.test_wireless("LabNet", "short"),
             lambda: client.set_wireless({"wifi_enabled": True}),
         ):

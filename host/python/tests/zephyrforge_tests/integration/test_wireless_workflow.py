@@ -18,10 +18,43 @@ from zephyrforge.reports import (
     ProtocolError, parse_control_result_report, parse_wireless_status_report,
     validate_wireless_configuration,
 )
+from zephyrforge.reports.common import BoardConflict
 
 class WirelessWorkflowTests(unittest.TestCase):
     def client(self, reports=()):
         return make_wireless_client(reports)
+
+    def test_variable_bluetooth_credential_save_confirms_derived_state(self):
+        board = {**BOARD, "system_clock_mhz": 0}
+        request = settings(board=board, ble_key="00")
+        del request["ssid"]
+        client = self.client([status(), result(8), status(flags=0x43),
+                              result(5, 2, data=bytes((0, 0, 0, 3, 4)))])
+
+        response = client.set_wireless(request)
+        self.assertTrue(response["ble_key_configured"])
+        commands = [bytes(call.args[0]) for call in client._device.send_feature_report.call_args_list]
+        self.assertEqual(commands[0][3:7], bytes((8, 0, 1, 0)))
+        self.assertEqual(commands[1][3:5], bytes((5, 0)))
+        self.assertEqual(commands[1][5:], bytes(64))
+        self.assertFalse(client.command_uncertain)
+
+    def test_save_rejects_radio_credential_mismatch_before_staging(self):
+        request = settings(board={**BOARD, "system_clock_mhz": 0, "radios": 1}, ble_enabled=False)
+        client = self.client([status()])
+        with self.assertRaisesRegex(ValueError, "credentials"):
+            client.set_wireless(request)
+        client._device.send_feature_report.assert_not_called()
+
+    def test_save_confirmation_mismatch_preserves_uncertain_state(self):
+        request = settings(board={**BOARD, "system_clock_mhz": 0}, ble_key="00")
+        del request["ssid"]
+        client = self.client([status(), result(8), status(flags=0x43),
+                              result(5, 2, data=bytes((0, 0, 0, 1, 4)))])
+        with self.assertRaises(ProtocolError):
+            client.set_wireless(request)
+        self.assertTrue(client.command_uncertain)
+        self.assertEqual(client.uncertain_command, (2, 5))
 
     def test_test_workflow_wrap_and_independent_generations(self):
         client = self.client([
@@ -39,7 +72,7 @@ class WirelessWorkflowTests(unittest.TestCase):
         self.assertEqual(commands[0][6:11], b"ESP\0\xff")
         self.assertRegex(tested["test_id"], r"^[0-9a-f]{32}$")
         self.assertEqual(tested, {"ipv4": "192.168.1.2", "detail": 0, "phase": "", "test_id": client._tested_id,
-                                  "test_generation": 1, "remaining_seconds": 600})
+                                  "test_generation": 1, "remaining_seconds": None})
         self.assertEqual(poll.call_count, 3)
         sleep.assert_called_with(0.5)
         self.assertFalse(client._command_uncertain)
@@ -65,35 +98,35 @@ class WirelessWorkflowTests(unittest.TestCase):
             client.scan_wireless()
         self.assertFalse(client.command_uncertain)
 
-    def test_test_failure_expiry_and_generation_mismatch(self):
+    def test_test_failure_and_unverified_or_mismatched_generation(self):
         for final, error in ((status(wifi=6, test=1, flags=0x33, detail=3), RuntimeError),
                              (status(wifi=4, test=2, flags=0x33), ValueError)):
             client = self.client([status(), result(6), result(7, 2), result(9, 3), final])
             with self.assertRaises(error):
                 client.test_wireless("new", "secret12")
             self.assertEqual(client.command_uncertain, error is ValueError)
-        client = self.client([status(staged=8)])
-        with self.assertRaisesRegex(RuntimeError, "expired"):
+        client = self.client([status(wifi=5, flags=0x33, test=9)])
+        with self.assertRaises(BoardConflict):
             client._tested_id, client._tested_generation = "a" * 32, 9
             client.set_wireless(settings(use_tested_wifi=True, test_id="a" * 32, test_generation=9))
         client._device.send_feature_report.assert_not_called()
 
     def test_tested_save_never_restages_pair_or_reads_after_save(self):
         candidate = status(wifi=5, flags=0xB3, test=9)
-        saved = bytes((240, 0, 0, 3, 3))
+        saved = bytes((0, 0, 0, 3, 3))
         client = self.client([candidate, candidate, result(5, data=saved)])
         client._tested_id, client._tested_generation = "a" * 32, 9
         response = client.set_wireless(settings(use_tested_wifi=True, test_id="a" * 32, test_generation=9))
         sent = client._device.send_feature_report.call_args_list
         self.assertEqual(len(sent), 1)
-        self.assertEqual(sent[0].args[0][3:5], [5, 2])
+        self.assertEqual(sent[0].args[0][3:5], [5, 0])
         self.assertEqual(response["settings"], BOARD)
         self.assertEqual(response["ssid_hex"], "ESP網".encode().hex())
         self.assertTrue(response["stale"])
         self.assertEqual(client._device.get_feature_report.call_count, 3)
         client = self.client([candidate])
         client._tested_id, client._tested_generation = "a" * 32, 9
-        with self.assertRaisesRegex(RuntimeError, "exact staged"):
+        with self.assertRaises(BoardConflict):
             client.set_wireless(settings(use_tested_wifi=True, ssid="different", test_id="a" * 32, test_generation=9))
         client._device.send_feature_report.assert_not_called()
 
@@ -139,7 +172,7 @@ class WirelessWorkflowTests(unittest.TestCase):
             staged = status(wifi=5, flags=0xF3, test=10 if replaced else 9)
             reports = [candidate, result(8), staged]
             if not replaced:
-                reports.append(result(5, 2, data=bytes((240, 0, 0, 3, 7))))
+                reports.append(result(5, 2, data=bytes((0, 0, 0, 3, 7))))
             client = self.client(reports)
             client._tested_id, client._tested_generation = "a" * 32, 9
             request = settings(use_tested_wifi=True, test_id="a" * 32, test_generation=9, ble_key="ab" * 32)
@@ -165,7 +198,7 @@ class WirelessWorkflowTests(unittest.TestCase):
         monitor._snapshot["wireless"] = {"ssid": "previous-candidate", "test_generation": 1}
         def tested(*args, **kwargs):
             self.assertIsNone(monitor.snapshot()["wireless"], "invalidate before the test writes or returns")
-            return {"test_generation": 2, "remaining_seconds": 600, "test_id": "a" * 32}
+            return {"test_generation": 2, "remaining_seconds": None, "test_id": "a" * 32}
         client.test_wireless.side_effect = tested
         monitor.test_wireless("new-candidate", "")
         self.assertIsNone(monitor.snapshot()["wireless"])
@@ -174,44 +207,45 @@ class WirelessWorkflowTests(unittest.TestCase):
         self.assertIsNone(monitor.snapshot()["wireless"])
 
     def test_explicit_empty_ssid_owns_firmware_implicit_password_erasure(self):
-        client = self.client([status(), result(6), status(flags=0x33, ssid=b""),
-                              result(5, 2, data=bytes((240, 0, 0, 3, 3)))])
-        client.set_wireless(settings(ssid=""))
+        client = self.client([status(), result(6), status(flags=0x32, ssid=b""),
+                              result(5, 2, data=bytes((0, 0, 0, 2, 3)))])
+        client.set_wireless(settings(ssid="", wifi_enabled=False, board={**BOARD, "radios": 2}))
         self.assertEqual([call.args[0][3] for call in client._device.send_feature_report.call_args_list], [6, 5])
 
-    def test_save_rejects_expired_or_unrequested_staged_fields_before_commit(self):
+    def test_save_rejects_replaced_or_unrequested_staged_fields_before_commit(self):
         for flags in (0x03, 0x73):
             client = self.client([status(), result(8), status(flags=flags)])
             request = settings(ble_key="ab" * 32)
             request.pop("ssid")
-            with self.subTest(flags=flags), self.assertRaisesRegex(RuntimeError, "expired or were replaced"):
+            with self.subTest(flags=flags), self.assertRaises(BoardConflict):
                 client.set_wireless(request)
             self.assertEqual([call.args[0][3] for call in client._device.send_feature_report.call_args_list], [8])
 
     def test_sequential_save_stages_only_provided_fields_and_verifies_commit(self):
         staged = status(flags=0x73)
         client = self.client([status(), result(6), result(7, 2), result(8, 3), staged,
-                              result(5, 4, data=bytes((240, 0, 0, 3, 7)))])
+                              result(5, 4, data=bytes((0, 0, 0, 3, 7)))])
         response = client.set_wireless(settings(password="secret12", ble_key="ab" * 32))
         self.assertEqual(response["settings"], BOARD)
         self.assertEqual([call.args[0][3] for call in client._device.send_feature_report.call_args_list],
                          [6, 7, 8, 5])
-        client = self.client([status(), status(), result(5, data=bytes((240, 0, 0, 3, 0)))])
+        client = self.client([status(), status(), result(5, data=bytes((0, 0, 0, 3, 0)))])
         request = settings()
         request.pop("ssid")
         client.set_wireless(request)
         self.assertEqual(client._device.send_feature_report.call_count, 1)
         self.assertEqual(client._device.send_feature_report.call_args.args[0][4], 0)
-        for data in (bytes((160, 0, 0, 3, 1)), bytes((240, 0, 0, 3, 0))):
+        for data in (bytes((160, 0, 0, 3, 1)), bytes((0, 0, 0, 3, 0))):
             client = self.client([status(), result(6), status(flags=0x13), result(5, 2, data=data)])
             with self.assertRaisesRegex(ProtocolError, "differ"):
                 client.set_wireless(settings())
-            self.assertFalse(client.command_uncertain)
+            self.assertTrue(client.command_uncertain)
 
     def test_hex_save_uses_raw_ssid_and_returns_verified_saved_fields(self):
         board = {**BOARD, "tcp_cli_enabled": False, "radios": 1}
-        client = self.client([status(), result(6), result(7, 2), status(flags=0x33),
-                              result(5, 3, data=bytes((240, 0, 0, 1, 3)))])
+        client = self.client([status(flags=1), result(6), result(7, 2), status(flags=0x31),
+                              result(5, 3, data=bytes((0, 0, 0, 1, 3)))])
+        client.configuration["radios"] = 1
         request = settings(ssid="display-only", ssid_hex="4100fF", password="", ble_enabled=False,
                            tcp_cli_enabled=False, board=board)
         response = client.set_wireless(request)
@@ -228,9 +262,11 @@ class WirelessWorkflowTests(unittest.TestCase):
 
     def test_all_zero_control_key_is_present_and_only_empty_input_clears(self):
         for key, configured in (("00" * 32, True), ("", False)):
-            client = self.client([status(), result(8), status(flags=0x43, staged=0 if configured else 4),
-                                  result(5, 2, data=bytes((240, 0, 0, 3, 4)))])
-            request = settings(ble_key=key)
+            radios = 3 if configured else 1
+            client = self.client([status(), result(8),
+                                  status(flags=0x43 if configured else 0x41, staged=0 if configured else 4),
+                                  result(5, 2, data=bytes((0, 0, 0, radios, 4)))])
+            request = settings(ble_key=key, ble_enabled=configured, board={**BOARD, "radios": radios})
             request.pop("ssid")
             response = client.set_wireless(request)
             self.assertEqual(response["ble_key_configured"], configured)
@@ -241,7 +277,7 @@ class WirelessWorkflowTests(unittest.TestCase):
         client = self.client([result(10)])
         client.cancel_wireless_test()
         command = client._device.send_feature_report.call_args.args[0]
-        self.assertEqual(command[:5], [20, 1, 1, 10, 0])
+        self.assertEqual(command[:5], [20, 2, 1, 10, 0])
         self.assertEqual(command[5:], [0] * 64)
         client._device.get_feature_report.assert_called_once_with(20, 69)
 
@@ -327,7 +363,7 @@ class WirelessWorkflowTests(unittest.TestCase):
         self.assertFalse(parsed["ble_enabled"])
         self.assertFalse(parsed["tcp_cli_enabled"])
         client.read_configuration = Mock(return_value=client.configuration)
-        request = {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 1}
+        request = {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 1}
         self.assertFalse(client._complete_settings(request)["tcp_cli_enabled"])
         client.read_configuration.side_effect = OSError("no Report 2")
         self.assertFalse(client._complete_settings(request)["tcp_cli_enabled"])
@@ -535,10 +571,10 @@ class WirelessWorkflowTests(unittest.TestCase):
                 self.assertFalse(snapshot["storage_stale"])
                 self.assertEqual(snapshot["runtime"], runtime)
                 self.assertEqual(snapshot["memory"], memory)
-            return {"remaining_seconds": 600}
+            return {"remaining_seconds": None}
 
         client.test_wireless.side_effect = joining
-        self.assertEqual(monitor.test_wireless("ESP網", "secret12")["test"]["remaining_seconds"], 600)
+        self.assertIsNone(monitor.test_wireless("ESP網", "secret12")["test"]["remaining_seconds"])
         self.assertIsNone(monitor.snapshot()["wireless_phase"])
 
     def test_cancel_reaches_running_test_while_other_commands_get_busy(self):
@@ -551,7 +587,7 @@ class WirelessWorkflowTests(unittest.TestCase):
                     started.set()
                     self.assertTrue(cancel.wait(10), "never cancelled")
                     if finishes_first:
-                        return {"remaining_seconds": 600}
+                        return {"remaining_seconds": None}
                     client.cancel_wireless_test()
                     raise WirelessTestCancelled("Wi-Fi test cancelled")
 
@@ -567,7 +603,7 @@ class WirelessWorkflowTests(unittest.TestCase):
                 self.assertEqual(monitor.cancel_wireless_test(), {"cancelled": True})
                 worker.join(2)
                 self.assertFalse(worker.is_alive())
-                self.assertEqual(outcome, [600 if finishes_first else "cancelled"])
+                self.assertEqual(outcome, [None if finishes_first else "cancelled"])
                 client.cancel_wireless_test.assert_called_once_with()
                 self.assertFalse(monitor.snapshot()["command_outcome_uncertain"])
 

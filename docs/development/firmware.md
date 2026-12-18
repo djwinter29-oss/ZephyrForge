@@ -23,9 +23,9 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
 | `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
-| `src/app/`, `src/platform/` | Lifecycle and board integration |
+| `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
 | `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
-| `src/settings/`, `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
+| `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
 | `src/drivers/` | Zephyr API implementations |
 | `ztests/` | Portable, feature-gate and Zephyr `native_sim` suites |
 
@@ -33,8 +33,9 @@ Firmware LED tests live at `tests/firmware/`; opt-in firmware hardware checks li
 
 Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
 Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
-Disabled-service stubs belong in their service header. Select each module through its `CONFIG_ZF_*` symbol;
-see [optional modules](firmware-build.md#optional-modules).
+Disabled-service stubs belong in their service header unless the service is always compiled; in that case, keep
+the disabled implementations in the service source and leave declarations in the header.
+Select each module through its `CONFIG_ZF_*` symbol; see [optional modules](firmware-build.md#optional-modules).
 The Pico W random source is suitable for noncryptographic network identifiers only; authentication challenges
 must use a cryptographically secure source.
 
@@ -155,15 +156,25 @@ west build -b native_sim/native/64 firmware/ztests/native/wifi -d build/native-w
 build/native-wifi/zephyr/zephyr.exe
 west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-esp32
 build/native-wifi-esp32/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-driver-esp32 -- -DZF_TEST_WIFI_DRIVER=ON
+build/native-wifi-driver-esp32/zephyr/zephyr.exe
+west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-driver-airoc -- -DZF_TEST_WIFI_DRIVER=ON -DZF_TEST_WIFI_AIROC=ON
+build/native-wifi-driver-airoc/zephyr/zephyr.exe
 west build -b native_sim/native/64 firmware/ztests/native/wifi-recovery -d build/native-wifi-recovery
 build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 
 - The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
-  and scan completion during queue overflow.
-- The ESP32-style suite checks disconnect reconciliation and paced retries after a failed status observation.
-- The recovery suite checks explicit cleanup after AIROC interface-down, including queue overflow, and fences
-  saved-network joins while a timed-out scan still owns the driver.
+  delayed interface loss from a previous connection, queued versus dispatched scan timeouts, scan completion
+  during queue overflow, and wakeup-driven dispatch after a request becomes idle.
+- The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
+  query-failure guards, scan progress during verification retries, and prompt connect-failure and link-loss reports.
+- The driver-event suites check that AIROC uses synchronous join and leave results, ignores delayed duplicates
+  and waits for DHCP before verifying a join. ESP32 checks cover asynchronous join failures, known disconnect
+  reasons, and conservative handling of errors, unknown reasons and incomplete status data.
+- The recovery suite checks AIROC cleanup after interface loss, including queue overflow, join failures with
+  concurrent or delayed interface-down notifications, and late disconnect errors. Cleanup excludes joins and scans
+  without advancing either generation. A dispatched scan blocks saved-network joins until the driver releases it.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
 
@@ -173,14 +184,18 @@ Use [firmware builds](firmware-build.md) for target commands and generated-confi
 compile every target driver. Pico builds also regenerate the SD PIO header with the manifest-selected assembler
 and compare it with the checked-in output, ignoring only the assembler version banner.
 
-Run the LED startup test without hardware:
+Run the firmware boundary tests without hardware:
 
 ```sh
 python -m unittest discover -s tests/firmware -v
 ```
 
-[Host Validation](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites separately
-from the reusable [target builds](../../.github/workflows/firmware-build.yml).
+With `ZEPHYR_BASE` set to an initialized workspace, these include negative builds for read-only settings-partition
+overlaps.
+
+[Host and firmware tests](../../.github/workflows/host-validation.yml) runs the portable and native runtime suites
+and optional-feature compile/link tests. The reusable [target builds](../../.github/workflows/firmware-build.yml)
+produce the standard board and storage images.
 
 ## Target qualification
 

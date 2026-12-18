@@ -6,6 +6,8 @@ import { identity, config, result, storage, telemetry, emit } from "../support/f
 // A fake WebHID board installed before the production entry point reads navigator.hid.
 const requests = [];
 const sent = [];
+let ssid = new TextEncoder().encode("browser-check");
+let stagedMask = 0;
 const device = new EventTarget();
 Object.assign(device, {
   vendorId: 0xcafe, productId: 0x4021, productName: "ZephyrForge",
@@ -15,18 +17,27 @@ Object.assign(device, {
   async sendFeatureReport(id, report) {
     sent.push([id, ...(ArrayBuffer.isView(report)
       ? new Uint8Array(report.buffer, report.byteOffset, report.byteLength) : new Uint8Array(report))]);
+    const request = sent.at(-1);
+    if (request[3] === 6) {
+      ssid = Uint8Array.from(request.slice(6, 6 + request[5]));
+      stagedMask = ssid.length ? 1 : 3;
+    }
   },
   async receiveFeatureReport(id) {
     if (id === 1) return new DataView(identity().buffer);
-    if (id === 2) return new DataView(config().buffer);
+    if (id === 2) return new DataView(config(ssid.length ? 1 : 0).buffer);
     if (id === 12) {
       const status = new Uint8Array(48);
-      status[0] = 1;
+      status[0] = 2;
+      status[4] = (ssid.length ? 1 : 0) | stagedMask << 4;
+      status[9] = ssid.length;
+      status.set(ssid, 10);
+      if (!ssid.length && stagedMask) status[47] = 3;
       return new DataView(status.buffer);
     }
     const request = sent.at(-1);
     const reply = result(request[2], request[3]);
-    if (request[3] === 5) reply.set(request.slice(5, 9), 5);
+    if (request[3] === 5) reply.set([0, 0, 0, ssid.length ? 1 : 0, stagedMask], 5);
     return new DataView(reply.buffer);
   },
 });

@@ -22,7 +22,7 @@ const char *zf_board_serial(void);
 void zf_board_identity_snapshot(zf_identity_t *out);
 /** Copy the immutable boot-sampled flash and PSRAM inventory. */
 void zf_board_memory_snapshot(zf_memory_inventory_t *out);
-/** Copy reset cause and configured pins; saved clock and radio policy are supplied by management. */
+/** Copy reset cause and configured pins; saved radio policy is supplied by management. */
 void zf_board_config_snapshot(zf_config_t *out);
 
 /** Queue a reset after ZF_REBOOT_DELAY_MS; returns zero or a negative errno. */

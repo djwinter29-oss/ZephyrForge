@@ -34,7 +34,7 @@ ZTEST(report_codec, test_identity_layout)
 		.ram_reserved_bytes = 0x01020304,
 	};
 	uint8_t expected[ZF_IDENTITY_SIZE] = {1, 0x03, 0x00, 0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5, 0, 0, 0, 2, 1,
-						    3, 1, 3, 0x97, 0x00, 0x00, 0x08, 0x00, 0x04, 0x03, 0x02, 0x01};
+						    3, 1, 1, 0x97, 0x00, 0x00, 0x08, 0x00, 0x04, 0x03, 0x02, 0x01};
 	uint8_t out[ZF_IDENTITY_SIZE];
 
 	zf_report_encode_identity(&identity, out);
@@ -60,10 +60,10 @@ ZTEST(report_codec, test_memory_inventory_layout_and_unavailable_components)
 
 ZTEST(report_codec, test_config_layout_reflects_saved_radios)
 {
-	zf_config_t config = {.stored_clock_mhz = 240, .stored_radios = 0x03, .monitor_uart_tx_gpio = 43,
+	zf_config_t config = {.stored_radios = 0x03, .monitor_uart_tx_gpio = 43,
 			      .monitor_uart_rx_gpio = 44, .reset_cause = 3,
 			      .storage_gpios = {12, 11, 13, 14, 15, 10}};
-	const uint8_t expected[ZF_CONFIG_SIZE] = {1, 240, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x1C, 3, 255, 255};
+	const uint8_t expected[ZF_CONFIG_SIZE] = {1, 0, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x1C, 3, 255, 255};
 	uint8_t out[ZF_CONFIG_SIZE];
 
 	zf_report_encode_config(&config, out);

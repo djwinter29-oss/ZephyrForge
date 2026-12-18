@@ -1,5 +1,6 @@
 #include <zephyr/ztest.h>
 #include <zephyr/fff.h>
+#include <errno.h>
 #include "management/report_builder.h"
 #include "protocol/report_codec.h"
 #include "app/capabilities.h"
@@ -8,7 +9,7 @@
 #include "platform/board.h"
 #include "platform/led.h"
 #include "app/runtime.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "storage/storage.h"
 #include "management/telemetry.h"
 #include "transport/usb_device.h"
@@ -21,15 +22,13 @@ FAKE_VOID_FUNC(zf_board_config_snapshot, zf_config_t *);
 FAKE_VOID_FUNC(zf_board_memory_snapshot, zf_memory_inventory_t *);
 FAKE_VOID_FUNC(zf_app_lock);
 FAKE_VOID_FUNC(zf_app_unlock);
-FAKE_VALUE_FUNC(zf_sysclk_profile_t, zf_settings_sysclk);
-FAKE_VALUE_FUNC(zf_settings_source_t, zf_settings_boot_source);
-FAKE_VALUE_FUNC(uint8_t, zf_settings_radios);
-FAKE_VALUE_FUNC(bool, zf_settings_ble_key_configured);
+FAKE_VALUE_FUNC(int, zf_settings_read_wifi, uint8_t *, uint8_t *, char *, uint8_t *);
+FAKE_VALUE_FUNC(int, zf_settings_read_ble_key, uint8_t *, uint8_t *);
 FAKE_VOID_FUNC(zf_led_status, uint8_t *, bool *);
 FAKE_VALUE_FUNC(bool, zf_usb_device_configured);
 FAKE_VOID_FUNC(zf_telemetry_report, uint8_t, bool, bool, uint8_t, uint8_t *);
-FAKE_VOID_FUNC(zf_control_staging_status, uint8_t *, uint8_t *);
-FAKE_VALUE_FUNC(bool, zf_wifi_status, zf_wireless_t *);
+FAKE_VALUE_FUNC(int, zf_control_staging_status, uint8_t *, uint8_t *);
+FAKE_VALUE_FUNC(int, zf_wifi_status, zf_wireless_t *);
 #if IS_ENABLED(CONFIG_ZF_STORAGE)
 FAKE_VOID_FUNC(zf_storage_report, uint8_t, uint8_t *);
 static bool msc_available;
@@ -47,6 +46,28 @@ static unsigned expected_calls;
 static zf_identity_t hardware_identity;
 static zf_config_t hardware_config;
 static zf_wireless_t wifi_status;
+static uint8_t settings_ssid_length;
+static uint8_t settings_key_length;
+
+static int copy_wifi_settings(uint8_t *ssid, uint8_t *ssid_length, char *password, uint8_t *password_length)
+{
+	ARG_UNUSED(ssid);
+	ARG_UNUSED(password_length);
+	zassert_is_null(password, "reports must not request stored passwords");
+	if (ssid_length) {
+		*ssid_length = settings_ssid_length;
+	}
+	return 0;
+}
+
+static int copy_ble_settings(uint8_t *key, uint8_t *key_length)
+{
+	zassert_is_null(key, "reports must not request stored keys");
+	if (key_length) {
+		*key_length = settings_key_length;
+	}
+	return 0;
+}
 
 static void copy_identity(zf_identity_t *out)
 {
@@ -58,7 +79,7 @@ static void copy_config(zf_config_t *out)
 	*out = hardware_config;
 }
 
-static bool copy_wifi(zf_wireless_t *out)
+static int copy_wifi(zf_wireless_t *out)
 {
 	*out = wifi_status;
 	return true;
@@ -88,10 +109,12 @@ static void before(void *fixture)
 	RESET_FAKE(zf_board_memory_snapshot);
 	RESET_FAKE(zf_app_lock);
 	RESET_FAKE(zf_app_unlock);
-	RESET_FAKE(zf_settings_sysclk);
-	RESET_FAKE(zf_settings_boot_source);
-	RESET_FAKE(zf_settings_radios);
-	RESET_FAKE(zf_settings_ble_key_configured);
+	RESET_FAKE(zf_settings_read_wifi);
+	RESET_FAKE(zf_settings_read_ble_key);
+	settings_ssid_length = 0;
+	settings_key_length = 0;
+	zf_settings_read_wifi_fake.custom_fake = copy_wifi_settings;
+	zf_settings_read_ble_key_fake.custom_fake = copy_ble_settings;
 	RESET_FAKE(zf_led_status);
 	RESET_FAKE(zf_usb_device_configured);
 	RESET_FAKE(zf_telemetry_report);
@@ -128,8 +151,8 @@ ZTEST(report_builder, test_report_builder_dispatches_shared_and_transport_indepe
 	zassert_equal(1, zf_board_identity_snapshot_fake.call_count);
 	zassert_equal(ZF_CONFIG_SIZE, zf_management_report_build(ZF_REPORT_CONFIG, 0, out));
 	zassert_equal(1, zf_board_config_snapshot_fake.call_count);
-	zassert_equal(1, zf_settings_sysclk_fake.call_count);
-	zassert_equal(1, zf_settings_radios_fake.call_count);
+	zassert_equal(1, zf_settings_read_wifi_fake.call_count);
+	zassert_equal(1, zf_settings_read_ble_key_fake.call_count);
 	zassert_equal(ZF_MEMORY_SIZE, zf_management_report_build(ZF_REPORT_MEMORY, 0, out));
 	zassert_equal(1, zf_board_memory_snapshot_fake.call_count);
 
@@ -162,7 +185,8 @@ ZTEST(report_builder, test_report_builder_dispatches_shared_and_transport_indepe
 	zassert_equal(ZF_WIRELESS_SIZE, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
 	zassert_equal(1, zf_wifi_status_fake.call_count);
 	zassert_equal(1, zf_control_staging_status_fake.call_count);
-	zassert_equal(1, zf_settings_ble_key_configured_fake.call_count);
+	zassert_equal(1, zf_settings_read_wifi_fake.call_count);
+	zassert_equal(2, zf_settings_read_ble_key_fake.call_count);
 	zassert_equal(2, zf_app_lock_fake.call_count);
 	zassert_equal(2, zf_app_unlock_fake.call_count);
 
@@ -213,17 +237,16 @@ ZTEST(report_builder, test_configuration_assembly_merges_saved_policy_with_board
 	expected_calls = 5;
 	hardware_config = hardware;
 	zf_board_config_snapshot_fake.custom_fake = copy_config;
-	zf_settings_sysclk_fake.return_val = ZF_SYSCLK_160MHZ;
-	zf_settings_radios_fake.return_val = 3;
+	settings_ssid_length = 1;
+	settings_key_length = 1;
 	zassert_equal(sizeof(out), zf_management_report_build(ZF_REPORT_CONFIG, 0, out));
 	zassert_equal(1, zf_board_config_snapshot_fake.call_count);
-	zassert_equal(1, zf_settings_sysclk_fake.call_count);
-	zassert_equal(1, zf_settings_radios_fake.call_count);
+	zassert_equal(1, zf_settings_read_wifi_fake.call_count);
+	zassert_equal(1, zf_settings_read_ble_key_fake.call_count);
 	zassert_equal(1, zf_app_lock_fake.call_count);
 	zassert_equal(1, zf_app_unlock_fake.call_count);
 	zassert_equal((fff_function_t)zf_app_lock, fff.call_history[1]);
 	zassert_equal((fff_function_t)zf_app_unlock, fff.call_history[4]);
-	hardware.stored_clock_mhz = 160;
 	hardware.stored_radios = 3 & ZF_RADIO_MASK;
 	hardware.msc_supported = IS_ENABLED(CONFIG_ZF_STORAGE) && IS_ENABLED(CONFIG_ZF_USB_MSC);
 	zf_report_encode_config(&hardware, expected);
@@ -262,8 +285,8 @@ ZTEST(report_builder, test_report_size_matches_supported_payloads_and_rejects_un
 	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_CONFIG));
 	zassert_equal(ZF_MEMORY_SIZE, zf_management_report_size(ZF_REPORT_MEMORY));
 	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_MEMORY));
-	zassert_equal(ZF_SETTINGS_HEALTH_SIZE, zf_management_report_size(ZF_REPORT_SETTINGS_HEALTH));
-	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_SETTINGS_HEALTH));
+	zassert_equal(0, zf_management_report_size(14));
+	zassert_equal(ZF_MANAGEMENT_REPORT_UNSUPPORTED, zf_management_report_type(14));
 	zassert_equal(ZF_TELEMETRY_SIZE, zf_management_report_size(ZF_REPORT_TELEMETRY));
 	zassert_equal(ZF_MANAGEMENT_REPORT_INPUT, zf_management_report_type(ZF_REPORT_TELEMETRY));
 	zassert_equal(ZF_STORAGE_SIZE, zf_management_report_size(ZF_REPORT_STORAGE));
@@ -278,17 +301,6 @@ ZTEST(report_builder, test_report_size_matches_supported_payloads_and_rejects_un
 	zassert_equal(ZF_MANAGEMENT_REPORT_FEATURE, zf_management_report_type(ZF_REPORT_CONTROL));
 	zassert_equal(0, zf_management_report_size(0xFF));
 	zassert_equal(ZF_MANAGEMENT_REPORT_UNSUPPORTED, zf_management_report_type(0xFF));
-}
-
-ZTEST(report_builder, test_settings_health_reports_boot_source)
-{
-	uint8_t out[ZF_SETTINGS_HEALTH_SIZE];
-
-	expected_calls = 3;
-	zf_settings_boot_source_fake.return_val = ZF_SETTINGS_READ_ERROR;
-	zassert_equal(sizeof(out), zf_management_report_build(ZF_REPORT_SETTINGS_HEALTH, 0, out));
-	zassert_equal(1, out[0]);
-	zassert_equal(ZF_SETTINGS_READ_ERROR, out[1]);
 }
 
 ZTEST(report_builder, test_identity_advertises_only_modules_built_into_the_image)
@@ -333,8 +345,41 @@ ZTEST(report_builder, test_wireless_report_lets_wifi_override_detail_and_reports
 	zassert_equal(1, zf_app_lock_fake.call_count);
 	zassert_equal(1, zf_wifi_status_fake.call_count);
 	zassert_equal(1, zf_control_staging_status_fake.call_count);
-	zassert_equal(1, zf_settings_ble_key_configured_fake.call_count);
+	zassert_equal(1, zf_settings_read_ble_key_fake.call_count);
 	zassert_equal(1, zf_app_unlock_fake.call_count);
 	zassert_equal((fff_function_t)zf_app_lock, fff.call_history[0]);
 	zassert_equal((fff_function_t)zf_app_unlock, fff.call_history[4]);
+}
+
+ZTEST(report_builder, test_settings_contention_does_not_emit_empty_reports)
+{
+	uint8_t out[ZF_CONTROL_SIZE];
+	uint8_t unchanged[sizeof(out)];
+
+	memset(out, 0xA5, sizeof(out));
+	memset(unchanged, 0xA5, sizeof(unchanged));
+	zf_settings_read_wifi_fake.custom_fake = NULL;
+	zf_settings_read_wifi_fake.return_val = -EBUSY;
+	expected_calls = 4;
+	zassert_equal(0, zf_management_report_build(ZF_REPORT_CONFIG, 0, out));
+	zassert_mem_equal(unchanged, out, sizeof(out));
+	zf_settings_read_wifi_fake.custom_fake = copy_wifi_settings;
+	zf_settings_read_ble_key_fake.custom_fake = NULL;
+	zf_settings_read_ble_key_fake.return_val = -EBUSY;
+	expected_calls += 5;
+	zassert_equal(0, zf_management_report_build(ZF_REPORT_CONFIG, 0, out));
+	zassert_mem_equal(unchanged, out, sizeof(out));
+	expected_calls += 3;
+	zassert_equal(0, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
+	zassert_mem_equal(unchanged, out, sizeof(out));
+	zf_settings_read_ble_key_fake.custom_fake = copy_ble_settings;
+	zf_wifi_status_fake.return_val = -EBUSY;
+	expected_calls += 4;
+	zassert_equal(0, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
+	zassert_mem_equal(unchanged, out, sizeof(out));
+	zf_wifi_status_fake.return_val = 0;
+	zf_control_staging_status_fake.return_val = -EBUSY;
+	expected_calls += 5;
+	zassert_equal(0, zf_management_report_build(ZF_REPORT_WIRELESS, 0, out));
+	zassert_mem_equal(unchanged, out, sizeof(out));
 }

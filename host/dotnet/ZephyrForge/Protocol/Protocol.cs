@@ -12,7 +12,7 @@ public sealed record HardwareInfoResponse(string ProductName, string Mcu, byte M
     string SerialNumber, string? FirmwareVersion = null, ushort ProductId = 0,
     byte BoardModel = 0, byte Capabilities = 0, uint RamTotalBytes = 0, uint RamReservedBytes = 0,
     bool MemoryReportSupported = false, uint? PsramTotalBytes = null, uint? PsramReservedBytes = null,
-    uint? FlashTotalBytes = null, bool SettingsHealthSupported = false, string? BootSettingsSource = null)
+    uint? FlashTotalBytes = null)
 {
     public bool WirelessSupported => (Capabilities & HidProtocol.CapabilityWireless) != 0;
     public bool MscSupported => (Capabilities & HidProtocol.CapabilityMsc) != 0;
@@ -202,8 +202,6 @@ internal static partial class HidProtocol
     public const byte IdentityReportId = 1;
     public const byte MemoryReportId = 13;
     public const int MemoryPayloadSize = 16;
-    public const byte SettingsHealthReportId = 14;
-    public const int SettingsHealthPayloadSize = 2;
     public const byte ConfigurationReportId = 2;
     public const byte TelemetryReportId = 3;
     public const byte StorageReportId = 10;
@@ -211,6 +209,8 @@ internal static partial class HidProtocol
     public const int BenchmarkPayloadSize = 32;
     public const byte ControlReportId = 20;
     public const byte ReportVersion = 1;
+    public const byte ControlReportVersion = 2;
+    public const byte WirelessReportVersion = 2;
     public const int IdentityPayloadSize = 26;
     public const int ConfigurationPayloadSize = 17;
     public const int TelemetryPayloadSize = 22;
@@ -250,7 +250,7 @@ internal static partial class HidProtocol
     /// </summary>
     public static void ValidateSettings(BootSettingsResponse settings, HardwareInfoResponse? identity = null)
     {
-        if (!IsValidClock(settings.SystemClockMhz) || settings.SdCardProfile != 0 ||
+        if (settings.SystemClockMhz != 0 || settings.SdCardProfile != 0 ||
             settings.Radios is < 0 or > 3)
             throw new ArgumentException("Unsupported next-boot settings value");
         if (identity?.McuId is McuStm32F411 or McuStm32H753 &&
@@ -258,21 +258,20 @@ internal static partial class HidProtocol
             throw new ArgumentException("STM32 boards support only the default clock and disabled radios");
     }
 
-    /// <summary>Opcode 5 arguments: clock (LE16), SD profile and the switches byte.</summary>
+    /// <summary>Opcode 5 arguments are reserved and must be zero.</summary>
     public static byte[] EncodeSettings(BootSettingsResponse settings)
     {
         var arguments = new byte[64];
-        BinaryPrimitives.WriteUInt16LittleEndian(arguments, (ushort)settings.SystemClockMhz);
-        arguments[2] = (byte)settings.SdCardProfile;
-        arguments[3] = (byte)settings.Radios;
+        ValidateSettings(settings);
         return arguments;
     }
 
     /// <summary>
-    /// True when an opcode 5 result echoes the sent arguments and commits exactly <paramref name="mask"/>.
+    /// True when an opcode 5 result confirms the expected settings and edited fields.
     /// </summary>
-    public static bool SettingsConfirmed(ControlResult result, ReadOnlySpan<byte> arguments, int mask) =>
-        result.ResultData.AsSpan(0, 4).SequenceEqual(arguments[..4]) && result.ResultData[4] == mask;
+    public static bool SettingsConfirmed(ControlResult result, BootSettingsResponse settings, int mask) =>
+        result.ResultData.AsSpan(0, 3).IndexOfAnyExcept((byte)0) < 0 &&
+        result.ResultData[3] == settings.Radios && result.ResultData[4] == mask;
 
     public static HardwareInfoResponse ParseIdentityReport(ReadOnlySpan<byte> report)
     {
@@ -318,20 +317,7 @@ internal static partial class HidProtocol
         };
         return new("ZephyrForge", mcu, mcuId, uid,
             $"{payload[11]}.{payload[12]}.{payload[13]}", productId, boardModel,
-            capabilities, ramTotal, ramReserved, MemoryReportSupported: (payload[16] & 1) != 0,
-            SettingsHealthSupported: (payload[16] & 2) != 0);
-    }
-
-    /// <summary>Attach the validated boot-time settings source from the advertised health Feature.</summary>
-    public static HardwareInfoResponse ParseSettingsHealth(ReadOnlySpan<byte> report, HardwareInfoResponse identity)
-    {
-        var payload = FeaturePayload(report, SettingsHealthReportId, SettingsHealthPayloadSize);
-        Require(payload[0] == ReportVersion, "invalid HID settings health");
-        return identity with { BootSettingsSource = payload[1] switch
-        {
-            1 => "erased", 2 => "saved", 3 => "read_error", 4 => "invalid",
-            _ => throw new InvalidDataException("invalid HID settings health")
-        } };
+            capabilities, ramTotal, ramReserved, MemoryReportSupported: (payload[16] & 1) != 0);
     }
 
     /// <summary>Attach boot-sampled capacities and PSRAM reservations from the advertised memory Feature.</summary>
@@ -548,7 +534,7 @@ internal static partial class HidProtocol
             throw new ArgumentException("LED colour must be an RGB bitmask 0..7");
         var report = new byte[ControlFeatureSize];
         report[0] = ControlReportId;
-        report[1] = ReportVersion;
+        report[1] = ControlReportVersion;
         report[2] = transactionId;
         report[3] = (byte)opcode;
         report[4] = flags;
@@ -562,7 +548,7 @@ internal static partial class HidProtocol
         var result = new ControlResult(payload[1], (Opcode)payload[2], (ControlStatus)payload[3],
             (ControlError)payload[4],
             payload[5..].ToArray());
-        Require(payload[0] == ReportVersion && (byte)result.Status <= (byte)ControlStatus.Failed &&
+        Require(payload[0] == ControlReportVersion && (byte)result.Status <= (byte)ControlStatus.Failed &&
             (byte)result.ErrorReason <= (byte)ControlError.Opcode,
             "invalid HID control result version, status, or error");
         if (result.Status == ControlStatus.Idle)
@@ -595,14 +581,12 @@ internal static partial class HidProtocol
                 or ControlStatus.Invalid or ControlStatus.Unsupported or ControlStatus.Busy or ControlStatus.Failed,
             Opcode.Reboot => result.Status is ControlStatus.Pending or ControlStatus.Completed
                 or ControlStatus.Invalid or ControlStatus.Busy or ControlStatus.Failed,
-            Opcode.SelfTest or Opcode.SaveSettings or Opcode.WifiTest or Opcode.WifiScan =>
+            Opcode.SelfTest or Opcode.SaveSettings or Opcode.WifiTest or Opcode.WifiCancel or Opcode.WifiScan =>
                 result.Status is ControlStatus.Pending or ControlStatus.Completed or ControlStatus.Invalid
                     or ControlStatus.Unsupported or ControlStatus.Busy or ControlStatus.Failed,
             Opcode.StageSsid or Opcode.StagePassword or Opcode.StageKey or Opcode.WifiEntry =>
                 result.Status is ControlStatus.Completed or ControlStatus.Invalid or ControlStatus.Unsupported
                     or ControlStatus.Busy or ControlStatus.Failed,
-            Opcode.WifiCancel => result.Status is ControlStatus.Completed or ControlStatus.Invalid
-                or ControlStatus.Unsupported or ControlStatus.Busy or ControlStatus.Failed,
             Opcode.TcpProof => result.Status is ControlStatus.Completed or ControlStatus.Invalid
                 or ControlStatus.Unsupported or ControlStatus.Failed,
             _ => result.Status == ControlStatus.Unsupported && result.ErrorReason == ControlError.Opcode
@@ -652,7 +636,8 @@ internal static partial class HidProtocol
             {
                 3 => op == Opcode.SelfTest,
                 16 => op == Opcode.StageSsid, 17 => op == Opcode.StagePassword, 18 => op == Opcode.StageKey,
-                19 or 20 or 21 => op is Opcode.SaveSettings or Opcode.WifiTest,
+                19 => op is Opcode.SaveSettings or Opcode.StagePassword or Opcode.WifiTest,
+                20 or 21 => op is Opcode.SaveSettings or Opcode.WifiTest,
                 22 or 23 => op == Opcode.WifiEntry, 24 => op == Opcode.TcpProof, 27 => op == Opcode.SaveSettings,
                 _ => false
             };
@@ -671,7 +656,7 @@ internal static partial class HidProtocol
             };
         return result.Status == ControlStatus.Failed &&
             (op == Opcode.SelfTest && detail is 4 or 5 or 6 or 7 ||
-             op == Opcode.SaveSettings && detail == 31);
+             op == Opcode.SaveSettings && detail is 31 or 32);
     }
 
     public static void RequireCompleted(ControlResult result, byte transactionId, Opcode opcode)
@@ -690,6 +675,8 @@ internal static partial class HidProtocol
             ControlError.Opcode => "unsupported command",
             _ => "command did not complete"
         };
+        if (result.Status == ControlStatus.Failed && result.Opcode == Opcode.SaveSettings && result.ResultData[0] == 0)
+            description = "settings save and reboot scheduling failed; flash may differ from the cache; reboot to reload";
         if (result.ResultData[0] >= 16)
             description = result.ResultData[0] switch
             {
@@ -699,7 +686,8 @@ internal static partial class HidProtocol
                 23 => "scan index is out of range", 24 => "no Control key is saved",
                 25 => "a Wi-Fi test is active", 26 => "a Wi-Fi scan is active",
                 27 => "staged wireless values require explicit commit",
-                31 => "settings were saved, but the device could not schedule the reboot", _ => description
+                31 => "settings were saved, but the device could not schedule the reboot",
+                32 => "settings save failed, but the device scheduled a reboot", _ => description
             };
         throw new BoardStateException(
             $"HID command rejected ({(byte)result.Status}/{(byte)result.ErrorReason}): {description}");

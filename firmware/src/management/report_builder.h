@@ -29,7 +29,7 @@ zf_management_report_type_t zf_management_report_type(uint8_t id);
  * @param id ZF_REPORT_* identifier.
  * @param sequence Input-report sequence; ignored by reports without a sequence field.
  * @param out Destination sized for the selected report.
- * @return Payload size, or zero when the report is not built.
+ * @return Payload size, or zero when unsupported or temporarily unavailable; no payload is emitted on failure.
  */
 uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out);
 

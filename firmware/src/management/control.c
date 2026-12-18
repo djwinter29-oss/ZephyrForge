@@ -2,8 +2,7 @@
 #include "platform/board.h"
 #include "app/capabilities.h"
 #include "platform/led.h"
-#include "management/credential_stage.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "benchmark/benchmark.h"
 #include "storage/storage.h"
 #include "wifi/wifi.h"
@@ -11,12 +10,19 @@
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(zf_control, LOG_LEVEL_INF);
 
 /* Flag bits are opcode-specific: reboot and MSC use bit 0 as confirm; save uses bits 0 and 1. */
 #define FLAG_CONFIRM 0x01u
 #define SAVE_FLAG_FORCED 0x01u
 #define SAVE_FLAG_COMMIT 0x02u
 #define ARGS_SIZE 64u
+#define EDIT_SSID 0x01u
+#define EDIT_PASSWORD 0x02u
+#define EDIT_KEY 0x04u
 
 /** Feature 20 result slot: the decoded result as replayed by GET_REPORT. */
 typedef struct {
@@ -36,19 +42,30 @@ typedef struct {
 } request_t;
 
 static result_t usb_result;
-static zf_credential_stage_t stage;
+static uint8_t edits;
+static bool password_required;
+
+/** Test validity belongs to the current editable Wi-Fi pair, not the retained link. */
+static enum {
+	PAIR_UNTESTED, /**< No applicable test result. */
+	PAIR_TESTING, /**< The pending join can still validate this pair. */
+	PAIR_TESTED, /**< This pair joined successfully. */
+} pair_state;
+
 /** Reset-class work that blocks later state-changing commands. */
 typedef enum {
 	PENDING_NONE, /**< No save or reboot outstanding. */
 	PENDING_SAVE_USB, /**< USB-requested settings write in flight; its result goes to the USB slot. */
+	PENDING_DISCARD_USB, /**< USB-requested settings reload in flight. */
 	PENDING_REBOOT, /**< Reboot scheduled; only reads remain useful. */
 } pending_t;
 
-/* A started candidate test whose join result has not yet marked the staged pair. */
-static bool test_pending;
 static pending_t pending;
 static bool usb_save_result_unread;
 static uint8_t save_commit_mask;
+static struct k_work_q save_work_queue;
+static bool save_queue_started;
+K_THREAD_STACK_DEFINE(save_work_stack, 3072);
 
 static void led(const request_t *request, result_t *result, int64_t now_ms);
 static void reboot(const request_t *request, result_t *result, int64_t now_ms);
@@ -81,7 +98,7 @@ static const opcode_policy_t opcode_policy[ZF_OP_SCAN_ENTRY + 1] = {
 	[ZF_OP_STAGE_PASSWORD] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, ARGS_SIZE},
 	[ZF_OP_STAGE_KEY] = {stage_value, ZF_CAP_WIRELESS, ZF_WIRELESS_BLE, 0, ARGS_SIZE},
 	[ZF_OP_TEST_WIFI] = {test_wifi, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0},
-	[ZF_OP_CANCEL_TEST] = {cancel_wifi_test, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0},
+	[ZF_OP_CANCEL_TEST] = {cancel_wifi_test, ZF_CAP_SETTINGS, 0, 0, 0},
 	[ZF_OP_SCAN] = {start_wifi_scan, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 0},
 	[ZF_OP_SCAN_ENTRY] = {scan_entry, ZF_CAP_WIRELESS, ZF_WIRELESS_WIFI, 0, 3},
 };
@@ -89,8 +106,9 @@ static const opcode_policy_t opcode_policy[ZF_OP_SCAN_ENTRY + 1] = {
 void zf_control_init(void)
 {
 	memset(&usb_result, 0, sizeof(usb_result));
-	zf_credential_stage_reset(&stage);
-	test_pending = false;
+	edits = 0;
+	password_required = false;
+	pair_state = PAIR_UNTESTED;
 	pending = PENDING_NONE;
 	usb_save_result_unread = false;
 	save_commit_mask = 0;
@@ -158,15 +176,6 @@ static void finish_errno(result_t *result, int err)
 	}
 }
 
-static void put_saved_network(zf_saved_network_t *saved, uint8_t ssid[ZF_SSID_MAX_BYTES],
-			      char password[ZF_WIFI_PASSWORD_SIZE])
-{
-	saved->ssid_length = zf_settings_wifi_ssid_bytes(ssid);
-	zf_settings_wifi_password(password);
-	saved->ssid = ssid;
-	saved->password = password;
-}
-
 static void reboot(const request_t *request, result_t *result, int64_t now_ms)
 {
 	(void)now_ms;
@@ -180,62 +189,95 @@ static void reboot(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 	} else {
 		pending = PENDING_REBOOT;
-		zf_credential_stage_reset(&stage);
 		finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 	}
 }
 
-static bool apply_commit(void)
+static void save_complete(result_t *result, int err, uint8_t commit_mask, uint8_t stored_radios)
 {
-	if (stage.ssid_staged && !zf_settings_set_wifi_ssid_bytes(stage.ssid, stage.ssid_length)) {
-		return false;
-	}
-	if (stage.password_staged && !zf_settings_set_wifi_password(stage.password)) {
-		return false;
-	}
-	return !stage.key_staged || zf_settings_set_ble_key(stage.key_clear ? NULL : stage.key);
-}
-
-static void save_complete(result_t *result, int err, uint8_t commit_mask)
-{
-	uint16_t mhz;
+	int reboot_err = zf_board_schedule_reboot();
 
 	if (err) {
-		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+		if (!reboot_err) {
+			pending = PENDING_REBOOT;
+		}
+		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED,
+		       reboot_err ? 0 : ZF_DETAIL_SAVE_FAILED_REBOOT_SCHEDULED);
 		return;
 	}
-	zf_credential_stage_reset(&stage);
-	if (zf_board_schedule_reboot() != 0) {
+	if (reboot_err) {
 		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, ZF_DETAIL_SAVED_REBOOT_FAILED);
 		return;
 	}
 	pending = PENDING_REBOOT;
 	finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
-	mhz = zf_sysclk_profile_mhz(zf_settings_sysclk());
-	result->data[0] = (uint8_t)mhz;
-	result->data[1] = (uint8_t)(mhz >> 8);
+	result->data[0] = 0;
+	result->data[1] = 0;
 	result->data[2] = 0;
-	result->data[3] = zf_settings_radios() & ZF_RADIO_MASK;
+	result->data[3] = stored_radios & ZF_RADIO_MASK;
 	result->data[4] = commit_mask;
 }
 
-static void save_written(int err)
+static void save_worker(struct k_work *work)
 {
+	int err = 0;
+	bool discard;
+	uint8_t ssid_length;
+	uint8_t key_length;
+	uint8_t stored_radios = 0;
+
+	ARG_UNUSED(work);
+	zf_app_lock();
+	discard = pending == PENDING_DISCARD_USB;
+	if (!discard) {
+		/* The pending reservation excludes runtime credential edits and reloads through completion. */
+		err = zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL);
+		if (!err) {
+			err = zf_settings_read_ble_key(NULL, &key_length);
+		}
+		if (!err) {
+			stored_radios = (ssid_length ? ZF_WIRELESS_WIFI : 0) | (key_length ? ZF_WIRELESS_BLE : 0);
+		}
+	}
+	zf_app_unlock();
+	if (discard) {
+		err = zf_settings_load();
+	} else if (!err) {
+		err = zf_settings_save();
+	}
 	zf_app_lock();
 	pending = PENDING_NONE;
-	save_complete(&usb_result, err, save_commit_mask);
+	zf_wifi_settings_complete(err);
+	if (err != -EBUSY) {
+		edits = 0;
+		password_required = false;
+		pair_state = PAIR_UNTESTED;
+	}
+	if (discard) {
+		finish(&usb_result, err ? ZF_STATUS_FAILED : ZF_STATUS_COMPLETED,
+		       err ? ZF_ERROR_FAILED : ZF_ERROR_NONE, 0);
+	} else {
+		save_complete(&usb_result, err, save_commit_mask, stored_radios);
+	}
 	usb_save_result_unread = true;
 	zf_app_unlock();
+	zf_app_wakeup();
+}
+
+static K_WORK_DEFINE(save_work, save_worker);
+
+static int submit_settings_work(void)
+{
+	if (!save_queue_started) {
+		k_work_queue_start(&save_work_queue, save_work_stack, K_THREAD_STACK_SIZEOF(save_work_stack), 5, NULL);
+		save_queue_started = true;
+	}
+	return k_work_submit_to_queue(&save_work_queue, &save_work);
 }
 
 static void save(const request_t *request, result_t *result, int64_t now_ms)
 {
-	uint16_t mhz = (uint16_t)(request->args[0] | request->args[1] << 8);
-	uint8_t radios = request->args[3];
-	bool commit = (request->flags & SAVE_FLAG_COMMIT) != 0;
-	zf_sysclk_profile_t profile = zf_sysclk_profile_from_mhz(mhz);
-	uint8_t commit_mask = 0;
-	uint8_t detail;
+	uint8_t commit_mask = edits;
 	int err;
 
 	(void)now_ms;
@@ -247,8 +289,7 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
 		return;
 	}
-	if ((unsigned)profile > ZF_SYSCLK_MAX_PROFILE || request->args[2] != 0 ||
-	    (radios & (uint8_t)~ZF_RADIO_MASK)) {
+	if (!zero(request->args, 4)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
 		return;
 	}
@@ -259,64 +300,53 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 		finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_CONFLICT);
 		return;
 	}
-	if (commit && reject_if_wifi_busy(result, true)) {
+	if (edits && reject_if_wifi_busy(result, true)) {
 		return;
 	}
-	if (commit) {
-		uint8_t ssid[ZF_SSID_MAX_BYTES];
-		char password[ZF_WIFI_PASSWORD_SIZE];
-		zf_saved_network_t saved;
-
-		put_saved_network(&saved, ssid, password);
-		detail = zf_credential_stage_check_commit(&stage, &saved);
-		memset(password, 0, sizeof(password));
-		if (detail) {
-			finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, detail);
-			return;
-		}
-		commit_mask = zf_credential_stage_commit_mask(&stage);
-	} else if (zf_credential_stage_active(&stage)) {
-		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_COMMIT_FLAG);
+	if (password_required) {
+		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 		return;
 	}
 
-	/* Preserve omitted radios' saved policy for a later image that includes them. */
-	if (!zf_settings_set_sysclk(profile) ||
-	    !zf_settings_set_radios((zf_settings_radios() & (uint8_t)~ZF_RADIO_MASK) | radios) ||
-	    (commit && !apply_commit())) {
-		zf_settings_discard();
-		finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
-		return;
-	}
 	finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	pending = PENDING_SAVE_USB;
 	save_commit_mask = commit_mask;
-	err = zf_settings_save_async(save_written);
-	if (err == ZF_SETTINGS_SAVE_UNCHANGED) {
+	err = submit_settings_work();
+	if (err < 0) {
 		pending = PENDING_NONE;
-		save_complete(result, 0, commit_mask);
-		usb_save_result_unread = true;
-	} else if (err != 0) {
-		pending = PENDING_NONE;
-		save_complete(result, err, commit_mask);
+		save_complete(result, err, commit_mask, 0);
 		usb_save_result_unread = true;
 	}
 }
 
 static void stage_value(const request_t *request, result_t *result, int64_t now_ms)
 {
-	static uint8_t (*const check[])(const uint8_t *) = {
-		zf_credential_stage_check_ssid, zf_credential_stage_check_password, zf_credential_stage_check_key,
-	};
-	unsigned index = request->opcode - ZF_OP_STAGE_SSID;
-	uint8_t detail;
+	uint8_t length = request->args[0];
+	uint8_t detail = 0;
+	int err;
 
-	detail = check[index](request->args);
+	(void)now_ms;
+	if (request->opcode == ZF_OP_STAGE_SSID && length > ZF_SSID_MAX_BYTES) {
+		detail = ZF_DETAIL_SSID_LENGTH;
+	} else if (request->opcode == ZF_OP_STAGE_PASSWORD) {
+		if (length > ZF_WIFI_PASSWORD_MAX || (length && length < 8)) {
+			detail = ZF_DETAIL_PASSWORD;
+		} else {
+			for (uint8_t i = 1; i <= length; ++i) {
+				if (request->args[i] < 0x20 || request->args[i] > 0x7e) {
+					detail = ZF_DETAIL_PASSWORD;
+					break;
+				}
+			}
+		}
+	} else if (request->opcode == ZF_OP_STAGE_KEY && length > ZF_BLE_KEY_MAX) {
+		detail = ZF_DETAIL_KEY_LENGTH;
+	}
 	if (detail) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, detail);
 		return;
 	}
-	if (!zero(request->args + 1 + request->args[0], ARGS_SIZE - 1u - request->args[0])) {
+	if (!zero(request->args + 1 + length, ARGS_SIZE - 1u - length)) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_MALFORMED, 0);
 		return;
 	}
@@ -327,46 +357,73 @@ static void stage_value(const request_t *request, result_t *result, int64_t now_
 		return;
 	}
 	if (request->opcode == ZF_OP_STAGE_SSID) {
-		zf_credential_stage_ssid(&stage, request->args, now_ms);
+		bool changed;
+
+		err = zf_wifi_set_ssid(request->args + 1, length, &changed);
+		if (!err) {
+			edits |= EDIT_SSID;
+			if (changed) {
+				password_required = length != 0;
+				edits &= ~EDIT_PASSWORD;
+			}
+			if (!length) {
+				edits |= EDIT_PASSWORD;
+			}
+			pair_state = PAIR_UNTESTED;
+		}
 	} else if (request->opcode == ZF_OP_STAGE_PASSWORD) {
-		zf_credential_stage_password(&stage, request->args, now_ms);
+		err = zf_wifi_set_password(request->args + 1, length);
+		if (err == -ENOENT) {
+			finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
+			return;
+		}
+		if (!err) {
+			edits |= EDIT_PASSWORD;
+			password_required = false;
+			pair_state = PAIR_UNTESTED;
+		}
 	} else {
-		zf_credential_stage_key(&stage, request->args, now_ms);
+		err = zf_settings_set_ble_key(request->args + 1, length);
+		if (!err) {
+			edits |= EDIT_KEY;
+		}
 	}
-	finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+	if (err == -EINVAL) {
+		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, 0);
+	} else {
+		finish_errno(result, err);
+	}
 }
 
 static void test_wifi(const request_t *request, result_t *result, int64_t now_ms)
 {
-	uint8_t ssid[ZF_SSID_MAX_BYTES];
-	char password[ZF_WIFI_PASSWORD_SIZE];
-	zf_saved_network_t saved;
-	zf_candidate_t candidate;
-	uint8_t detail;
-
 	(void)request;
 	(void)now_ms;
 	if (reject_if_reset_blocked(result) || reject_if_wifi_busy(result, true)) {
 		return;
 	}
-	put_saved_network(&saved, ssid, password);
-	detail = zf_credential_stage_test_candidate(&stage, &saved, &candidate);
-	if (detail) {
-		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, detail);
+	if (!(edits & (EDIT_SSID | EDIT_PASSWORD))) {
+		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_NOTHING_STAGED);
+		return;
+	}
+	if (password_required) {
+		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 	} else {
-		int err = zf_wifi_test_start(candidate.ssid, candidate.ssid_length, candidate.password);
+		int err = zf_wifi_connect();
 
-		if (err == -EBUSY) {
+		if (err == -EAGAIN) {
+			finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
+		} else if (err == -EBUSY) {
 			finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, ZF_DETAIL_TEST_ACTIVE);
+		} else if (err == -EINVAL) {
+			finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 		} else if (err != 0) {
 			finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 		} else {
-			stage.pair_tested = false;
-			test_pending = true;
+			pair_state = PAIR_TESTING;
 			finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
 		}
 	}
-	memset(password, 0, sizeof(password));
 }
 
 static void scan_entry(const request_t *request, result_t *result, int64_t now_ms)
@@ -395,12 +452,21 @@ static void scan_entry(const request_t *request, result_t *result, int64_t now_m
 
 static void cancel_wifi_test(const request_t *request, result_t *result, int64_t now_ms)
 {
+	int err;
+
 	(void)request;
 	(void)now_ms;
 	if (!reject_if_reset_blocked(result)) {
-		zf_credential_stage_reset(&stage);
 		zf_wifi_test_cancel();
-		finish(result, ZF_STATUS_COMPLETED, ZF_ERROR_NONE, 0);
+		pair_state = PAIR_UNTESTED;
+		finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
+		pending = PENDING_DISCARD_USB;
+		err = submit_settings_work();
+		if (err < 0) {
+			pending = PENDING_NONE;
+			finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
+			usb_save_result_unread = true;
+		}
 	}
 }
 
@@ -516,10 +582,10 @@ bool zf_control_usb_set(const uint8_t *payload, size_t size, int64_t now_ms)
 {
 	request_t request = {0};
 
-	if (size != ZF_CONTROL_SIZE || payload[0] != 1 || payload[1] == 0) {
+	if (size != ZF_CONTROL_SIZE || payload[0] != ZF_CONTROL_REPORT_VERSION || payload[1] == 0) {
 		return false;
 	}
-	if (pending == PENDING_SAVE_USB || usb_save_result_unread) {
+	if (pending == PENDING_SAVE_USB || pending == PENDING_DISCARD_USB || usb_save_result_unread) {
 		return false;
 	}
 	zf_control_tick(now_ms);
@@ -535,7 +601,7 @@ bool zf_control_usb_set(const uint8_t *payload, size_t size, int64_t now_ms)
 
 static void encode(const result_t *result, uint8_t *out, size_t data_size)
 {
-	out[0] = 1;
+	out[0] = ZF_CONTROL_REPORT_VERSION;
 	out[1] = result->transaction_id;
 	out[2] = result->opcode;
 	out[3] = result->status;
@@ -551,23 +617,35 @@ void zf_control_usb_get(uint8_t out[ZF_CONTROL_SIZE])
 
 void zf_control_tick(int64_t now_ms)
 {
-	if (test_pending && !zf_wifi_test_active()) {
-		test_pending = false;
-		if (zf_wifi_test_joined()) {
-			zf_credential_stage_mark_tested(&stage, now_ms);
-		}
-	}
-	if (zf_credential_stage_tick(&stage, now_ms)) {
-		zf_wifi_test_cancel();
+	(void)now_ms;
+	if (pair_state == PAIR_TESTING && !zf_wifi_test_active()) {
+		pair_state = zf_wifi_test_joined() ? PAIR_TESTED : PAIR_UNTESTED;
 	}
 }
 
-int64_t zf_control_next_deadline(void)
+int zf_control_staging_status(uint8_t *flags, uint8_t *staged_state)
 {
-	return zf_credential_stage_active(&stage) ? stage.deadline_ms : INT64_MAX;
-}
+	uint8_t ssid_length;
+	uint8_t password_length;
+	uint8_t key_length;
+	int err = zf_settings_read_wifi(NULL, &ssid_length, NULL, &password_length);
 
-void zf_control_staging_status(uint8_t *flags, uint8_t *staged_state)
-{
-	zf_credential_stage_encode(&stage, flags, staged_state);
+	if (!err) {
+		err = zf_settings_read_ble_key(NULL, &key_length);
+	}
+	if (err) {
+		return err;
+	}
+	*flags = (uint8_t)(edits << 4) | (pair_state == PAIR_TESTED ? 0x80u : 0);
+	*staged_state = 0;
+	if ((edits & EDIT_SSID) && !ssid_length) {
+		*staged_state |= 0x01u;
+	}
+	if ((edits & EDIT_PASSWORD) && !password_length) {
+		*staged_state |= 0x02u;
+	}
+	if ((edits & EDIT_KEY) && !key_length) {
+		*staged_state |= 0x04u;
+	}
+	return 0;
 }

@@ -7,15 +7,6 @@ import { withDocument, snapshot } from "../../support/view.mjs";
 import { deriveDashboardViewModel } from "../../../web/js/ui/sections/status-model.mjs";
 import { deriveDeviceViewModel } from "../../../web/js/ui/sections/device.mjs";
 
-test("boot settings errors remain distinct from unavailable health", () => {
-  const state = snapshot();
-  assert.equal(deriveDeviceViewModel(state).text["boot-settings-source"], "--");
-  state.hardware.boot_settings_source = "read_error";
-  assert.equal(deriveDeviceViewModel(state).text["boot-settings-source"], "Read failed; defaults active");
-  state.hardware.boot_settings_source = "invalid";
-  assert.equal(deriveDeviceViewModel(state).text["boot-settings-source"], "Invalid record; defaults active");
-});
-
 test("module memory keeps PSRAM separate from SRAM and unavailable flash unknown",
   () => withDocument((el, renderStatus) => {
   const state = snapshot();
@@ -111,7 +102,6 @@ test("identity RAM stays build accounting while stale inputs show no current val
   assert.deepEqual(rows("#board-storage-pins"),
     [["CLK", "CMD", "DAT0", "DAT1", "DAT2", "DAT3"], ["GPIO12", "GPIO11", "GPIO13", "GPIO14", "GPIO15", "GPIO10"]]);
   assert.ok(el("#board-storage-pins").children[0].children.every(cell => cell.scope === "col"));
-  assert.deepEqual(el("#settings-clock").children.map(option => option.value), ["0", "80", "160", "240"]);
   state.runtime = null; state.memory = null;
   state.freshness = { 3: "stale", 10: "stale" };
   renderStatus(state);

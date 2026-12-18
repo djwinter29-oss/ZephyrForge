@@ -44,7 +44,7 @@ The [USB HID](../reference/usb-hid.md), [Bluetooth LE](../reference/bluetooth-le
 | Board integration | Hardware identity and snapshots, clock, and delayed reboot |
 | Control and reports | Validate USB commands and compose service snapshots |
 | Protocol encoding | Define payload types and encode wire data without live service reads |
-| Boot settings and staging | Load next-boot policy; optionally save it and hold expiring wireless candidates |
+| Boot settings | Own the settings cache, record validation, synchronization and flash persistence |
 | USB and Bluetooth | USB management reports; optional public BLE information and connection lifecycle |
 | Wi-Fi, when built | Saved-network joins, candidate tests and scans |
 | Telemetry | CPU load, temperature and clock sampling |
@@ -52,7 +52,7 @@ The [USB HID](../reference/usb-hid.md), [Bluetooth LE](../reference/bluetooth-le
 | Diagnostic shells, when built | UART and authenticated SSH inspection without application mutations |
 
 Board configuration defines hardware identity and wiring; build-time module selection determines available services.
-Settings are loaded at boot even when the image does not include a settings writer. An omitted radio is not advertised
+Settings are loaded at boot, and every image includes the settings writer. An omitted radio is not advertised
 and cannot be restored by a runtime switch. Hosts use reported capabilities, including runtime MSC availability,
 rather than assuming every board has the same services. Storage mounts existing FAT volumes without automatic
 formatting and grants exclusive card ownership to firmware or USB. See [build options](firmware-build.md#optional-modules)
@@ -87,9 +87,10 @@ USB initialization failures are logged; an included transport is not necessarily
 
 ### Threads and locking
 
-USB and, when present, BLE callbacks run in their respective stack threads. After boot, shared control, settings,
+USB and, when present, BLE callbacks run in their respective stack threads. After boot, shared control,
 staging and BLE connection state use the recursive application mutex. Wi-Fi, when built, owns a separate mutex;
-callers do not access its state directly.
+callers do not access its state directly. Settings owns an independent mutex covering its cache and flash I/O;
+its [API contract](../reference/boot-settings.md#using-the-api) defines copied reads, contention and module ownership.
 
 When locks must be nested, acquire the application mutex before a service-state mutex. The storage worker may
 acquire the media mutex before the storage-snapshot mutex; the snapshot mutex is never held while waiting for media
@@ -102,8 +103,8 @@ its host identity on a separate startup thread; failure leaves SSH unavailable w
 
 When Wi-Fi is built, its events wake the main loop, which applies request results and driver events to the lifecycle.
 The saved network and a candidate test do not own the station simultaneously: cancellation or failure releases the
-candidate before a saved-network retry. A timed-out scan remains exclusive until the driver actually finishes; late
-results must not authorize or be attributed to a newer operation.
+candidate before a saved-network retry. An admitted scan takes priority over background link checks, but not
+disconnect cleanup. Only scans dispatched to the driver remain exclusive after timeout, until the driver finishes.
 
 Do not reduce thread stacks without workload-specific high-water measurements on the target. The
 [qualification procedure](../validation/firmware-qualification.md#resource-and-responsiveness-budgets) defines

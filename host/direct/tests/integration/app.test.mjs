@@ -36,8 +36,8 @@ test("save completions own their original draft", async () => {
         environment: { secure: true, hid: true, now: Date.now, clipboard: null } });
       try {
         await null;
-        el("#settings-clock").value = "160";
-        await fire("#settings-clock", "change");
+        el("#direct-settings-ble").value = "1";
+        await fire("#direct-settings-ble", "change");
         await null;
         await fire("#settings-save", "click");
         const saving = fire("#confirm-configuration", "click");
@@ -66,7 +66,7 @@ const memorySessionStorage = () => {
     removeItem: key => saved.delete(key) };
 };
 
-test("Direct UI preserves unsaved profiles, and separates confirmed reboot", async context => {
+test("Direct UI preserves radio drafts and separates confirmed reboot", async context => {
   const saved = {
     document: globalThis.document, window: globalThis.window,
     location: globalThis.location,
@@ -107,7 +107,6 @@ test("Direct UI preserves unsaved profiles, and separates confirmed reboot", asy
     await import(`../../web/js/app.mjs?test=${Date.now()}`);
     await fire("#usb-open", "click");
     await fire("#usb-connect", "click");
-    assert.equal(el("#settings-clock").value, "240");
     assert.equal(el("#settings-note").hidden, true);
     assert.equal(el("#status-message").hidden, false);
     const label = el("#connection-label");
@@ -123,19 +122,19 @@ test("Direct UI preserves unsaved profiles, and separates confirmed reboot", asy
     assert.equal(el("#status-message").textContent, "Pending command result confirmed after reconnect.");
     await sync({ recovery_message: null });
     assert.equal(el("#settings-save").disabled, true);
-    el("#settings-clock").value = "160"; await fire("#settings-clock", "change"); await null;
+    el("#direct-settings-ble").value = "1"; await fire("#direct-settings-ble", "change"); await null;
     await sync({ error: null });
-    assert.equal(el("#settings-clock").value, "160");
+    assert.equal(el("#direct-settings-ble").value, "1");
     await fire("#settings-save", "click");
     assert.deepEqual(commands, []);
     assert.equal(el("#configuration-dialog").open, true);
-    assert.match(el("#configuration-dialog-profile").textContent, /160 MHz/);
+    assert.match(el("#configuration-dialog-profile").textContent, /Bluetooth: Enabled/);
     await fire("#cancel-configuration", "click");
     await fire("#confirm-configuration", "click");
     assert.deepEqual(commands, []);
     await fire("#settings-save", "click");
     await fire("#confirm-configuration", "click");
-    assert.deepEqual(commands, [["save", { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 }]]);
+    assert.deepEqual(commands, [["save", { system_clock_mhz: 0, sdcard_profile: 0, radios: 2 }]]);
     await fire("#settings-reboot", "click");
     assert.equal(commands.length, 1);
     assert.equal(el("#reboot-dialog").open, true);
@@ -212,7 +211,7 @@ test("Direct UI preserves unsaved profiles, and separates confirmed reboot", asy
       if (failure) throw new Error("device read failed");
       if (delayed) return delayed;
       const report = new Uint8Array(48);
-      report.set([1, wifiState, 0, 0, 1]);
+      report.set([2, wifiState, 0, 0, 1]);
       if (wifiState === 2) report.set([192, 168, 1, 9], 5);
       report[9] = 7;
       report.set(new TextEncoder().encode("HomeDev"), 10);

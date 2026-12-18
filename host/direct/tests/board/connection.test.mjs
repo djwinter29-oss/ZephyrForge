@@ -6,16 +6,12 @@ import test from "node:test";
 import { describe } from "../../web/js/ui/messages.mjs";
 import { identity, fakeConnection, emit, storage, memoryInventory } from "../support/fixtures.mjs";
 
-test("advertised settings health is validated and legacy firmware is not probed", async () => {
+test("legacy settings health advertisement does not require the removed report", async () => {
   const { client, reads } = fakeConnection({ settingsHealth: Uint8Array.from([1, 4]) });
   await client.connect();
-  assert.deepEqual(reads, [1, 2, 14]);
-  assert.equal(client.state.hardware.boot_settings_source, "invalid");
+  assert.deepEqual(reads, [1, 2]);
+  assert.equal(client.state.connected, true);
   await client.disconnect();
-  const broken = fakeConnection({ settingsHealth: Uint8Array.from([1, 5]) });
-  await broken.client.connect();
-  assert.equal(broken.client.state.connected, false);
-  assert.ok(broken.client.state.error);
 });
 
 test("advertised memory inventory is required at connection and legacy firmware is not probed", async () => {

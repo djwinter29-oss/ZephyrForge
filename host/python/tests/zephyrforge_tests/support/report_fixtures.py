@@ -43,4 +43,4 @@ def storage_report(flags=0x6F, msc=(0, 0, 0), speed=1, cid=bytes(16)):
 
 
 def control_result(opcode, status, error=0, transaction=11, data=b""):
-    return bytes([20, 1, transaction, opcode, status, error]) + data.ljust(63, b"\0")
+    return bytes([20, 2, transaction, opcode, status, error]) + data.ljust(63, b"\0")

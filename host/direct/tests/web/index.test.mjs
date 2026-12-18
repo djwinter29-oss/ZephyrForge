@@ -34,7 +34,8 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     assert.doesNotMatch(settings.split('id="direct-settings-ble"')[1].split("</select>")[0], /configure/);
     const board = settings.split('<div class="settings-controls">')[1].split("</div>")[0];
     assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
-      ["settings-clock", "direct-settings-wifi", "direct-settings-ble"]);
+      ["direct-settings-wifi", "direct-settings-ble"]);
+    assert.doesNotMatch(settings, /id="settings-clock"/);
     assert.match(board, /<label for="direct-settings-wifi" hidden>[\s\S]*<label for="direct-settings-ble" hidden>/);
     assert.doesNotMatch(board, /type="checkbox"/);
     assert.doesNotMatch(settings, /id="direct-wifi-ssid"|id="direct-wifi-password"|id="direct-ble-secret"/);
@@ -67,7 +68,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(identity, /<details[^>]*id="product-information"[\s\S]*?id="product-name"[\s\S]*?<dd id="board-model">/);
   const product = identity.split('id="product-information"')[1].split("</details>")[0];
   assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]),
-    ["board-model", "board-mcu", "boot-settings-source"]);
+    ["board-model", "board-mcu"]);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
   assert.doesNotMatch(html, /memory-inventory-title/);
   const runtime = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];

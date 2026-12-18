@@ -95,7 +95,7 @@ assignments. Card detect is active-high with no MCU pull; the breakout must driv
 
 Use the exact MCU variant: F401 Blackpill images are not compatible. Both boards use native USB HID, with optional
 MSC in storage images, and have no Wi-Fi/BLE or addressable LED control. Python, .NET and Direct use the same
-USB report contract. The CPU clock is fixed by the build; only the default stored clock profile is accepted.
+USB report contract. The CPU clock is fixed by the build.
 The H753's other SRAM, DTCM and ITCM banks are not included in the dashboard's reservation accounting.
 
 Blackpill uses its USB connector for management and USART2 PA2 TX / PA3 RX for a 115200 baud, 8N1 console.
@@ -106,4 +106,4 @@ adapter; connect only 3.3 V signals and ground.
 
 SD wiring is defined in the [wiring guide](sd-card-wiring.md#stm32-targets). Source builds use
 [SWD flashing](../guides/flashing.md#stm32-images); the final 128 KiB flash sector is reserved for
-[boot settings](../reference/boot-settings.md#flash-reservation). Settings saving is opt-in and unqualified.
+[boot settings](../reference/boot-settings.md#flash-reservation).

@@ -172,11 +172,12 @@ export function bindWifiOperations({
         progress();
       }, activeSignal);
       if (activeSignal.aborted) return;
-      if (!Number.isInteger(result.remaining_seconds) || result.remaining_seconds < 1
-          || result.remaining_seconds > 600) throw new BoardError(REASON.LIFETIME_INVALID);
+      if (result.remaining_seconds !== null && (!Number.isInteger(result.remaining_seconds)
+          || result.remaining_seconds < 1 || result.remaining_seconds > 600))
+        throw new BoardError(REASON.LIFETIME_INVALID);
       dispatch({ type: "testSucceeded", pair: { ssid, ...rawSsid, use_tested_wifi: true, tested_at: now(),
         remaining_seconds: result.remaining_seconds } });
-      timers.startStaged();
+      if (result.remaining_seconds !== null) timers.startStaged();
       enableWifi();
       clearInputs();
       setStatus("direct-wifi-status",

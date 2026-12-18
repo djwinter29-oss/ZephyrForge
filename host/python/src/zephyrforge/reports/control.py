@@ -12,8 +12,8 @@ if TYPE_CHECKING:
     from .models import BootSettings, ControlResult, SupportedHardwareIdentity, WirelessNetwork
 
 from .common import (
-    CAP_MSC, CAP_REBOOT, CAP_SELF_TEST, CAP_WIRELESS, CLOCK_PROFILES_MHZ,
-    CONTROL_ERROR_NAMES, CONTROL_PAYLOAD_SIZE, CONTROL_REPORT_ID, CONTROL_STATUS_NAMES, REPORT_VERSION,
+    CAP_MSC, CAP_REBOOT, CAP_SELF_TEST, CAP_WIRELESS,
+    CONTROL_ERROR_NAMES, CONTROL_PAYLOAD_SIZE, CONTROL_REPORT_ID, CONTROL_STATUS_NAMES, CONTROL_REPORT_VERSION,
     ControlDetail, ControlError, ControlOpcode, ControlStatus, InvalidRequest, ProtocolError,
     ALLOWED_STATUS_ERRORS, OPCODE_STATUSES, report_bytes, feature_payload, validate_settings,
 )
@@ -25,12 +25,14 @@ def build_settings_command_report(
     settings: dict[str, object], transaction_id: int = 1, *, commit: bool = False,
 ) -> bytes:
     """Build opcode 5; ZephyrForge has no forced save and no TCP CLI switch, so both stay clear."""
-    clock, profile, radios = validate_settings(settings)
+    clock, _, _ = validate_settings(settings)
+    if clock != 0:
+        raise InvalidRequest("Runtime clock selection is not supported")
     if type(commit) is not bool:
         raise ValueError("Save confirmations must be boolean")
     return build_control_command_report(
-        transaction_id, ControlOpcode.SAVE_SETTINGS, flags=int(commit) << 1,
-        arguments=struct.pack("<HBB", clock, profile, radios),
+        transaction_id, ControlOpcode.SAVE_SETTINGS,
+        arguments=bytes(4),
     )
 
 
@@ -70,15 +72,13 @@ def build_control_command_report(
                 not 1 <= size <= 1024 if args[0] else size != 0):
             raise ValueError("Benchmark requires start with 1..1024 MiB or cancel with zero size")
     if opcode == ControlOpcode.SAVE_SETTINGS:
-        clock, profile, switches = struct.unpack_from("<HBB", args)
-        if flags & ~2 or switches & ~3 or clock not in CLOCK_PROFILES_MHZ or profile != 0 or any(args[4:]):
+        if flags & ~2 or any(args):
             raise ValueError("invalid persistent settings command fields")
     if opcode >= ControlOpcode.STAGE_SSID:
         if flags:
             raise ValueError("wireless flags must be zero")
         if opcode in (ControlOpcode.STAGE_SSID, ControlOpcode.STAGE_KEY) and (
-                args[0] > 32 or any(args[1 + args[0]:])
-                or (opcode == ControlOpcode.STAGE_KEY and args[0] not in (0, 32))):
+                args[0] > (32 if opcode == ControlOpcode.STAGE_SSID else 63) or any(args[1 + args[0]:])):
             raise ValueError("invalid wireless value length or padding")
         if opcode == ControlOpcode.STAGE_PASSWORD and (
                 args[0] not in (0, *range(8, 64)) or any(args[1 + args[0]:])
@@ -89,7 +89,7 @@ def build_control_command_report(
         if opcode == ControlOpcode.WIFI_ENTRY and (
                 args[0] >= 18 or not int.from_bytes(args[1:3], "little") or any(args[3:])):
             raise ValueError("invalid scan index or generation")
-    return bytes((CONTROL_REPORT_ID, REPORT_VERSION, transaction_id, opcode, flags)) + args
+    return bytes((CONTROL_REPORT_ID, CONTROL_REPORT_VERSION, transaction_id, opcode, flags)) + args
 
 
 def _validate_detail(opcode: int, status: int, error: int, detail: int) -> None:
@@ -101,7 +101,7 @@ def _validate_detail(opcode: int, status: int, error: int, detail: int) -> None:
         elif opcode == ControlOpcode.STAGE_SSID:
             allowed = {ControlDetail.SSID_LENGTH_INVALID}
         elif opcode == ControlOpcode.STAGE_PASSWORD:
-            allowed = {ControlDetail.PASSWORD_INVALID}
+            allowed = {ControlDetail.PASSWORD_INVALID, ControlDetail.CREDENTIAL_PAIR_INCOMPLETE}
         elif opcode == ControlOpcode.STAGE_KEY:
             allowed = {ControlDetail.CONTROL_KEY_LENGTH_INVALID}
         elif opcode in (ControlOpcode.SAVE_SETTINGS, ControlOpcode.WIFI_TEST):
@@ -118,7 +118,8 @@ def _validate_detail(opcode: int, status: int, error: int, detail: int) -> None:
             allowed = {ControlDetail.CONTROL_KEY_NOT_SAVED}
     elif status == ControlStatus.BUSY:
         allowed = set()
-        if opcode == ControlOpcode.MSC:
+        if opcode in (ControlOpcode.MSC, ControlOpcode.STAGE_SSID, ControlOpcode.STAGE_PASSWORD,
+                      ControlOpcode.STAGE_KEY):
             allowed.add(ControlDetail.NONE)
         if opcode in (ControlOpcode.REBOOT, ControlOpcode.MSC, ControlOpcode.SELF_TEST,
                       ControlOpcode.SAVE_SETTINGS):
@@ -143,7 +144,11 @@ def _validate_detail(opcode: int, status: int, error: int, detail: int) -> None:
             ControlDetail.PREFLIGHT_FILESYSTEM_IO,
         }
     elif status == ControlStatus.FAILED and opcode == ControlOpcode.SAVE_SETTINGS:
-        allowed = {ControlDetail.NONE, ControlDetail.SETTINGS_SAVED_REBOOT_FAILED}
+        allowed = {
+            ControlDetail.NONE,
+            ControlDetail.SETTINGS_SAVED_REBOOT_FAILED,
+            ControlDetail.SETTINGS_SAVE_FAILED_REBOOT_SCHEDULED,
+        }
     if detail not in allowed:
         raise ValueError("invalid HID control detail for opcode/status/error")
 
@@ -155,7 +160,7 @@ def parse_control_result_report(
     payload = feature_payload(report, CONTROL_REPORT_ID, CONTROL_PAYLOAD_SIZE)
     version, transaction, opcode, status_value, error_value = payload[:5]
     data = payload[5:]
-    if version != REPORT_VERSION:
+    if version != CONTROL_REPORT_VERSION:
         raise ProtocolError(f"unsupported HID control report version {version}")
     try:
         status = ControlStatus(status_value)

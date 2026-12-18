@@ -97,16 +97,11 @@ ZTEST(stm32_board, test_snapshot_preserves_gpio_ports_and_signal_order)
 	zassert_mem_equal(config.storage_gpios, pins, sizeof(pins));
 }
 
-ZTEST(stm32_board, test_running_clock_and_fixed_profile_admission)
+ZTEST(stm32_board, test_running_clock)
 {
-	zassert_equal(zf_sysclk_apply(0), 0);
-	zassert_equal(zf_sysclk_apply(480), 0);
-	zassert_equal(zf_sysclk_apply(80), -ENOTSUP);
 	zassert_equal(zf_sysclk_hz(), 480000000u);
 	SystemCoreClock = 96000000u;
 	zassert_equal(zf_sysclk_hz(), 96000000u);
-	zassert_equal(zf_sysclk_profile_from_mhz(0), ZF_SYSCLK_DEFAULT);
-	zassert_true(zf_sysclk_profile_from_mhz(80) > ZF_SYSCLK_MAX_PROFILE);
 }
 
 ZTEST(stm32_board, test_flash_capacity_uses_factory_size_and_rejects_invalid_values)

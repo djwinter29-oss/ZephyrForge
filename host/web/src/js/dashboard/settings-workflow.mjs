@@ -46,8 +46,6 @@ export function createSettingsWorkflow({
     return /** @type {HTMLElement} */ (node);
   };
   const dialog = /** @type {HTMLDialogElement} */ (element("configuration-dialog"));
-  /** @type {Partial<Pick<BootSettings, "system_clock_mhz">>} */
-  let draft = {};
   /** Proposal shown in the open confirmation dialog; a save is refused if it changed meanwhile.
    * @type {string | null}
    */
@@ -62,7 +60,7 @@ export function createSettingsWorkflow({
   function selected() {
     const saved = getCurrentSnapshot()?.settings;
     return {
-      system_clock_mhz: draft.system_clock_mhz ?? saved?.system_clock_mhz ?? 0,
+      system_clock_mhz: saved?.system_clock_mhz ?? 0,
       sdcard_profile: 0,
       radios: wirelessSupported() ? wireless.selectedRadios(saved?.radios ?? 0) : 0,
     };
@@ -71,25 +69,10 @@ export function createSettingsWorkflow({
   function dirty() {
     const saved = getCurrentSnapshot()?.settings;
     const next = selected();
-    return Boolean(saved && (next.system_clock_mhz !== saved.system_clock_mhz
-      || next.sdcard_profile !== saved.sdcard_profile || next.radios !== saved.radios));
+    return Boolean(saved && (next.sdcard_profile !== saved.sdcard_profile || next.radios !== saved.radios));
   }
 
   const identity = () => JSON.stringify([selected(), wireless.saveIdentity()]);
-
-  function clearDraft() {
-    draft = {};
-  }
-
-  /** @param {string} raw */
-  function setClock(raw) {
-    const value = Number(raw);
-    if (!Number.isInteger(value) || value < 0) throw new Error(`Invalid system_clock_mhz: ${raw}`);
-    if (value === getCurrentSnapshot()?.settings?.system_clock_mhz) delete draft.system_clock_mhz;
-    else draft.system_clock_mhz = value;
-    setMessage(null);
-    changed();
-  }
 
   function confirm() {
     if (!operationState().canSaveSettings) return;
@@ -99,9 +82,6 @@ export function createSettingsWorkflow({
     const saved = getCurrentSnapshot()?.settings ?? settings;
     confirmedIdentity = identity();
     element("configuration-dialog-board").textContent = getSelectedBoardLabel();
-    element("configuration-dialog-profile").textContent =
-      `${saved.system_clock_mhz ? `${saved.system_clock_mhz} MHz` : "Default"} to `
-      + `${settings.system_clock_mhz ? `${settings.system_clock_mhz} MHz` : "Default"}`;
     const wirelessRow = element("configuration-wireless-row");
     const wirelessWarning = element("configuration-wireless-warning");
     wirelessRow.hidden = !wirelessSupported();
@@ -199,7 +179,6 @@ export function createSettingsWorkflow({
     }, async () => {
       snapshot.settings = combined ? await saveCombined(settings) : await savePlain(settings);
       if (!combined) snapshot.settings_supported = true;
-      draft = {};
       setMessage("Settings saved. Reboot requested. Waiting for the device to reconnect.");
     }, error => {
       if (markCommandOutcomeUncertain(error, undefined,
@@ -211,5 +190,5 @@ export function createSettingsWorkflow({
     });
   }
 
-  return { clearDraft, confirm, dirty, save, selected, setClock };
+  return { confirm, dirty, save, selected };
 }

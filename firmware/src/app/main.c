@@ -1,9 +1,8 @@
 #include "platform/board.h"
 #include "app/capabilities.h"
 #include "platform/led.h"
-#include "platform/sysclk.h"
 #include "management/control.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 #include "storage/storage.h"
 #include "management/telemetry.h"
 #include "transport/usb_device.h"
@@ -18,34 +17,42 @@
 
 int main(void)
 {
-	uint8_t radios;
+	uint8_t ssid_length;
+	uint8_t key_length;
+	bool wifi_enabled;
+	bool ble_enabled;
 	int64_t settings_started;
 	int err;
 
 	zf_board_init();
-	zf_app_lock();
 	settings_started = k_uptime_get();
-	zf_settings_load();
-	zf_settings_source_t settings_source = zf_settings_source();
-	zf_control_init();
-	radios = zf_settings_boot_radios() & ZF_RADIO_MASK;
-	zf_app_unlock();
-	printk("ZephyrForge %s (%s)\n", ZEPHYRFORGE_VERSION, zf_board_serial());
-	printk("Boot settings load: %lld ms (source %u)\n",
-	       (long long)(k_uptime_get() - settings_started), settings_source);
-	if (settings_source == ZF_SETTINGS_READ_ERROR) {
-		printk("Boot settings read failed; defaults are active\n");
+	err = zf_settings_load();
+	int status_err = zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL);
+
+	if (!status_err) {
+		status_err = zf_settings_read_ble_key(NULL, &key_length);
 	}
 
-	err = zf_sysclk_apply(zf_sysclk_profile_mhz(zf_settings_boot_sysclk()));
-	if (err) {
-		printk("CPU clock change failed: %d\n", err);
+	if (status_err) {
+		printk("Boot settings unavailable (%d)\n", status_err);
+		return status_err;
 	}
+	zf_app_lock();
+	zf_control_init();
+	wifi_enabled = ssid_length != 0 && (ZF_RADIO_MASK & ZF_WIRELESS_WIFI);
+	ble_enabled = key_length != 0 && (ZF_RADIO_MASK & ZF_WIRELESS_BLE);
+	zf_app_unlock();
+	printk("ZephyrForge %s (%s)\n", ZEPHYRFORGE_VERSION, zf_board_serial());
+	printk("Boot settings load: %lld ms\n", (long long)(k_uptime_get() - settings_started));
+	if (err) {
+		printk("Boot settings load failed (%d); defaults are active\n", err);
+	}
+
 	zf_telemetry_init();
 	zf_led_init();
 	zf_storage_init();
-	zf_wifi_init((radios & ZF_WIRELESS_WIFI) != 0);
-	zf_ble_gatt_init((radios & ZF_WIRELESS_BLE) != 0);
+	zf_wifi_init(wifi_enabled);
+	zf_ble_gatt_init(ble_enabled);
 	if (zf_usb_device_init() != 0) {
 		printk("USB HID unavailable\n");
 	}
@@ -55,7 +62,6 @@ int main(void)
 	while (true) {
 		zf_app_lock();
 		zf_control_tick(k_uptime_get());
-		int64_t control_deadline = zf_control_next_deadline();
 		zf_app_unlock();
 		zf_telemetry_set_active(zf_usb_device_configured() || zf_ble_gatt_state() == ZF_BLE_CONNECTED);
 		zf_wifi_poll();
@@ -63,7 +69,6 @@ int main(void)
 		zf_usb_device_poll();
 		int64_t now = k_uptime_get();
 		const int64_t deadlines[] = {
-			control_deadline,
 			zf_telemetry_next_deadline(),
 			zf_wifi_next_deadline(),
 			zf_usb_device_next_deadline(),

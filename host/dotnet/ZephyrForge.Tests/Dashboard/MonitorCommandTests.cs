@@ -16,13 +16,13 @@ namespace ZephyrForge.Tests;
 
 public sealed class MonitorCommandTests
 {
-    private static readonly BootSettingsResponse Settings = new(240, 0, 0);
+    private static readonly BootSettingsResponse Settings = new(0, 0, 0);
 
     internal static HardwareInfoResponse Hardware(byte capabilities = 0x96) =>
         new("ZephyrForge", "ESP32-S3", 3, "0001020304050607", ProductId: 3, BoardModel: 1, Capabilities: capabilities);
 
     internal static readonly BoardConfigurationResponse Configuration =
-        new(240, 0, 0, 43, 44, [12, 11, 13, 14, 15, 10], 0x04, 0, 255, 255);
+        new(0, 0, 0, 43, 44, [12, 11, 13, 14, 15, 10], 0x04, 0, 255, 255);
 
     private static DeviceMonitor Attached(IHidCommands commands, StatusResponse status, TimeProvider? time = null)
     {
@@ -40,15 +40,13 @@ public sealed class MonitorCommandTests
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
-    public void SaveFlagsPreserveArguments(byte flags)
+    public void NormalAndLegacySaveFlagsSendZeroArguments(byte flags)
     {
         var arguments = new byte[64];
-        arguments[0] = 240;
-        arguments[3] = 1;
         var request = HidProtocol.BuildControlRequest(7, Opcode.SaveSettings, flags, arguments);
         Assert.Equal(69, request.Length);
-        Assert.Equal(new byte[] { 20, 1, 7, 5, flags, 240, 0, 0, 1, 0 }, request[..10]);
-        Assert.All(request[10..], value => Assert.Equal(0, value));
+        Assert.Equal(new byte[] { 20, 2, 7, 5, flags }, request[..5]);
+        Assert.All(request[5..], value => Assert.Equal(0, value));
     }
 
     [Theory]
@@ -74,7 +72,8 @@ public sealed class MonitorCommandTests
         }, writes.Add);
         Assert.Equal(Settings, hid.SetSettings(Settings));
         Assert.Single(writes);
-        Assert.Equal(new byte[] { 20, 1, 1, 5, 0, 240, 0, 0, 0, 0 }, writes[0][..10]);
+        Assert.Equal(new byte[] { 20, 2, 1, 5, 0 }, writes[0][..5]);
+        Assert.All(writes[0][5..], value => Assert.Equal(0, value));
         Assert.False(hid.CommandOutcomeUncertain);
     }
 
@@ -105,13 +104,13 @@ public sealed class MonitorCommandTests
             case "opcode": result[3] = 2; result.AsSpan(6).Clear(); break;
             case "idle": result = Result(0); result[2] = result[3] = 0; break;
             case "invalid": result[4] = 7; break;
-            case "settings": result[6] = 160; break;
+            case "settings": result[9] = 1; break;
             case "profile": result[8] = 1; break;
         }
         using var hid = Hid((_, _) => result, _ => writes++);
         Assert.ThrowsAny<Exception>(() => hid.SetSettings(Settings));
-        if (failure is "replaced" or "opcode" or "idle" or "invalid") Assert.True(hid.CommandOutcomeUncertain);
-        if (hid.CommandOutcomeUncertain) Assert.Throws<BoardStateException>(() => hid.SetSettings(Settings));
+        Assert.True(hid.CommandOutcomeUncertain);
+        Assert.Throws<BoardStateException>(() => hid.SetSettings(Settings));
         Assert.Equal(1, writes);
     }
 
@@ -312,33 +311,33 @@ public sealed class MonitorCommandTests
         foreach (var invalid in new object[]
         {
             new { system_clock_mhz = 200, sdcard_profile = 0, radios = 0 },
-            new { system_clock_mhz = 240, sdcard_profile = 1, radios = 0 },
-            new { system_clock_mhz = 240, sdcard_profile = 0, radios = 4 }
+            new { system_clock_mhz = 0, sdcard_profile = 1, radios = 0 },
+            new { system_clock_mhz = 0, sdcard_profile = 0, radios = 4 }
         })
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await client.PostAsJsonAsync("/api/settings?board=board-a", invalid)).StatusCode);
         foreach (var invalid in new[] { "null", "1", "\"true\"", "{}", "[]", "" })
         {
             using var body = new StringContent(
-                $"{{\"system_clock_mhz\":240,\"sdcard_profile\":0,\"radios\":0,\"confirm_data_loss\":{invalid}}}",
+                $"{{\"system_clock_mhz\":0,\"sdcard_profile\":0,\"radios\":0,\"confirm_data_loss\":{invalid}}}",
                 Encoding.UTF8, "application/json");
             var response = await client.PostAsync("/api/settings?board=board-a", body);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("error", out _));
         }
         var forced = await client.PostAsJsonAsync("/api/settings?board=board-a",
-            new { system_clock_mhz = 240, sdcard_profile = 0, radios = 0, confirm_data_loss = true });
+            new { system_clock_mhz = 0, sdcard_profile = 0, radios = 0, confirm_data_loss = true });
         Assert.Equal(HttpStatusCode.Conflict, forced.StatusCode);
         Assert.Contains("Forced save", (await forced.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("error").GetString());
         Assert.Equal(0, commands.Saves);
 
         var normal = await client.PostAsJsonAsync("/api/settings?board=board-a",
-            new { system_clock_mhz = 240, sdcard_profile = 0, radios = 3 });
+            new { system_clock_mhz = 0, sdcard_profile = 0, radios = 0 });
         Assert.Equal(HttpStatusCode.OK, normal.StatusCode);
         monitor.Attach(commands, Ready());
         var unconfirmed = await client.PostAsJsonAsync("/api/settings?board=board-a",
-            new { system_clock_mhz = 80, sdcard_profile = 0, radios = 0, confirm_data_loss = false });
+            new { system_clock_mhz = 0, sdcard_profile = 0, radios = 0, confirm_data_loss = false });
         Assert.Equal(HttpStatusCode.OK, unconfirmed.StatusCode);
         Assert.Equal(2, commands.Saves);
         foreach (var payload in new object[] { new { }, new { colour = true }, new { colour = "4" },
@@ -395,16 +394,16 @@ public sealed class MonitorCommandTests
     {
         var report = new byte[69];
         report[0] = 20;
-        report[1] = report[2] = 1;
+        report[1] = 2;
+        report[2] = 1;
         report[3] = 5;
         report[4] = status;
-        if (status == 2) report[6] = 240;
         return report;
     }
 
     private static ZephyrForgeHid Hid(Func<byte, int, byte[]> read, Action<byte[]> write, TimeProvider? time = null) =>
         new(Hardware(), (id, size) => id == 2
-            ? [2, 1, 240, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 4, 0, 255, 255]
+            ? [2, 1, 0, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 4, 0, 255, 255]
             : read(id, size), write, time);
 
     internal sealed class Commands : IHidCommands

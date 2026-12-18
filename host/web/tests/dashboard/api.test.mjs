@@ -94,10 +94,12 @@ test("successful Wi-Fi testing requires a validated generation and firmware life
     assert.deepEqual(testedWireless({ test_generation, remaining_seconds: 600, ipv4: "192.0.2.1",
       test_id: "a".repeat(32) }), { test_generation, remaining_seconds: 600, ipv4: "192.0.2.1",
       test_id: "a".repeat(32) });
+  assert.equal(testedWireless({ test_generation: 1, remaining_seconds: null,
+    test_id: "a".repeat(32) }).remaining_seconds, null);
   for (const test_generation of [undefined, null, 0, 256, "1", 1.5])
     assert.throws(() => testedWireless({ test_generation, remaining_seconds: 600, test_id: "a".repeat(32) }),
       { uncertain: true });
-  for (const remaining_seconds of [undefined, null, 0, -1, 601, Infinity, "600", 1.5])
+  for (const remaining_seconds of [undefined, 0, -1, 601, Infinity, "600", 1.5])
     assert.throws(() => testedWireless({ test_generation: 1, remaining_seconds, test_id: "a".repeat(32) }),
       { uncertain: true });
   for (const test_id of [undefined, null, {}, "", "a".repeat(31), "A".repeat(32), "g".repeat(32)])

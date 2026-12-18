@@ -9,21 +9,18 @@
 
 /** Feature report IDs on the ZephyrForge HID collection. */
 #define ZF_REPORT_IDENTITY 1u /**< Report 1: identity and capabilities. */
-#define ZF_REPORT_CONFIG 2u /**< Report 2: saved configuration and pin allocation. */
+#define ZF_REPORT_CONFIG 2u /**< Report 2: cached configuration and pin allocation. */
 #define ZF_REPORT_TELEMETRY 3u /**< Report 3: telemetry snapshot. */
 #define ZF_REPORT_STORAGE 10u /**< Report 10: storage snapshot. */
 #define ZF_REPORT_BENCHMARK 11u /**< Report 11: benchmark progress. */
 #define ZF_REPORT_WIRELESS 12u /**< Report 12: Wi-Fi, BLE and staging state. */
 #define ZF_REPORT_MEMORY 13u /**< Read-only boot memory inventory. */
-#define ZF_REPORT_SETTINGS_HEALTH 14u /**< Read-only boot settings load status. */
 #define ZF_REPORT_CONTROL 20u /**< Feature 20: control request/result envelope. */
 
 /** Wi-Fi radio switch bit in stored and commanded radio masks. */
 #define ZF_WIRELESS_WIFI 1u
 /** BLE radio switch bit in stored and commanded radio masks. */
 #define ZF_WIRELESS_BLE 2u
-/** Maximum Wi-Fi SSID length in bytes (IEEE 802.11 limit and wire field width). */
-#define ZF_SSID_MAX_BYTES 32u
 
 /** Payload sizes excluding the report ID, matching the encoded wire layout. */
 #define ZF_IDENTITY_SIZE 26u /**< Report 1 payload. */
@@ -33,21 +30,11 @@
 #define ZF_BENCHMARK_SIZE 32u /**< Report 11 Input payload. */
 #define ZF_WIRELESS_SIZE 48u /**< Report 12 payload. */
 #define ZF_MEMORY_SIZE 16u /**< Report 13 payload. */
-#define ZF_SETTINGS_HEALTH_SIZE 2u /**< Report 14 payload. */
 #define ZF_CONTROL_SIZE 68u /**< Feature 20 control payload. */
 #define ZF_SCAN_ENTRY_RESULT_SIZE 38u /**< Wi-Fi scan entry in a control result. */
 
 /** Identity extension flag: Report 13 memory inventory is available. */
 #define ZF_EXT_MEMORY 0x01u
-/** Identity extension flag: Report 14 settings health is available. */
-#define ZF_EXT_SETTINGS_HEALTH 0x02u
-
-/** Report 14 boot settings source values. */
-#define ZF_SETTINGS_HEALTH_ERASED 1u /**< Erased record; defaults loaded. */
-#define ZF_SETTINGS_HEALTH_SAVED 2u /**< Valid saved record loaded. */
-#define ZF_SETTINGS_HEALTH_READ_ERROR 3u /**< Flash read failed; defaults loaded. */
-#define ZF_SETTINGS_HEALTH_INVALID 4u /**< Invalid record; defaults loaded. */
-
 /** Report 11 bus mode values. */
 #define ZF_STORAGE_BUS_SPI 2u /**< SPI. */
 #define ZF_STORAGE_BUS_SD4 3u /**< Native four-bit SD. */
@@ -110,6 +97,8 @@
 #define ZF_ERROR_OPCODE 7u
 
 /** Feature 20 opcodes; 3, 4 and 6-12 are USB-only. */
+#define ZF_WIRELESS_REPORT_VERSION 2u /**< Direct-cache wireless status layout. */
+#define ZF_CONTROL_REPORT_VERSION 2u /**< Direct-cache management command contract. */
 #define ZF_OP_LED 1u
 #define ZF_OP_REBOOT 2u
 #define ZF_OP_MSC 3u
@@ -142,6 +131,7 @@
 #define ZF_DETAIL_REBOOT_PENDING 29u /**< A scheduled reset blocks reboot, save and storage. */
 #define ZF_DETAIL_SAVE_PENDING 30u /**< An asynchronous settings write is still in progress. */
 #define ZF_DETAIL_SAVED_REBOOT_FAILED 31u /**< Settings were saved, but scheduling their reboot failed. */
+#define ZF_DETAIL_SAVE_FAILED_REBOOT_SCHEDULED 32u /**< Settings failed to save; reboot was scheduled anyway. */
 
 /** Feature 12 BLE state values. */
 #define ZF_BLE_OFF 0u /**< Bluetooth is not advertising. */

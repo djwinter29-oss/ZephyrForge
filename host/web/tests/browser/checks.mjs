@@ -232,14 +232,15 @@ await run("command lifecycle gates, restart recovery, and confirmation focus", a
   await reconnect();
 
   state.mismatch = true;
-  el("settings-clock").value = "80";
-  el("settings-clock").dispatchEvent(new Event("change", {bubbles: true}));
+  el("settings-ble").value = "1";
+  el("settings-ble").dispatchEvent(new Event("change", {bubbles: true}));
   el("settings-save").click();
   el("confirm-configuration").click();
   await waitFor(() => el("settings-note").textContent.includes("uncertain"), "mismatched save was not unresolved");
   check(el("settings-save").disabled && el("reboot-control").disabled, "mismatched save permits another write");
   state.mismatch = false;
-  state.connected.board_configuration.system_clock_mhz = 80;
+  state.connected.board_configuration.radios = 2;
+  state.connected.wireless.ble_enabled = true;
   await reconnect();
 
   state.connected.wireless_cleanup_required = true;
@@ -631,13 +632,9 @@ const radioBaseline = async (missing = false) => {
   return { state, el, refresh };
 };
 
-await run("clock drafts preserve remotely updated radios and credentials", async () => {
-  for (const field of ["clock"]) {
+await run("remote radio updates do not manufacture a credential edit", async () => {
     const { state, el, refresh } = await radioBaseline();
-    const saves = state.settingsRequests.length;
     const credentials = state.wirelessRequests.length;
-    el(`settings-${field}`).value = "80";
-    el(`settings-${field}`).dispatchEvent(new Event("change", { bubbles: true }));
     state.connected.board_configuration.radios = 3;
     Object.assign(state.connected.wireless, { ble_enabled: true, ble_key_configured: true });
     refresh();
@@ -646,36 +643,20 @@ await run("clock drafts preserve remotely updated radios and credentials", async
     refresh();
     await waitFor(() => state.statusReads > reads, "second baseline observation was not accepted");
     await new Promise(resolve => setTimeout(resolve, 30));
-    check(el(`settings-${field}`).value === "80", "local edit was overwritten");
-    check(!el("settings-save").disabled, "remote update manufactured a conflicting credential draft");
-    el("settings-save").click();
-    check(el("configuration-dialog-wireless").textContent.includes("Wi-Fi credentials: unchanged"),
-      "confirmation did not explain credential preservation");
-    el("confirm-configuration").click();
-    await waitFor(() => el("settings-note").textContent.includes("Settings saved"), "unrelated settings save failed");
-    check(state.settingsRequests.length === saves + 1 && state.settingsRequests.at(-1).radios === 3,
-      "unrelated Save reverted remote radio bits");
-    check(state.settingsRequests.at(-1).system_clock_mhz === 80
-      && state.settingsRequests.at(-1).sdcard_profile === 0, "the storage profile left the Standard profile");
-    check(state.wirelessRequests.length === credentials, "unrelated Save staged or erased credentials");
-  }
+    check(el("settings-save").disabled, "remote update manufactured a settings draft");
+    check(state.wirelessRequests.length === credentials, "remote update staged or erased credentials");
 });
 
-await run("missing first wireless status disables radios but allows a clock-only save preserving them", async () => {
+await run("missing first wireless status disables radio changes", async () => {
   const { state, el } = await radioBaseline(true);
   const saves = state.settingsRequests.length;
   const credentials = state.wirelessRequests.length;
   check(el("settings-wifi").disabled && el("settings-ble").disabled, "radio editing bypassed missing status");
   check(el("settings-note").textContent.includes("Waiting for fresh wireless configuration"),
     "disabled radios did not explain the missing facts");
-  el("settings-clock").value = "80";
-  el("settings-clock").dispatchEvent(new Event("change", { bubbles: true }));
-  el("settings-save").click();
-  el("confirm-configuration").click();
-  await waitFor(() => el("settings-note").textContent.includes("Settings saved"), "clock-only save was blocked");
-  check(state.settingsRequests.length === saves + 1 && state.settingsRequests.at(-1).radios === 1,
-    "clock-only save changed radio bits");
-  check(state.wirelessRequests.length === credentials, "clock-only save touched credentials");
+  check(el("settings-save").disabled, "saving was enabled without a draft");
+  check(state.settingsRequests.length === saves && state.wirelessRequests.length === credentials,
+    "missing status caused a write");
 });
 
 await run("forced radio-disable events cannot bypass readiness; recovery explicitly erases the credential pair", async () => {

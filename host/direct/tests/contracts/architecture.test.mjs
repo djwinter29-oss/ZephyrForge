@@ -150,6 +150,8 @@ test("every opcode has one complete descriptor and every reason code has dashboa
   assert.equal(describe(new BoardError(REASON.INVALID_INPUT, "control-key")), "Invalid Control key (64 hex digits)");
   assert.equal(describe(new BoardError(REASON.COMMAND_FAILED,
     { opcode: 2, status: 3, error: 4, detail: 5 })), "Command 2: status 3, error 4, detail 5");
+  assert.match(describe(new BoardError(REASON.COMMAND_FAILED,
+    { opcode: 5, status: 6, error: 6, detail: 0 })), /Flash may differ from the cache/);
   assert.equal(describe(new BoardError(REASON.COMMAND_FAILED, null)), "Command failed");
   assert.equal(describe(new BoardError(REASON.CLOSE_FAILED,
     { cause: new Error("USB closed"), close: "handle release failed" })),

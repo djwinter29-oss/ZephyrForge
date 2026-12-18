@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from .models import WirelessNetwork, WirelessReportStatus
 from .common import (
-    REPORT_VERSION, WIRELESS_REPORT_ID, BleState, ControlOpcode, InvalidRequest,
+    WIRELESS_REPORT_VERSION, WIRELESS_REPORT_ID, BleState, ControlOpcode, InvalidRequest,
     WifiState, WirelessFlags, WirelessStagedFlags, feature_payload, is_object_dict, validate_settings,
 )
 from .control import build_control_command_report
@@ -78,14 +78,12 @@ def password_bytes(value: object) -> bytes:
 
 
 def _control_key_bytes(value: object) -> bytes:
-    if value == "":
-        return b""
-    if isinstance(value, str) and len(value) == 64 and all(
+    if isinstance(value, str) and len(value) <= 126 and len(value) % 2 == 0 and all(
             char in "0123456789abcdefABCDEF" for char in value):
         return bytes.fromhex(value)
-    if isinstance(value, bytes) and len(value) == 32:
+    if isinstance(value, bytes) and len(value) <= 63:
         return value
-    raise InvalidRequest("Control key must contain 64 hexadecimal characters or be empty")
+    raise InvalidRequest("Bluetooth credential must contain up to 63 hexadecimal-encoded bytes")
 
 
 def build_wireless_command_report(transaction_id: int, operation: int, *, value: object = None,
@@ -184,17 +182,14 @@ def parse_wireless_status_report(report: bytes | bytearray | list[int]) -> Wirel
     p = feature_payload(report, WIRELESS_REPORT_ID, WIRELESS_STATUS_SIZE)
     flags, length, staged = p[4], p[9], p[47]
     scan, generation, count, test = p[42], int.from_bytes(p[43:45], "little"), p[45], p[46]
-    if (p[0] != REPORT_VERSION or p[1] not in WifiState._value2member_map_
+    if (p[0] != WIRELESS_REPORT_VERSION or p[1] not in WifiState._value2member_map_
             or p[3] not in BleState._value2member_map_ or length > 32 or any(p[10 + length:42])
-            or scan > 3 or count > 18 or staged & ~15):
+            or scan > 3 or count > 18 or staged & ~7):
         raise ValueError("Invalid wireless status report")
     # ipv4, detail and pair-tested are independent of wifi_state: a saved link may reconnect after a failed test.
     staged_flags = WirelessStagedFlags(staged)
     status_flags = WirelessFlags(flags)
     if ((scan != 2 and count) or (scan and not generation) or (p[1] >= WifiState.TESTING and not test)
-            or (staged_flags & WirelessStagedFlags.TESTED_PAIR
-                and (status_flags & (WirelessFlags.SSID_STAGED | WirelessFlags.PASSWORD_STAGED
-                                     | WirelessFlags.KEY_STAGED) or staged_flags & ~WirelessStagedFlags.TESTED_PAIR))
             or (staged_flags & WirelessStagedFlags.SSID
                 and not status_flags & WirelessFlags.SSID_STAGED)
             or (staged_flags & WirelessStagedFlags.PASSWORD
@@ -205,7 +200,7 @@ def parse_wireless_status_report(report: bytes | bytearray | list[int]) -> Wirel
                 and not (status_flags & WirelessFlags.PASSWORD_STAGED
                          and staged_flags & WirelessStagedFlags.PASSWORD))
             or (status_flags & WirelessFlags.PAIR_TESTED
-                and not (status_flags & (WirelessFlags.SSID_STAGED | WirelessFlags.PASSWORD_STAGED)))
+                and (not test or not (status_flags & (WirelessFlags.SSID_STAGED | WirelessFlags.PASSWORD_STAGED))))
             or status_flags & WirelessFlags.TCP_CLI_STARTED):
         raise ValueError("Inconsistent wireless status fields")
     detail = p[2] if p[2] < len(WIRELESS_TEST_DETAILS) else 0

@@ -6,9 +6,9 @@
  * combined configuration save. Composite use cases call their parts through the session facade, the public API.
  */
 import {
-  buildControlRequest, bytesToHex as hex, decodeScanEntry, displaySsid, parseHexBytes, requireValid, ssidBytes,
+  buildControlRequest, bytesToHex as hex, decodeScanEntry, displaySsid, hexToBytes, requireValid, ssidBytes,
 } from "../protocol/codec.mjs";
-import { OP, RADIOS, STAGED_EXPIRED } from "../protocol/constants.mjs";
+import { OP, RADIOS } from "../protocol/constants.mjs";
 import { encodeSettings, validSettings } from "../protocol/opcodes.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
 import { canRun } from "../state/selectors.mjs";
@@ -124,7 +124,8 @@ export class Operations {
   async saveSettings(settings) {
     requireValid(validSettings(settings, this.session.state.hardware?.mcu_id), "boot-settings");
     this.require("settings");
-    return this.session.command(OP.SAVE_SETTINGS, { args: encodeSettings(settings) });
+    if (settings.radios !== this.session.state.settings?.radios) throw new BoardError(REASON.WIRELESS_CONFIG_INVALID);
+    return this.session.command(OP.SAVE_SETTINGS, { args: encodeSettings(settings), settings });
   }
 
   /**
@@ -237,11 +238,14 @@ export class Operations {
       const target = ssidBytes(settings);
       const targetHex = hex(target);
       const targetLabel = displaySsid(target);
-      const key = settings.ble_key === "" ? new Uint8Array()
-        : settings.ble_key === undefined ? null : parseHexBytes(settings.ble_key, 32, "control-key");
-      if (settings.wifi_enabled && !target.length) throw new BoardError(REASON.NETWORK_REQUIRED);
+      if (settings.ble_key !== undefined && !/^(?:[a-f0-9]{2}){0,63}$/i.test(settings.ble_key))
+        throw new BoardError(REASON.INVALID_INPUT, "control-key");
+      const key = settings.ble_key === undefined ? null : hexToBytes(settings.ble_key);
+      if (settings.wifi_enabled !== Boolean(target.length)
+        || settings.ble_enabled !== (key ? key.length !== 0 : previous.ble_key_configured))
+        throw new BoardError(REASON.WIRELESS_CONFIG_INVALID);
       if (settings.use_tested_wifi) {
-        if (!previous.pair_tested || previous.staged_state & STAGED_EXPIRED || previous.ssid_hex !== targetHex
+        if (!previous.pair_tested || previous.ssid_hex !== targetHex
           || settings.password !== undefined) throw new BoardError(REASON.TESTED_PAIR_CHANGED);
       } else if (targetHex !== previous.ssid_hex || settings.password !== undefined) {
         await stagePair(context, settings, signal);
@@ -250,8 +254,8 @@ export class Operations {
         if (key) await stage(context, OP.STAGE_KEY, key, signal);
       } finally { key?.fill(0); target.fill(0); }
       const staged = await context.read(signal);
-      const result = await context.command(OP.SAVE_SETTINGS, { flags: staged.staged_mask ? 2 : 0,
-        args, commitMask: staged.staged_mask, signal });
+      const result = await context.command(OP.SAVE_SETTINGS, {
+        args, settings: board, commitMask: staged.staged_mask, signal });
       return { ...result.settings, wifi_enabled: settings.wifi_enabled, ble_enabled: settings.ble_enabled,
         ssid: targetLabel, ssid_hex: targetHex,
         ble_key_configured: settings.ble_key === undefined ? previous.ble_key_configured : Boolean(settings.ble_key) };

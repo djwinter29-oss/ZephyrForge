@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   host-validation:
-    name: Host and firmware unit tests
+    name: Host and firmware tests
     uses: ./.github/workflows/host-validation.yml
 
   firmware:

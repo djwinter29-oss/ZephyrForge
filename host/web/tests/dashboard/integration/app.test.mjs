@@ -50,7 +50,9 @@ test("server dashboard presents expected USB reconnection without hiding real er
 });
 
 test("startup polling and drafts recover after status and scan failures", async context => {
-  const { state, handlers, elements, requestedUrls } = await appFixture(context);
+  const { state, connected, handlers, elements, requestedUrls } = await appFixture(context);
+  connected.hardware.capabilities |= 128;
+  await state.tick();
   assert.equal(typeof handlers.get("#reboot-control:click"), "function");
   assert.equal(typeof state.tick, "function", "startup must register status polling");
   assert.equal(elements.get("#connection-label").textContent, "Connected",
@@ -68,22 +70,18 @@ test("startup polling and drafts recover after status and scan failures", async 
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(statusRequests(), visibleStatusRequests + 1, "returning to the tab refreshes status immediately");
-  elements.get("#settings-clock").value = "80";
-  handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  handlers.get("#settings-ble:change")();
   state.statusFails = true;
   await state.tick();
-  assert.equal(elements.get("#settings-clock").value, "80", "a transient status error preserves settings drafts");
-  assert.equal(elements.get("#settings-clock").disabled, true, "commands stay disabled while status is stale");
+  assert.equal(elements.get("#settings-ble").value, "1", "a transient status error preserves settings drafts");
+  assert.equal(elements.get("#settings-ble").disabled, true, "commands stay disabled while status is stale");
   assert.match(elements.get("#status-message").textContent, /Status unavailable/);
   assert.equal(elements.get("#status-freshness").hidden, false);
   assert.match(elements.get("#status-freshness").textContent, /Last successful status fetch/);
-  elements.get("#settings-clock").value = "160";
-  handlers.get("#settings-clock:change")();
-  assert.match(elements.get("#status-message").textContent, /Status unavailable/,
-    "local edits must not replace a failed status-read warning");
   state.statusFails = false;
   await state.tick();
-  assert.equal(elements.get("#settings-clock").value, "160");
+  assert.equal(elements.get("#settings-ble").value, "1");
   assert.equal(elements.get("#status-freshness").hidden, true);
   const scansBefore = requestedUrls.filter(url => url === "/api/boards").length;
   state.statusUnknownBoard = true;
@@ -95,11 +93,9 @@ test("startup polling and drafts recover after status and scan failures", async 
   state.statusUnknownBoard = false;
   await state.tick();
   assert.equal(elements.get("#board-select").value, "board-a", "the rescan keeps the selected board");
-  elements.get("#settings-clock").value = "160";
-  handlers.get("#settings-clock:change")();
   state.boardScanFails = true;
   await handlers.get("#rescan-boards:click")();
-  assert.equal(elements.get("#settings-clock").value, "160",
+  assert.equal(elements.get("#settings-ble").value, "1",
     "a failed rescan preserves the selected board and drafts");
   assert.match(elements.get("#status-message").textContent, /Board scan failed/);
   state.boardScanFails = false;
@@ -124,7 +120,7 @@ test("settings presentation waits for fresh storage status", async context => {
     renderStatus({ ...connected, ...storageState });
     assert.equal(elements.get("#settings-note").textContent, "Waiting for fresh storage status.");
     assert.equal(elements.get("#settings-note").hidden, false);
-    for (const selector of ["#settings-clock", "#settings-save", "#reboot-control"]) {
+    for (const selector of ["#settings-save", "#reboot-control"]) {
       assert.equal(elements.get(selector).disabled, true);
     }
     renderStatus({ ...connected, ...storageState, settings_dirty: true });
@@ -136,7 +132,6 @@ test("settings presentation waits for fresh storage status", async context => {
   }
   renderStatus(connected);
   assert.equal(elements.get("#product-name").textContent, "ZephyrForge (SDMMC)");
-  assert.equal(elements.get("#settings-clock").disabled, false);
   assert.equal(Boolean(elements.get("#reboot-control").disabled), false);
   renderStatus({ ...connected, hardware: { ...connected.hardware, capabilities: 4 | 16 } });
   assert.equal(elements.get("#reboot-control").disabled, true, "reboot requires capability bit 1");
@@ -163,11 +158,10 @@ test("host-owned uncertain commands explain the write gate without changing conn
   assert.equal(elements.get("#command-resync").disabled, false);
 });
 
-test("ESP32-S3 clock choices are fixed and storage stays on the Standard profile", async context => {
+test("clock selection is absent and storage stays on the Standard profile", async context => {
   const { connected, elements, saveAndConfirm, savedSettings, state } = await appFixture(context);
-  assert.deepEqual(elements.get("#settings-clock").children.map(option => [option.value, option.textContent]),
-    [["0", "Default (240 MHz)"], ["80", "80 MHz"], ["160", "160 MHz"], ["240", "240 MHz"]]);
   const html = readFileSync(new URL("../../../src/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /id="settings-clock"/);
   assert.doesNotMatch(html, /id="settings-storage"|High-Speed|id="settings-tcp-cli"/);
   connected.settings.sdcard_profile = 1;
   await state.tick();
@@ -268,7 +262,7 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.match(identity, /<details[^>]*id="product-information"[\s\S]*?id="product-name"[\s\S]*?<dd id="board-model">/);
   const product = identity.split('id="product-information"')[1].split("</details>")[0];
   assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]),
-    ["board-model", "board-mcu", "boot-settings-source"]);
+    ["board-model", "board-mcu"]);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
   assert.doesNotMatch(html, /memory-inventory-title/);
   assert.doesNotMatch(html, /id="ram-reserved"|id="ram-total"/);
@@ -306,18 +300,20 @@ test("settings and reboot recovery preserve per-board command ownership", async 
     state, connected, handlers, elements, requestedUrls, savedSettings, saveAndConfirm, switchBoard,
     reconnect,
   } = await appFixture(context);
+  connected.hardware.capabilities |= 128;
+  await state.tick();
   assert.equal(elements.get("#board-select").value, "board-a");
   assert.equal(elements.get("#board-select").children.find(option => option.value === "board-a").textContent,
     "ZephyrForge / board-A");
   assert.equal(elements.get("#board-select").children.find(option => option.value === "board-b").textContent,
     "ZephyrForge / HID /hid/b");
   assert.ok(requestedUrls.includes("/api/status?board=board-a"));
-  elements.get("#settings-clock").value = "80";
-  handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  handlers.get("#settings-ble:change")();
   const beforeCancel = requestedUrls.length;
   await handlers.get("#settings-save:click")();
   assert.equal(elements.get("#configuration-dialog").open, true);
-  assert.match(elements.get("#configuration-dialog-profile").textContent, /240 MHz to 80 MHz/);
+  assert.match(elements.get("#configuration-dialog-wireless").textContent, /Bluetooth radio: Disabled to Enabled/);
   handlers.get("#cancel-configuration:click")();
   assert.equal(elements.get("#configuration-dialog").open, false);
   await handlers.get("#reboot-control:click")();
@@ -331,19 +327,19 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   await handlers.get("#confirm-configuration:click")();
   assert.equal(requestedUrls.length, beforeCancel);
   await saveAndConfirm();
-  assert.deepEqual(savedSettings[0], { system_clock_mhz: 80, sdcard_profile: 0, radios: 0 });
+  assert.deepEqual(savedSettings[0], { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 });
   assert.equal(requestedUrls.at(-1), "/api/settings?board=board-a");
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/reboot")).length, 0);
   connected.settings = { ...savedSettings[0] };
   await reconnect();
-  elements.get("#settings-clock").value = "0";
-  handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "0";
+  handlers.get("#settings-ble:change")();
   await saveAndConfirm();
-  assert.deepEqual(savedSettings[1], { system_clock_mhz: 0, sdcard_profile: 0, radios: 0 });
+  assert.deepEqual(savedSettings[1], { system_clock_mhz: 240, sdcard_profile: 0, radios: 0 });
   connected.settings = { ...savedSettings[1] };
   await reconnect();
-  elements.get("#settings-clock").value = "160";
-  handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  handlers.get("#settings-ble:change")();
   for (const failure of ["save", "readback", "unsupported"]) {
     state.saveFails = failure !== "readback";
     state.settingsFailure = failure;
@@ -357,8 +353,8 @@ test("settings and reboot recovery preserve per-board command ownership", async 
     if (failure === "readback") {
       connected.settings = { ...savedSettings.at(-1) };
       await reconnect();
-      elements.get("#settings-clock").value = "80";
-      handlers.get("#settings-clock:change")();
+      elements.get("#settings-ble").value = "0";
+      handlers.get("#settings-ble:change")();
     }
   }
   state.saveFails = false;
@@ -368,8 +364,8 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   connected.settings = { ...savedSettings.at(-1) };
   await reconnect();
   state.settingsOutcomeConflict = true;
-  elements.get("#settings-clock").value = "160";
-  handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "1";
+  handlers.get("#settings-ble:change")();
   const beforeUncertainConflict = savedSettings.length;
   await saveAndConfirm();
   assert.equal(savedSettings.length, beforeUncertainConflict + 1);
@@ -381,14 +377,14 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   connected.settings = { ...connected.settings, ...savedSettings.at(-1) };
   await state.tick();
   assert.match(elements.get("#settings-note").textContent, /readback matches/);
-  connected.settings = { ...connected.settings, system_clock_mhz: 160, sdcard_profile: 0 };
-  await state.tick();
+  connected.settings = { ...connected.settings, radios: 2, sdcard_profile: 0 };
+  await reconnect();
   state.settingsTimeout = true;
-  elements.get("#settings-clock").value = "80";
-  handlers.get("#settings-clock:change")();
+  elements.get("#settings-ble").value = "0";
+  handlers.get("#settings-ble:change")();
   const beforeUncertainSave = savedSettings.length;
   await saveAndConfirm();
-  assert.equal(savedSettings.length, beforeUncertainSave + 1);
+  assert.equal(savedSettings.length, beforeUncertainSave + 1, elements.get("#settings-note").textContent);
   assert.match(elements.get("#settings-note").textContent, /outcome is uncertain/);
   assert.equal(elements.get("#settings-save").disabled, true);
   await saveAndConfirm();
@@ -407,7 +403,7 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   await state.tick();
   connected.connected = true;
   await state.tick();
-  assert.equal(elements.get("#settings-clock").disabled, true,
+  assert.equal(elements.get("#settings-ble").disabled, true,
     "disconnect alone does not clear an uncertain settings outcome");
   connected.settings = { ...connected.settings, ...savedSettings.at(-1) };
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -418,9 +414,9 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   assert.equal(elements.get("#settings-save").disabled, true, "matching status resolves the pending save");
   await switchBoard("board-b");
   await switchBoard("board-a");
-  assert.equal(elements.get("#settings-clock").disabled, false,
+  assert.equal(elements.get("#settings-ble").disabled, false,
     "reconciliation remains cleared after switching away and back again");
-  connected.settings = { ...connected.settings, system_clock_mhz: 160, sdcard_profile: 0 };
+  connected.settings = { ...connected.settings, radios: 2, sdcard_profile: 0 };
   await state.tick();
   state.rebootFails = true;
   await handlers.get("#reboot-control:click")();

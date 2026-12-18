@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-/** @file Board-control view model and rendering: clock options, settings form gates and control buttons. */
-import { CAP, CLOCKS_MHZ, REPORT } from "../../protocol/constants.mjs";
+/** @file Board-control view model and rendering: settings form gates and control buttons. */
+import { CAP, REPORT } from "../../protocol/constants.mjs";
 import { canRun } from "../../state/selectors.mjs";
 import { queryElement, setText } from "../dom.mjs";
 import { describe } from "../messages.mjs";
@@ -14,44 +14,6 @@ const element = id => queryElement(`#${id}`);
  *   formBusy: boolean, settingsMessage: string | null, settingsDirty: boolean,
  *   wirelessDirty: boolean, wirelessSaveBlockReason: string | null}} ControlsUi
  */
-
-/**
- * @brief Clock choices for an MCU; a saved unsupported clock stays visible but disabled.
- * @param {string | null | undefined} mcu Reported MCU name; Espressif targets offer selectable clocks.
- * @param {number | null | undefined} savedClock Saved next-boot clock in MHz.
- * @return {{signature: string, choices: Array<[number, string, boolean?]>}} `signature` changes with the choices.
- */
-export function deriveClockOptions(mcu, savedClock) {
-  const maxClock = mcu === "ESP32-C6" ? 160 : mcu === "ESP32-S3" ? 240 : 0;
-  const defaultClock = mcu === "STM32F411" ? 96 : mcu === "STM32H753" ? 480 : maxClock;
-  /** @type {Array<[number, string, boolean?]>} */
-  const choices = maxClock
-    ? CLOCKS_MHZ.filter(mhz => mhz <= maxClock)
-      .map(mhz => [mhz, mhz ? `${mhz} MHz` : `Default (${maxClock} MHz)`])
-    : [[0, defaultClock ? `Default (${defaultClock} MHz)` : "Default"]];
-  const unsupported = Number.isInteger(savedClock) && savedClock !== 0
-    && !choices.some(([value]) => value === savedClock) ? savedClock : null;
-  if (unsupported !== null) choices.push([unsupported, `${unsupported} MHz (saved; unsupported)`, true]);
-  return { signature: `${mcu ?? "unknown"}:${unsupported ?? ""}`, choices };
-}
-
-/** @brief Rebuild the clock select only when its choices change, preserving a still-valid selection. */
-export function renderClockOptions(state) {
-  const model = deriveClockOptions(state.hardware?.mcu, state.settings?.system_clock_mhz);
-  const select = queryElement("select#settings-clock");
-  if (select.dataset.clockOptions === model.signature || typeof select.replaceChildren !== "function") return;
-  const previous = select.value;
-  const options = model.choices.map(([value, label, disabled = false]) => {
-    const option = document.createElement("option");
-    option.value = String(value);
-    option.textContent = label;
-    option.disabled = disabled;
-    return option;
-  });
-  select.replaceChildren(...options);
-  select.dataset.clockOptions = model.signature;
-  select.value = options.some(option => option.value === previous) ? previous : "0";
-}
 
 /**
  * @brief Derive control labels, notes and gates. Operation gates come from `canRun`, so a disabled button and a
@@ -68,12 +30,11 @@ export function deriveControlsViewModel(state, ui, environment) {
   const reasons = { "settings-reboot": reason("reboot"),
     "settings-save": ui.wirelessSaveBlockReason || reason("settings") };
   const usbUnsupported = !environment.secure || !environment.hid;
-  const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the saved settings."
+  const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the device settings."
     : !state.settings_supported ? "Persistent settings save is unavailable."
       : !storageReady ? "Waiting for fresh storage status." : "");
   return {
     settingsValues: !ui.settingsDirty ? state.settings : null,
-    settingsDisabled: !eligibility.settingsReady || !state.settings_supported,
     titles: Object.fromEntries(Object.entries(reasons).map(([id, text]) => [id, text ?? ""])),
     disabled: {
       "benchmark-start": ui.formBusy || !eligibility.benchmarkReady,
@@ -114,13 +75,11 @@ export function renderControls(state, ui, environment) {
   queryElement("select#led-colour").disabled = ui.formBusy || !ui.eligibility.ledReady;
   element("msc-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.MSC);
   if (model.settingsValues) {
-    queryElement("select#settings-clock").value = String(model.settingsValues.system_clock_mhz);
     ["direct-settings-wifi", "direct-settings-ble"].forEach((id, bit) => {
       queryElement(`select#${id}`).value = String(model.settingsValues.radios >> bit & 1);
     });
   }
   setText(model.text);
-  queryElement("select#settings-clock").disabled = model.settingsDisabled;
   for (const [id, disabled] of Object.entries(model.disabled)) {
     if (id === "benchmark-size") queryElement(`input#${id}`).disabled = disabled;
     else queryElement(`button#${id}`).disabled = disabled;

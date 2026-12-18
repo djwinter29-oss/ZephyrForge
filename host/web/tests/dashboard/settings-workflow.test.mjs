@@ -16,7 +16,6 @@ function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } 
   const elements = new Map([
     ["#configuration-dialog", dialog],
     ["#configuration-wireless-warning", { hidden: true }],
-    ["#configuration-dialog-profile", { textContent: "" }],
     ["#configuration-draft-warning", { hidden: true }],
     ["#configuration-dialog-board", { textContent: "" }],
     ["#configuration-wireless-row", { hidden: true }],
@@ -26,8 +25,9 @@ function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } 
   globalThis.document = { querySelector: selector => elements.get(selector) ?? null };
   context.after(() => { globalThis.document = previous; });
 
-  const snapshot = { connected: true, hardware: { capabilities: 0 },
+  const snapshot = { connected: true, hardware: { capabilities: 128 },
     settings: { system_clock_mhz: 240, sdcard_profile: 0, radios: 0 } };
+  let selectedRadios = 0;
   const calls = [];
   const published = [];
   const uncertain = [];
@@ -44,7 +44,7 @@ function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } 
       finish: (saved, error) => finished.push({ saved, error }),
       request: () => ({ ssid: "lab" }),
       saveIdentity: () => "wireless",
-      selectedRadios: saved => saved,
+      selectedRadios: () => selectedRadios,
     },
     operationState: () => ({ canSaveSettings: true, saveBlockReason: null }),
     runCommandLifecycle: async (_options, run, failed) => {
@@ -65,12 +65,12 @@ function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } 
     setMessage: message => messages.push(message),
     changed: () => {},
   });
-  return { calls, dialog, elements, finished, messages, published, snapshot, uncertain, workflow };
+  return { calls, dialog, elements, finished, messages, published, snapshot, uncertain, workflow,
+    setRadios: value => { selectedRadios = value; } };
 }
 
 test("save confirmation only describes warnings that are visible and applicable", context => {
   const plain = setup(context);
-  plain.workflow.setClock("160");
   plain.workflow.confirm();
   const plainDescription = plain.dialog.attributes["aria-describedby"].split(" ");
   assert.deepEqual(plainDescription, ["configuration-dialog-summary", "configuration-warning"]);
@@ -78,31 +78,30 @@ test("save confirmation only describes warnings that are visible and applicable"
   plain.dialog.close();
 
   const draft = setup(context, { wirelessDraft: true });
-  draft.workflow.setClock("160");
   draft.workflow.confirm();
   assert.ok(draft.dialog.attributes["aria-describedby"].includes("configuration-draft-warning"));
   assert.equal(draft.elements.get("#configuration-draft-warning").hidden, false);
 });
 
 test("a confirmed plain save sends the draft, acknowledges reboot and clears the draft", async context => {
-  const { calls, dialog, elements, published, snapshot, workflow } = setup(context);
-  workflow.setClock("160");
+  const { calls, dialog, elements, published, snapshot, workflow, setRadios } = setup(context);
+  setRadios(2);
   assert.equal(workflow.dirty(), true);
   workflow.confirm();
   assert.equal(dialog.open, true);
   assert.equal(elements.get("#configuration-dialog-board").textContent, "ZephyrForge / test-board");
   await workflow.save();
-  assert.deepEqual(calls, [{ url: "/api/settings", body: { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 } }]);
+  assert.deepEqual(calls, [{ url: "/api/settings", body: { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 } }]);
   assert.deepEqual(published, [{ opcode: 5, status: "completed" }]);
-  assert.equal(snapshot.settings.system_clock_mhz, 160);
+  assert.equal(snapshot.settings.radios, 2);
   assert.equal(workflow.dirty(), false);
 });
 
 test("save is refused when the proposal changed after confirmation", async context => {
-  const { calls, dialog, messages, workflow } = setup(context);
-  workflow.setClock("160");
+  const { calls, dialog, messages, workflow, setRadios } = setup(context);
+  setRadios(2);
   workflow.confirm();
-  workflow.setClock("80");
+  setRadios(1);
   await workflow.save();
   assert.equal(calls.length, 0);
   assert.match(messages.at(-1), /proposed configuration changed/);
@@ -115,13 +114,13 @@ test("save is refused when the proposal changed after confirmation", async conte
 });
 
 test("a lost plain save waits for settings readback without resending", async context => {
-  const { calls, uncertain, workflow } = setup(context, { reply: () => { throw new TypeError("lost"); } });
-  workflow.setClock("160");
+  const { calls, uncertain, workflow, setRadios } = setup(context, { reply: () => { throw new TypeError("lost"); } });
+  setRadios(2);
   workflow.confirm();
   await workflow.save();
   assert.equal(calls.length, 1);
   assert.deepEqual(uncertain, [{ kind: "settings",
-    expected: { system_clock_mhz: 160, sdcard_profile: 0, radios: 0 } }]);
+    expected: { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 } }]);
 });
 
 test("a lost combined save is reported uncertain and requires Re-sync", async context => {

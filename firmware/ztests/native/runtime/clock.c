@@ -37,7 +37,6 @@ DEVICE_DT_DEFINE(DT_NODELABEL(clock), clock_init, NULL, NULL, NULL, PRE_KERNEL_1
 ZTEST(runtime, test_cpu_clock_does_not_publish_default_when_driver_is_unavailable)
 {
 	zassert_false(device_is_ready(DEVICE_DT_GET(DT_NODELABEL(clock))));
-	zassert_equal(zf_sysclk_apply(80), -ENODEV);
 	current_hz = 80000000;
 	zassert_equal(zf_sysclk_hz(), current_hz);
 	current_hz = 160000000;

@@ -264,7 +264,7 @@ internal sealed class DeviceMonitor : BackgroundService, IDeviceMonitor
                 PublishCommandResult(result.ControlResult);
             }
             var control = result.ControlResult is { } controlResult
-                ? new ControlResultResponse(HidProtocol.ReportVersion, controlResult.TransactionId,
+                ? new ControlResultResponse(HidProtocol.ControlReportVersion, controlResult.TransactionId,
                     (byte)controlResult.Opcode, (byte)controlResult.Status,
                     controlResult.Status.ToString().ToLowerInvariant(), (byte)controlResult.ErrorReason,
                     controlResult.ErrorReason.ToString().ToLowerInvariant(),
@@ -716,16 +716,23 @@ internal sealed class DeviceMonitor : BackgroundService, IDeviceMonitor
     /// <summary>Applies confirmed lifecycle transitions, even if a later read or validation failed.</summary>
     private void PublishCommandResult(ControlResult? result)
     {
-        if (result is not { Status: ControlStatus.Completed }) return;
+        if (result is null) return;
+        var failedSaveReboots = result is
+            { Status: ControlStatus.Failed, Opcode: Opcode.SaveSettings, ResultData.Length: > 0 } &&
+            result.ResultData[0] == 32;
+        if (result.Status != ControlStatus.Completed && !failedSaveReboots) return;
         lock (gate)
         {
-            if (result.Opcode == Opcode.Msc) storageReceipt = 0;
-            if (result.Opcode == Opcode.Led) telemetryReceipt = 0;
-            if (result.Opcode == Opcode.SelfTest) storageReceipt = benchmarkReceipt = 0;
+            if (result.Status == ControlStatus.Completed && result.Opcode == Opcode.Msc) storageReceipt = 0;
+            if (result.Status == ControlStatus.Completed && result.Opcode == Opcode.Led) telemetryReceipt = 0;
+            if (result.Status == ControlStatus.Completed && result.Opcode == Opcode.SelfTest)
+                storageReceipt = benchmarkReceipt = 0;
             snapshot = snapshot with
             {
-                RebootPending = snapshot.RebootPending || result.Opcode is Opcode.Reboot or Opcode.SaveSettings,
-                WirelessCleanupRequired = snapshot.WirelessCleanupRequired && result.Opcode != Opcode.WifiCancel
+                RebootPending = snapshot.RebootPending || failedSaveReboots ||
+                    result.Status == ControlStatus.Completed && result.Opcode is Opcode.Reboot or Opcode.SaveSettings,
+                WirelessCleanupRequired = snapshot.WirelessCleanupRequired &&
+                    (result.Status != ControlStatus.Completed || result.Opcode != Opcode.WifiCancel)
             };
         }
     }

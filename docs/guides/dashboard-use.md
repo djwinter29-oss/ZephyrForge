@@ -37,12 +37,12 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot clock and radio switches, plus reset cause |
+| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot radio switches, plus reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |
 
-Hover or focus Product for board/MCU details and boot settings health, or Module memory for SRAM/PSRAM reservations
+Hover or focus Product for board/MCU details, or Module memory for SRAM/PSRAM reservations
 and flash capacity. An invalid settings record or flash read failure means the board started with defaults;
 inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap
@@ -64,7 +64,6 @@ Controls follow the connected board's capabilities, transport, and fresh reports
 become available merely because the physical board has that peripheral.
 
 - **Save settings:** **Save&Reboot** (inside the Python/.NET **Configure Board** dialog) confirms changes, saves, and schedules a reboot. See
-  [clock settings](../reference/boot-settings.md#system-clock) or
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
 - **Provision wireless:** follow [wireless setup](wireless.md).
@@ -88,7 +87,7 @@ A timeout or disconnect can leave a command's outcome uncertain. Further writes 
 1. Do not submit the command again.
 2. Reconnect to the same board and choose **Re-sync**.
 3. Inspect the reported command result and current configuration or storage state. For a wireless save, verify
-   clock and radio switches; credentials are never returned.
+   radio switches; credentials are never returned.
 4. If the state still cannot be confirmed, leave recovery unresolved.
 
 **Python/.NET:** an unresolved command survives a page reload. After a confirmed reboot, writes remain blocked until

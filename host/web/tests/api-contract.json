@@ -14,18 +14,18 @@
     {"route": "/api/wireless/test", "body": {"ssid": "ESP32", "ssid_hex": null}},
     {"route": "/api/wireless/test", "body": {"ssid": "ESP32", "password": "short"}},
     {"route": "/api/wireless/test", "body": {"ssid": "ESP32", "password": 123}},
-    {"route": "/api/settings", "body": {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0, "unknown": true}},
+    {"route": "/api/settings", "body": {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0, "unknown": true}},
     {"route": "/api/settings", "body": {"system_clock_mhz": null, "sdcard_profile": 0, "radios": 0}},
     {"route": "/api/settings", "body": {"system_clock_mhz": 200, "sdcard_profile": 0, "radios": 0}},
-    {"route": "/api/settings", "body": {"system_clock_mhz": 240, "sdcard_profile": 1, "radios": 0}},
-    {"route": "/api/settings", "body": {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 4}},
-    {"route": "/api/settings", "body": {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0,
+    {"route": "/api/settings", "body": {"system_clock_mhz": 0, "sdcard_profile": 1, "radios": 0}},
+    {"route": "/api/settings", "body": {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 4}},
+    {"route": "/api/settings", "body": {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0,
                                          "confirm_data_loss": "yes"}}
   ],
   "forced_save": {
     "route": "/api/settings",
     "body": {
-      "system_clock_mhz": 240,
+      "system_clock_mhz": 0,
       "sdcard_profile": 0,
       "radios": 0,
       "confirm_data_loss": true
@@ -35,9 +35,9 @@
   },
   "settings_save": {
     "route": "/api/settings",
-    "body": {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0},
+    "body": {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0},
     "status": 200,
-    "response": {"settings": {"system_clock_mhz": 240, "sdcard_profile": 0, "radios": 0}}
+    "response": {"settings": {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 0}}
   },
   "reboot_ack": {
     "route": "/api/reboot",

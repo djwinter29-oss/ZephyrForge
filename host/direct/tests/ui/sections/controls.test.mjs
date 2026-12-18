@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveClockOptions, deriveControlsViewModel } from "../../../web/js/ui/sections/controls.mjs";
+import { deriveControlsViewModel } from "../../../web/js/ui/sections/controls.mjs";
 import { deriveOperationEligibility } from "../../../web/js/state/selectors.mjs";
 import { snapshot } from "../../support/view.mjs";
 
@@ -21,25 +21,6 @@ test("a local wireless workflow locks MSC controls as well as save and reboot", 
   const busy = deriveControlsViewModel(state, ui(state, { formBusy: true }), environment);
   assert.equal(busy.disabled["msc-return"], true);
   assert.equal(busy.disabled["msc-enable"], true);
-});
-
-test("ESP32-S3 clock choices are Default, 80, 160 and 240 MHz and keep an unsupported saved value visible", () => {
-  assert.deepEqual(deriveClockOptions("ESP32-S3", 240).choices.map(([value]) => value), [0, 80, 160, 240]);
-  assert.equal(deriveClockOptions("ESP32-S3", 0).choices[0][1], "Default (240 MHz)");
-  assert.deepEqual(deriveClockOptions("ESP32-S3", 200).choices.at(-1), [200, "200 MHz (saved; unsupported)", true]);
-  assert.deepEqual(deriveClockOptions(null, 0).choices, [[0, "Default"]]);
-});
-
-test("ESP32-C6 clock choices stop at 160 MHz", () => {
-  assert.deepEqual(deriveClockOptions("ESP32-C6", 160).choices.map(([value]) => value), [0, 80, 160]);
-  assert.equal(deriveClockOptions("ESP32-C6", 0).choices[0][1], "Default (160 MHz)");
-  assert.deepEqual(deriveClockOptions("ESP32-C6", 240).choices.at(-1),
-    [240, "240 MHz (saved; unsupported)", true]);
-});
-
-test("STM32 clock choices contain only the board build clock", () => {
-  assert.deepEqual(deriveClockOptions("STM32F411", 0).choices, [[0, "Default (96 MHz)"]]);
-  assert.deepEqual(deriveClockOptions("STM32H753", 0).choices, [[0, "Default (480 MHz)"]]);
 });
 
 test("save and reboot wait for fresh storage and name the same reason the session would", () => {

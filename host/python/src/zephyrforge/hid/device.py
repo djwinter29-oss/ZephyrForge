@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-from math import ceil
 from functools import wraps
 from threading import Event, RLock
 from time import monotonic, sleep
@@ -58,10 +57,10 @@ from ..reports import (
     parse_status_report,
 )
 from ..reports.common import (
-    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID, SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE,
+    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID,
 )
-from ..reports.identity import parse_memory_inventory_report, parse_settings_health_report
-from ..reports.common import SELF_TEST_REPORT_ID, BoardConflict, is_object_dict, validate_settings
+from ..reports.identity import parse_memory_inventory_report
+from ..reports.common import SELF_TEST_REPORT_ID, BoardConflict, InvalidRequest, is_object_dict, validate_settings
 from ..reports.common import CAP_SELF_TEST
 from ..reports.storage import parse_benchmark_report
 from ..reports.wireless import display_ssid, request_ssid
@@ -193,7 +192,6 @@ class ZephyrForgeHid:
         self._wireless_active = False
         self._tested_generation: int | None = None
         self._tested_id: str | None = None
-        self._tested_at: float | None = None
 
     @property
     def command_uncertain(self) -> bool:
@@ -224,9 +222,6 @@ class ZephyrForgeHid:
             identity["psram_total_bytes"] = inventory["psram_total_bytes"]
             identity["psram_reserved_bytes"] = inventory["psram_reserved_bytes"]
             identity["flash_total_bytes"] = inventory["flash_total_bytes"]
-        if identity["supported"] is True and identity["settings_health_supported"]:
-            health = self._device.get_feature_report(SETTINGS_HEALTH_REPORT_ID, SETTINGS_HEALTH_PAYLOAD_SIZE + 1)
-            identity["boot_settings_source"] = _parse_report(parse_settings_health_report, health)
         self.identity = identity
         if self._expected_serial_number and identity.get("supported"):
             serial_number = identity.get("serial_number")
@@ -282,17 +277,24 @@ class ZephyrForgeHid:
         self._require_open()
         identity = self._require(CAP_SAVE_SETTINGS, "persistent settings are unavailable on this firmware")
         settings = self._complete_settings(settings, identity["mcu_id"])
+        current = self.read_configuration()
+        if settings["radios"] != current["radios"]:
+            raise InvalidRequest("Change radio configuration through wireless credentials")
         command = build_settings_command_report(settings, self._next_transaction_id())
         result = self._execute_control(command, ControlOpcode.SAVE_SETTINGS)
         self._require_completed(result, "Settings")
         saved = result["saved_settings"]
         if saved is None or saved != settings:
+            self._command_uncertain = True
+            self._uncertain_command = (result["transaction_id"], ControlOpcode.SAVE_SETTINGS)
             raise ProtocolError("Firmware did not confirm the requested settings")
         return saved
 
     def _complete_settings(self, settings: dict[str, object], mcu_id: int | None = None) -> dict[str, object]:
         """ZephyrForge has no TCP CLI, so its saved switch is always clear."""
-        validate_settings(settings, mcu_id)
+        clock, _, _ = validate_settings(settings, mcu_id)
+        if clock != 0:
+            raise InvalidRequest("Runtime clock selection is not supported")
         return {**settings, "tcp_cli_enabled": False}
 
     @_serialized
@@ -358,9 +360,6 @@ class ZephyrForgeHid:
             "stale": False,
             "remaining_seconds": None,
         }
-        if (status["pair_tested"] and status["test_generation"] == self._tested_generation
-                and self._tested_at is not None):
-            status["remaining_seconds"] = max(0, 600 - ceil(monotonic() - self._tested_at))
         self._wireless_active = (
             status["wifi_state_id"] == WifiState.TESTING or status["scan_state"] == "scanning"
         )
@@ -382,6 +381,14 @@ class ZephyrForgeHid:
             board["tcp_cli_enabled"] = settings["tcp_cli_enabled"]
         board = self._complete_settings(board)
         use_tested = settings.get("use_tested_wifi") is True
+        requested_ssid = request_ssid(settings) if "ssid" in settings or "ssid_hex" in settings else None
+        expected_wifi = (bool(requested_ssid) if requested_ssid is not None else
+                         bool(previous["ssid_hex"]) if use_tested else previous["network_configured"])
+        expected_ble = bool(settings["ble_key"]) if "ble_key" in settings else previous["ble_key_configured"]
+        if settings["wifi_enabled"] != expected_wifi or settings["ble_enabled"] != expected_ble:
+            raise InvalidRequest("Radio state must match the credentials being saved")
+        if requested_ssid == b"" and settings.get("password"):
+            raise InvalidRequest("A password requires a nonempty SSID")
         if (not use_tested and (previous["ssid_staged"] and "ssid" not in settings and "ssid_hex" not in settings
                                or previous["password_staged"] and "password" not in settings)
                 or previous["key_staged"] and "ble_key" not in settings):
@@ -389,10 +396,10 @@ class ZephyrForgeHid:
         if use_tested:
             if (settings["test_id"] != self._tested_id or settings["test_generation"] != self._tested_generation
                     or previous["test_generation"] != settings["test_generation"]
-                    or not previous["pair_tested"] or previous["staged_state"] & 8
+                    or not previous["pair_tested"]
                     or (("ssid" in settings or "ssid_hex" in settings)
                         and request_ssid(settings).hex() != previous["ssid_hex"])):
-                raise BoardConflict("The exact staged Wi-Fi pair has not passed testing or has expired")
+                raise BoardConflict("The exact Wi-Fi pair has not passed testing")
         else:
             for field, opcode in (("ssid", ControlOpcode.STAGE_SSID),
                                   ("password", ControlOpcode.STAGE_PASSWORD)):
@@ -410,9 +417,8 @@ class ZephyrForgeHid:
         staged_mask = (int(staged["ssid_staged"]) | (int(staged["password_staged"]) << 1)
                        | (int(staged["key_staged"]) << 2))
         if staged_mask != expected_mask:
-            raise BoardConflict("Staged wireless values expired or were replaced; save was not sent")
-        commit = expected_mask != 0
-        command = build_settings_command_report(board, self._next_transaction_id(), commit=commit)
+            raise BoardConflict("Wireless edits were replaced; save was not sent")
+        command = build_settings_command_report(board, self._next_transaction_id())
         result = self._execute_control(command, ControlOpcode.SAVE_SETTINGS)
         self._require_completed(result)
         saved = result["saved_settings"]
@@ -421,6 +427,8 @@ class ZephyrForgeHid:
         if saved is None or type(radios) is not int or type(tcp_cli_enabled) is not bool:
             raise ProtocolError("Wireless save result is missing validated board settings")
         if saved != board or result["commit_mask"] != expected_mask:
+            self._command_uncertain = True
+            self._uncertain_command = (result["transaction_id"], ControlOpcode.SAVE_SETTINGS)
             raise ProtocolError("Firmware settings or credential commit differ from the requested values")
         # Reset is already scheduled. Confirm saved fields from the verified commit, not a post-save GET.
         response: WirelessSaveResult = {
@@ -475,13 +483,12 @@ class ZephyrForgeHid:
                                      command_reference=(command["transaction_id"], command["opcode"]))
         self._tested_generation = status["test_generation"]
         self._tested_id = uuid4().hex
-        self._tested_at = monotonic()
         return {
             "ipv4": status["ipv4"],
             "detail": status["detail"],
             "phase": status["phase"],
             "test_generation": status["test_generation"],
-            "remaining_seconds": 600,
+            "remaining_seconds": None,
             "test_id": self._tested_id,
         }
 
@@ -510,6 +517,10 @@ class ZephyrForgeHid:
     def require_completed(result: ControlResult, action: str = "Control") -> None:
         """Raise a board conflict for a confirmed refusal or failure."""
         if result["status"] != "completed":
+            if (result["status"] == "failed" and result.get("opcode") == ControlOpcode.SAVE_SETTINGS
+                    and result["detail"] == 0):
+                raise BoardConflict("Settings save and reboot scheduling failed. "
+                                    "Flash may differ from the cache; reboot to reload it.")
             raise BoardConflict(
                 f"{action} command {result['status']}: {result['error']} (detail {result['detail']})"
             )
@@ -622,7 +633,6 @@ class ZephyrForgeHid:
                     self._uncertain_wireless_operation = None
                     self._tested_id = None
                     self._tested_generation = None
-                    self._tested_at = None
                     return None, wireless_status
             if ((control_result["transaction_id"], control_result["opcode"]) != command_reference
                     or control_result["status"] in ("idle", "pending")):

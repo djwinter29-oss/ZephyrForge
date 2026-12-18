@@ -10,7 +10,7 @@ import {
   commandEffects, commandSettled, createCommandState, observeCommandStatus, operationState,
 } from "../../../src/js/dashboard/operation-state.mjs";
 import { bindWirelessForm } from "../../../src/js/dashboard/wireless-form.mjs";
-import { initializeSettings, normalizeStatus, renderStatus } from "../../../src/js/dashboard/view.mjs";
+import { normalizeStatus, renderStatus } from "../../../src/js/dashboard/view.mjs";
 
 const state = operationState({ connected: true }, { uncertain: false });
 state.canReboot.valueOf();
@@ -22,8 +22,6 @@ operationState({}, { settingsDirty: "true" });
 operationState({}, { wirelessBlockReason: false });
 // @ts-expect-error View eligibility must use booleans.
 renderStatus({}, { ...state, canSaveSettings: "true" });
-// @ts-expect-error Settings drafts must use numeric clock values.
-initializeSettings({ settings_draft: { system_clock_mhz: "240", sdcard_profile: 0, radios: 1 } });
 // @ts-expect-error Normalization cannot accept arbitrary JSON fields without validation.
 normalizeStatus({ board_configuration: {} });
 // @ts-expect-error Radio draft ownership is boolean, not a radio bitmask.

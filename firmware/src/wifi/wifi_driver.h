@@ -12,7 +12,7 @@
 #include <zephyr/net/net_if.h>
 
 #include "protocol/report_codec.h"
-#include "settings/settings.h"
+#include "platform/settings.h"
 
 /** Driver operation selected by the station lifecycle and executed by the Zephyr adapter. */
 typedef enum {
@@ -21,7 +21,7 @@ typedef enum {
 	ZF_WIFI_DRIVER_CONNECT, /**< Request association with the supplied profile. */
 	ZF_WIFI_DRIVER_SCAN, /**< Request a driver scan. */
 	ZF_WIFI_DRIVER_VERIFY_UP, /**< Require association and a preferred IPv4 address. */
-	ZF_WIFI_DRIVER_VERIFY_DOWN, /**< Require a confirmed disconnected interface and no preferred IPv4 address. */
+	ZF_WIFI_DRIVER_VERIFY_DOWN, /**< Require a confirmed down interface and no preferred IPv4 address. */
 } zf_wifi_driver_action_t;
 
 /** Credential profile passed to one connect request; callers wipe it after dispatch. */
@@ -37,7 +37,7 @@ typedef struct {
 /** Driver notifications after vendor differences are normalized; delivered from net_mgmt context. */
 typedef enum {
 	ZF_WIFI_DRIVER_EVENT_UP, /**< Joined: association on Espressif, DHCP bound on AIROC. */
-	ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, /**< A connect attempt failed without a following disconnect event. */
+	ZF_WIFI_DRIVER_EVENT_CONNECT_FAILED, /**< A connect result failed or was unavailable; cleanup may follow. */
 	ZF_WIFI_DRIVER_EVENT_DISCONNECTED, /**< The station left or lost its connection. */
 	ZF_WIFI_DRIVER_EVENT_DISCONNECT_FAILED, /**< A disconnect result was missing or reported failure. */
 	ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, /**< The interface went down; any link must be rebuilt. */
@@ -57,7 +57,7 @@ typedef void (*zf_wifi_driver_scan_cb_t)(const uint8_t *ssid, uint8_t ssid_lengt
  */
 void zf_wifi_driver_listen(struct net_if *iface, zf_wifi_driver_event_cb_t on_event, zf_wifi_driver_scan_cb_t on_scan);
 
-/** Positive result indicating a successful status query confirmed the interface is disconnected. */
+/** Positive result: a synchronous leave or interface status confirmed the link is down. */
 enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
 
 /**
@@ -65,7 +65,8 @@ enum { ZF_WIFI_DRIVER_LINK_DOWN = 1 };
  * @param action Operation to perform.
  * @param iface Wi-Fi interface selected by the application.
  * @param network Profile required for connect; ignored otherwise.
- * @return Zero on success, ZF_WIFI_DRIVER_LINK_DOWN for a positively observed down interface, or a negative errno.
+ * @return Zero on success, ZF_WIFI_DRIVER_LINK_DOWN for a confirmed leave or observed down interface, or a negative errno.
+ *         Verify-up returns -EAGAIN while association is pending and -EADDRNOTAVAIL while IPv4 is pending.
  */
 int zf_wifi_driver_request(zf_wifi_driver_action_t action, struct net_if *iface,
 			   const zf_wifi_network_t *network);

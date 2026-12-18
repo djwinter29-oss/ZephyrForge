@@ -12,8 +12,7 @@
 #include "benchmark/benchmark.h"
 #include "app/runtime.h"
 #include "app/version.h"
-#include "settings/settings.h"
-#include "platform/sysclk.h"
+#include "platform/settings.h"
 #include "wifi/wifi.h"
 
 #include <stddef.h>
@@ -29,7 +28,6 @@ static const report_descriptor_t reports[] = {
 	{ZF_REPORT_IDENTITY, ZF_IDENTITY_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
 	{ZF_REPORT_CONFIG, ZF_CONFIG_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
 	{ZF_REPORT_MEMORY, ZF_MEMORY_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
-	{ZF_REPORT_SETTINGS_HEALTH, ZF_SETTINGS_HEALTH_SIZE, ZF_MANAGEMENT_REPORT_FEATURE},
 	{ZF_REPORT_TELEMETRY, ZF_TELEMETRY_SIZE, ZF_MANAGEMENT_REPORT_INPUT},
 	{ZF_REPORT_STORAGE, ZF_STORAGE_SIZE, ZF_MANAGEMENT_REPORT_INPUT},
 #if IS_ENABLED(CONFIG_ZF_STORAGE_BENCHMARK)
@@ -59,22 +57,31 @@ zf_management_report_type_t zf_management_report_type(uint8_t id)
 	return ZF_MANAGEMENT_REPORT_UNSUPPORTED;
 }
 
-static void wireless_report(uint8_t *out)
+static bool wireless_report(uint8_t *out)
 {
 	zf_wireless_t status = {0};
 	uint8_t stage_flags = 0;
-	bool saved_network;
+	uint8_t key_length;
+	int saved_network;
 
 	zf_app_lock();
+	if (zf_settings_read_ble_key(NULL, &key_length) != 0) {
+		zf_app_unlock();
+		return false;
+	}
 	status.ble_state = zf_ble_gatt_state();
 	/* Detail 1 reports a terminal radio start failure unless Wi-Fi has a more specific detail. */
 	status.detail = zf_ble_gatt_failed() ? ZF_WIRELESS_DETAIL_RADIO : ZF_WIRELESS_DETAIL_NONE;
 	saved_network = zf_wifi_status(&status);
-	zf_control_staging_status(&stage_flags, &status.staged_state);
-	status.flags = (uint8_t)((saved_network ? 0x01u : 0u) | (zf_settings_ble_key_configured() ? 0x02u : 0u) |
+	if (saved_network < 0 || zf_control_staging_status(&stage_flags, &status.staged_state) != 0) {
+		zf_app_unlock();
+		return false;
+	}
+	status.flags = (uint8_t)((saved_network ? 0x01u : 0u) | (key_length ? 0x02u : 0u) |
 				 (stage_flags & 0xF0u));
 	zf_app_unlock();
 	zf_report_encode_wireless(&status, out);
+	return true;
 }
 
 uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
@@ -95,13 +102,20 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 	}
 	case ZF_REPORT_CONFIG: {
 		zf_config_t config = {0};
+		uint8_t ssid_length;
+		uint8_t key_length;
 
 		zf_board_config_snapshot(&config);
 		config.msc_supported = zf_storage_msc_available();
 		zf_app_lock();
-		config.stored_clock_mhz = zf_sysclk_profile_mhz(zf_settings_sysclk());
-		/* Boards without radios still load the default switches; they are never advertised. */
-		config.stored_radios = zf_settings_radios() & ZF_RADIO_MASK;
+		if (zf_settings_read_wifi(NULL, &ssid_length, NULL, NULL) != 0 ||
+		    zf_settings_read_ble_key(NULL, &key_length) != 0) {
+			zf_app_unlock();
+			return 0;
+		}
+		config.stored_radios = (ssid_length ? ZF_WIRELESS_WIFI : 0);
+		config.stored_radios |= (key_length ? ZF_WIRELESS_BLE : 0);
+		config.stored_radios &= ZF_RADIO_MASK;
 		zf_app_unlock();
 		zf_report_encode_config(&config, out);
 		return ZF_CONFIG_SIZE;
@@ -112,15 +126,6 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		zf_board_memory_snapshot(&memory);
 		zf_report_encode_memory(&memory, out);
 		return ZF_MEMORY_SIZE;
-	}
-	case ZF_REPORT_SETTINGS_HEALTH: {
-		zf_settings_source_t source;
-
-		zf_app_lock();
-		source = zf_settings_boot_source();
-		zf_app_unlock();
-		zf_report_encode_settings_health((uint8_t)source, out);
-		return ZF_SETTINGS_HEALTH_SIZE;
 	}
 	case ZF_REPORT_TELEMETRY: {
 		uint8_t colour;
@@ -139,8 +144,7 @@ uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out)
 		return ZF_BENCHMARK_SIZE;
 #endif
 	case ZF_REPORT_WIRELESS:
-		wireless_report(out);
-		return ZF_WIRELESS_SIZE;
+		return wireless_report(out) ? ZF_WIRELESS_SIZE : 0;
 	default:
 		return 0;
 	}

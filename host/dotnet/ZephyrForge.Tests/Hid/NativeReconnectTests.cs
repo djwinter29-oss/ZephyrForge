@@ -20,6 +20,21 @@ public sealed class NativeReconnectTests
         Assert.Equal(new[] { length, length }, device.Stream.FeatureReadLengths);
     }
 
+    [Fact]
+    public void LegacySettingsHealthFlagDoesNotTriggerAFeatureRead()
+    {
+        var device = new Device();
+        device.Stream.Identity = () =>
+        {
+            var report = IdentityReport();
+            report[17] = 2;
+            return report;
+        };
+        using var client = new ZephyrForgeHid(device);
+        client.ReadInfo();
+        Assert.Single(device.Stream.FeatureReadLengths);
+    }
+
     [Theory]
     [InlineData("read-timeout")]
     [InlineData("write-timeout")]

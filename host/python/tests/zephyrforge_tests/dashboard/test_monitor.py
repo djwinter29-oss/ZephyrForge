@@ -493,6 +493,23 @@ class MonitorSettingsTests(unittest.TestCase):
             self.monitor.set_settings({"system_clock_mhz": 1})
         self.assertIsNone(self.monitor.snapshot()["control_result"])
 
+    def test_failed_save_with_scheduled_reboot_blocks_further_writes(self):
+        result = {"opcode": 5, "status": "failed", "detail": 32}
+
+        def fail_save(*_args, **_kwargs):
+            self.client.last_command_result = result
+            raise RuntimeError("save failed")
+
+        self.client.set_settings.side_effect = fail_save
+        with self.assertRaises(RuntimeError):
+            self.monitor.set_settings({"system_clock_mhz": 80, "sdcard_profile": 0, "radios": 0})
+        snapshot = self.monitor.snapshot()
+        self.assertTrue(snapshot["reboot_pending"])
+        self.assertIn("save failed", snapshot["settings_message"])
+        with self.assertRaises(BoardConflict):
+            self.monitor.set_settings({"system_clock_mhz": 160, "sdcard_profile": 0, "radios": 0})
+        self.client.set_settings.assert_called_once()
+
     def test_rejects_settings_when_storage_state_is_unknown_or_busy(self):
         settings = {"system_clock_mhz": 80, "sdcard_profile": 0, "radios": 0}
         for msc in (None, {"enabled": True, "transition_pending": False},

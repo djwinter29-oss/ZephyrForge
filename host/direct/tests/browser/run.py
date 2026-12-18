@@ -174,7 +174,7 @@ def check_history(browser: Browser, origin: str, errors: list[str]) -> None:
             }
         """)
         page.goto(f"{origin}/web/index.html")
-        page.wait_for_selector("#settings-clock")
+        page.wait_for_selector("#direct-wifi-password", state="attached")
         page.evaluate("""() => {
             sessionStorage.setItem('zephyrforge.direct.pending-operation', JSON.stringify({
                 version: 3, kind: 'control', uid: '0102030405060708',

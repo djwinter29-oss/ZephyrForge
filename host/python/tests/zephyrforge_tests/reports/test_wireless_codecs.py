@@ -14,6 +14,20 @@ from zephyrforge_tests.support.wireless_fixtures import BOARD, result, settings,
 
 
 class WirelessReportCodecTests(unittest.TestCase):
+    def test_credential_driven_save_and_key_lengths(self):
+        board = {**BOARD, "system_clock_mhz": 0}
+        command = build_settings_command_report(board, 7, commit=True)
+        self.assertEqual(command[:5], bytes((20, 2, 7, 5, 0)))
+        self.assertEqual(command[5:], bytes(64))
+        for raw in (b"", b"\x00", b"\x00\xff" * 31 + b"\x00"):
+            command = build_wireless_command_report(1, 8, value=raw.hex())
+            self.assertEqual(command[5], len(raw))
+            self.assertEqual(command[6:6 + len(raw)], raw)
+        with self.assertRaises(ValueError):
+            build_wireless_command_report(1, 8, value="aa" * 64)
+        with self.assertRaises(ValueError):
+            build_wireless_command_report(1, 8, value="a")
+
     def test_exact_status_layout_and_opaque_ssid(self):
         raw = b"Wi\0\xff\n" + "網".encode()
         parsed = parse_wireless_status_report(status(ssid=raw))
@@ -28,7 +42,7 @@ class WirelessReportCodecTests(unittest.TestCase):
         self.assertNotIn("age_ms", parsed)
         self.assertNotIn("rssi", parsed)
         command = build_wireless_command_report(9, 6, value=bytes.fromhex(parsed["ssid_hex"]))
-        self.assertEqual(command[:6], bytes((20, 1, 9, 6, 0, len(raw))))
+        self.assertEqual(command[:6], bytes((20, 2, 9, 6, 0, len(raw))))
         self.assertEqual(command[6:6 + len(raw)], raw)
         self.assertEqual(len(command), 69)
         self.assertEqual(parse_wireless_status_report(status(ssid=b"a" * 32))["ssid_hex"], "61" * 32)
@@ -57,7 +71,7 @@ class WirelessReportCodecTests(unittest.TestCase):
         for kwargs in (
             {"wifi": 7}, {"wifi": 4}, {"scan": 1}, {"count": 1},
             {"scan": 1, "generation": 1, "count": 1}, {"scan": 2, "generation": 1, "count": 19},
-            {"flags": 0x13, "staged": 8}, {"staged": 1}, {"flags": 0x13, "staged": 1},
+            {"staged": 8}, {"flags": 0x13, "staged": 8}, {"staged": 1}, {"flags": 0x13, "staged": 1},
             {"flags": 0x83}, {"flags": 5}, {"staged": 16},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
@@ -69,22 +83,20 @@ class WirelessReportCodecTests(unittest.TestCase):
                 parse_wireless_status_report(report)
         clear = parse_wireless_status_report(status(flags=0x33, staged=3))
         self.assertTrue(clear["ssid_staged"] and clear["password_staged"])
-        self.assertEqual(parse_wireless_status_report(status(staged=8))["staged_state"], 8)
 
-    def test_staging_limits_and_save_switch_mask(self):
+    def test_staging_limits_and_reserved_save_fields(self):
         for opcode, value, size in ((6, b"x" * 32, 32), (6, "", 0), (7, "", 0),
                                      (7, "x" * 63, 63), (8, "00" * 32, 32), (8, "", 0)):
             command = build_wireless_command_report(1, opcode, value=value)
             self.assertEqual((len(command), command[3], command[5]), (69, opcode, size))
             self.assertFalse(any(command[6 + size:]))
-        for opcode, value in ((6, b"x" * 33), (7, "short"), (7, "a" * 64), (7, "abcde\nxy"),
-                              (8, "ab"), (8, b"a" * 31)):
+        for opcode, value in ((6, b"x" * 33), (7, "short"), (7, "a" * 64), (7, "abcde\nxy")):
             with self.subTest(opcode=opcode), self.assertRaises(ValueError):
                 build_wireless_command_report(1, opcode, value=value)
-        for commit, flags in ((False, 0), (True, 2)):
+        for commit in (False, True):
             command = build_settings_command_report(BOARD, 7, commit=commit)
-            self.assertEqual(command[:9], bytes((20, 1, 7, 5, flags, 240, 0, 0, 3)))
-            self.assertEqual(command[9:], bytes(60))
+            self.assertEqual(command[:5], bytes((20, 2, 7, 5, 0)))
+            self.assertEqual(command[5:], bytes(64))
         self.assertEqual(
             build_settings_command_report({key: value for key, value in BOARD.items() if key != "tcp_cli_enabled"}, 7),
             build_settings_command_report(BOARD, 7))
@@ -120,7 +132,7 @@ class WirelessReportCodecTests(unittest.TestCase):
         self.assertEqual(command[5:8], bytes((2, 0x34, 0x12)))
 
     def test_detail_namespace_and_status_applicability(self):
-        valid = [(4, 3, 3, 3), (4, 5, 5, 2), (5, 3, 3, 27),
+        valid = [(4, 3, 3, 3), (4, 5, 5, 2), (5, 3, 3, 27), (10, 1, 0, 0),
                  (5, 5, 5, 26), (6, 3, 3, 16), (7, 3, 3, 17), (8, 3, 3, 18),
                  (9, 3, 3, 20), (12, 3, 3, 22), (12, 5, 5, 26),
                  (2, 5, 5, 29), (3, 5, 5, 29), (4, 5, 5, 29), (5, 5, 5, 28), (5, 5, 5, 29)]
@@ -128,7 +140,7 @@ class WirelessReportCodecTests(unittest.TestCase):
             parsed = parse_control_result_report(result(opcode, state=state, error=error, data=bytes((detail,))))
             self.assertEqual(parsed["detail"], detail)
         invalid = [(4, 6, 6, 8), (4, 6, 6, 9), (4, 6, 6, 10), (6, 5, 5, 26),
-                   (13, 5, 5, 25), (10, 1, 0, 0), (6, 1, 0, 0), (5, 3, 1, 27),
+                   (13, 5, 5, 25), (6, 1, 0, 0), (5, 3, 1, 27),
                    (12, 3, 3, 16), (5, 2, 0, 255), (1, 5, 5, 29), (5, 3, 3, 29)]
         for opcode, state, error, detail in invalid:
             with self.subTest(opcode=opcode, detail=detail), self.assertRaises(ValueError):

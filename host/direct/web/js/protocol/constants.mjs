@@ -28,12 +28,12 @@ export const CONFIG_FLAGS = Object.freeze({
 });
 /** Feature 20 settings `radios` bits enabled at the next boot. */
 export const RADIOS = Object.freeze({ WIFI: 1, BLE: 2 });
-/** Selectable system clocks; 0 keeps the firmware default. */
+/** Legacy clock values accepted for compatibility with older firmware. */
 export const CLOCKS_MHZ = Object.freeze([0, 80, 160, 240]);
 /** ZephyrForge report IDs; Report 11 is conditional on the benchmark capability. */
 export const REPORT = Object.freeze({
   IDENTITY: 1, CONFIG: 2, TELEMETRY: 3, STORAGE: 10, BENCHMARK: 11, WIRELESS: 12, MEMORY: 13,
-  SETTINGS_HEALTH: 14, CONTROL: 20,
+  CONTROL: 20,
 });
 /** Published status reports and how long each sample stays authoritative without a newer one. */
 export const REPORT_LIFETIME_MS = Object.freeze({
@@ -45,5 +45,3 @@ export const RESULT = Object.freeze({ IDLE: 0, PENDING: 1, COMPLETED: 2 });
 export const WIFI_STATE = Object.freeze({ TESTING: 4, TEST_JOINED: 5, TEST_FAILED: 6 });
 /** Feature 12 `scan_state`. */
 export const SCAN_STATE = Object.freeze({ IDLE: 0, SCANNING: 1, COMPLETE: 2, FAILED: 3 });
-/** Feature 12 `staged_state` bit set when staged wireless values expired. */
-export const STAGED_EXPIRED = 8;

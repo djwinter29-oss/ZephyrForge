@@ -97,7 +97,6 @@ elseif(CONFIG_SOC_FAMILY_STM32)
   else()
     message(FATAL_ERROR "Unsupported STM32 board")
   endif()
-  set(zf_sysclk_max_profile 0u)
   target_sources(app PRIVATE src/platform/soc_stm32.c)
 else()
   if(CONFIG_SOC_ESP32S3)
@@ -108,15 +107,12 @@ else()
   endif()
   target_sources(app PRIVATE src/platform/soc_espressif.c)
 endif()
-if(DEFINED zf_sysclk_max_profile)
-  target_compile_definitions(app PRIVATE ZF_SYSCLK_MAX_PROFILE=${zf_sysclk_max_profile})
-endif()
 if(CONFIG_SOC_FAMILY_STM32)
   target_sources(app PRIVATE src/transport/sha256.c)
 endif()
 
-target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_driver.c
-  src/wifi/wifi_policy.c src/wifi/wifi_scan_table.c)
+target_sources(app PRIVATE src/wifi/wifi_station.c)
+target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_driver.c src/wifi/wifi_scan_table.c)
 target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c)
 target_compile_definitions(app PRIVATE ZF_MCU=${zf_mcu} ZF_BOARD_MODEL=${zf_board})
 
@@ -130,14 +126,11 @@ target_sources(app PRIVATE
   src/app/runtime.c
   src/platform/board.c
   src/management/control.c
-  src/management/credential_stage.c
   src/protocol/report_codec.c
   src/management/report_builder.c
-  src/settings/settings.c
-  src/settings/settings_flash_read.c
+  src/platform/settings.c
   src/management/telemetry.c
   src/transport/usb_device.c)
-target_sources_ifdef(CONFIG_ZF_SETTINGS_SAVE app PRIVATE src/settings/settings_flash_write.c)
 target_sources_ifdef(CONFIG_ZF_LED app PRIVATE src/platform/led.c)
 target_include_directories(app PRIVATE src)
 # Release builds pass the tag version; other builds use the development default.

@@ -2,23 +2,23 @@
 // Copyright (c) 2026 Ji Dong
 
 /**
- * @file Pure version-1 HID report codecs and shared value rules for the Direct dashboard. No browser or device state.
+ * @file HID report codecs and shared value rules for the Direct dashboard. No browser or device state.
  */
 import {
-  CAP, CONFIG_FLAGS, DEVICE_FILTER, ZEPHYRFORGE_CAPABILITIES, PRODUCT_ID, PRODUCT_IDS, RADIOS,
+  CAP, CLOCKS_MHZ, CONFIG_FLAGS, DEVICE_FILTER, ZEPHYRFORGE_CAPABILITIES, PRODUCT_ID, PRODUCT_IDS, RADIOS,
 } from "./constants.mjs";
-import { decodeSettings, OPCODES, validSettings } from "./opcodes.mjs";
+import { decodeSettings, OPCODES } from "./opcodes.mjs";
 import { BoardError, REASON } from "../state/errors.mjs";
 
 /** @typedef {DataView | Uint8Array} HidReport */
 
-/** @param {HidReport} report @param {number} size */
-function payload(report, size) {
+/** @param {HidReport} report @param {number} size @param {number} [version] */
+function payload(report, size, version = 1) {
   const view = report instanceof DataView ? report
     : report instanceof Uint8Array ? new DataView(report.buffer, report.byteOffset, report.byteLength) : null;
   // WebHID exposes the ID separately; no value-based framing or padding removal.
   if (!view || view.byteLength !== size) throw new BoardError(REASON.REPORT_LENGTH, size);
-  if (view.getUint8(0) !== 1) throw new BoardError(REASON.LAYOUT_VERSION, view.getUint8(0));
+  if (view.getUint8(0) !== version) throw new BoardError(REASON.LAYOUT_VERSION, view.getUint8(0));
   return view;
 }
 
@@ -96,17 +96,7 @@ export function decodeIdentityReport(report) {
     capabilities, transport: capabilities & CAP.SPI ? "spi" : capabilities & CAP.SDMMC ? "sdmmc" : null,
     ram_total_bytes: total, ram_reserved_bytes: reserved,
     memory_report_supported: Boolean(view.getUint8(16) & 1),
-    settings_health_supported: Boolean(view.getUint8(16) & 2),
-    boot_settings_source: /** @type {string | null} */ (null),
   };
-}
-
-/** @param {HidReport} report */
-export function decodeSettingsHealth(report) {
-  const view = payload(report, 2);
-  const source = view.getUint8(1);
-  requireValid(source >= 1 && source <= 4, "settings-health");
-  return ["erased", "saved", "read_error", "invalid"][source - 1];
 }
 
 /** @brief Decode and validate Feature 13 memory inventory; absent memories are null. */
@@ -138,7 +128,8 @@ export function decodeConfigReport(report, identity) {
   const assignedCount = identity.capabilities & CAP.SPI ? 4 : identity.capabilities & CAP.SDMMC ? 6 : 0;
   const settings = { system_clock_mhz: view.getUint16(1, true), sdcard_profile: view.getUint8(3),
     radios: (flags & CONFIG_FLAGS.RADIO_MASK) >> 3 };
-  requireValid(validSettings(settings, identity.mcu_id)
+  requireValid(CLOCKS_MHZ.includes(settings.system_clock_mhz) && settings.sdcard_profile === 0
+    && (identity.mcu_id !== 5 && identity.mcu_id !== 6 || settings.system_clock_mhz === 0 && settings.radios === 0)
     && settings.system_clock_mhz <= (identity.mcu_id === 4 ? 160 : 240)
     && !(flags & ~CONFIG_FLAGS.VALID_MASK)
     && Boolean(flags & CONFIG_FLAGS.MONITOR_UART)
@@ -264,7 +255,7 @@ export function buildControlRequest(transaction, opcode, { flags = 0, args = [] 
     && Number.isInteger(flags) && flags >= 0 && flags <= 255
     && values.length <= 64 && values.every(value => Number.isInteger(value) && value >= 0 && value <= 255),
   "command-arguments");
-  const report = Uint8Array.from([1, transaction, opcode, flags, ...values, ...Array(64 - values.length).fill(0)]);
+  const report = Uint8Array.from([2, transaction, opcode, flags, ...values, ...Array(64 - values.length).fill(0)]);
   requireValid(OPCODES[opcode]?.request(report, offset => zero(report.subarray(offset))), "control-request");
   return report;
 }
@@ -272,7 +263,7 @@ export function buildControlRequest(transaction, opcode, { flags = 0, args = [] 
 /** @brief Decode and validate a USB Feature 20 result. */
 /** @param {HidReport} report */
 export function decodeControlResult(report) {
-  const view = payload(report, 68);
+  const view = payload(report, 68, 2);
   const transaction = view.getUint8(1);
   const opcode = view.getUint8(2);
   const status = view.getUint8(3);
@@ -356,12 +347,12 @@ export function ssidBytes(settings) {
 /** @param {HidReport} report @param {{radios: number}} [settings] */
 export function decodeWireless(report, settings) {
   const bytes = bytesOf(report);
-  if (!(bytes instanceof Uint8Array) || bytes.length !== 48 || bytes[0] !== 1 || bytes[1] > 6
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 48 || bytes[0] !== 2 || bytes[1] > 6
     || bytes[3] > 2 || bytes[9] > 32 || !zero(bytes.subarray(10 + bytes[9], 42))
     || bytes[42] > 3 || bytes[45] > 18 || bytes[42] !== 2 && bytes[45] !== 0
     || bytes[42] !== 0 && !(bytes[43] | bytes[44] << 8)
     || bytes[1] >= 4 && !bytes[46]
-    || bytes[47] & 8 && bytes[4] & 240
+    || bytes[47] & 248
     || bytes[47] & 1 && !(bytes[4] & 16) || bytes[47] & 2 && !(bytes[4] & 32)
     || bytes[47] & 4 && !(bytes[4] & 64)
     || bytes[4] & 128 && (!(bytes[4] & 48) || !bytes[46])
@@ -378,7 +369,7 @@ export function decodeWireless(report, settings) {
     state: bytes[1], detail: bytes[2] <= 6 ? bytes[2] : 0,
     ble_state: ["off", "advertising", "connected"][bytes[3]],
     network_configured: Boolean(bytes[4] & 1), ble_key_configured: Boolean(bytes[4] & 2),
-    staged_mask: bytes[4] >> 4 & 7, pair_tested: Boolean(bytes[4] & 128), staged_state: bytes[47] & 15,
+    staged_mask: bytes[4] >> 4 & 7, pair_tested: Boolean(bytes[4] & 128), staged_state: bytes[47],
     ssid_staged: Boolean(bytes[4] & 16), password_staged: Boolean(bytes[4] & 32), key_staged: Boolean(bytes[4] & 64),
     ipv4: [...bytes.subarray(5, 9)].join("."), ssid: displaySsid(ssid), ssid_hex: bytesToHex(ssid),
     scan_state: bytes[42], scan_generation: bytes[43] | bytes[44] << 8, scan_count: bytes[45],

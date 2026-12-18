@@ -214,6 +214,7 @@ The single-copy settings save is not power-loss atomic.
 | BLE reconnect | With a compatible BLE central, perform 50 connect, public-information read, and disconnect cycles | Advertising resumes; public standard services are readable without pairing; no custom management service appears |
 | BLE and USB coexistence | Read public BLE information and USB diagnostics for 30 minutes | No unexpected resets or ownership changes; recorded USB management latencies remain within the selected limits |
 | Wi-Fi recovery | 20 saved-network reconnects after disabling and re-enabling the AP; exercise unavailable-network and wrong-password tests, then cancel explicitly | Failure visible; scan/test generation preserved; saved-network retry resumes; no credential disclosure |
+| Wi-Fi join and scan recovery | Delay DHCP for a temporary join, cancel and replace it, and, where reproducible, exercise scan timeouts before and after dispatch | No join success before preferred IPv4; USB remains responsive; cleanup excludes replacement operations; a delayed leave notification does not interrupt a healthy replacement; only a dispatched scan remains unavailable until driver completion |
 | DHCP renewal | Use an AP configured with a short lease; observe at least 3 lease renewals | Connectivity and management recover without reboot; address/state changes match observations |
 | RF coexistence and soak | Run Wi-Fi traffic, BLE reads and USB monitoring for 2 hours, including 20 scans and a long storage run | No reset, stuck test or scan, exhausted connection resources, or persistent transport outage |
 
@@ -327,6 +328,6 @@ and stuck card-ready recovery: report a bounded error, never replay an uncertain
 reconciliation before another state-changing command. Measure the physical bus clock rather than infer it from
 the reported configuration.
 
-Wi-Fi/BLE and LED tests are not applicable. Settings saving is absent by default; an opt-in writer requires its
-own erase/program/interruption and endurance qualification for the 128 KiB settings sector. Neither board inherits
+Wi-Fi/BLE and LED tests are not applicable. Settings saving requires erase/program/interruption and endurance
+qualification for the 128 KiB settings sector. Neither board inherits
 the other's flash, interrupt, cache, USB, pin or timing evidence.

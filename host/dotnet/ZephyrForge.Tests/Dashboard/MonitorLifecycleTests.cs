@@ -81,6 +81,26 @@ public sealed class MonitorLifecycleTests
         Assert.Equal(2, client.Writes);
     }
 
+    [Fact]
+    public async Task FailedSaveThatSchedulesRebootBlocksFurtherWrites()
+    {
+        var client = new Client { FailSaveAndReboot = true };
+        await using var monitor = new DeviceMonitor(() => client);
+        var ready = new StatusResponse(true, null, client.ReadInfo(),
+            new(1, 0, 240_000_000, true, false, false, null, false, false),
+            Memory: new MemoryStatusResponse(1, true, true, true, false, null, null, null, null, null, null)
+            { Msc = new(false, false, false) }, BoardConfiguration: client.ReadConfiguration());
+        monitor.Attach(client, ready);
+
+        Assert.Equal("settings save failed, but the device scheduled a reboot",
+            Assert.Throws<BoardStateException>(() => monitor.SetSettings(new(160, 0, 0))).Message);
+        Assert.True(monitor.Snapshot.RebootPending);
+        Assert.Equal(1, client.Writes);
+        Assert.Equal("Board reboot is pending; wait for reconnection",
+            Assert.Throws<BoardStateException>(() => monitor.SetSettings(new(240, 0, 0))).Message);
+        Assert.Equal(1, client.Writes);
+    }
+
     [Theory]
     [InlineData("io")]
     [InlineData("protocol")]
@@ -502,6 +522,7 @@ public sealed class MonitorLifecycleTests
         public int Writes;
         public int Closes;
         public int Reads;
+        public bool FailSaveAndReboot { get; init; }
         public bool CommandOutcomeUncertain { get; set; }
         public ControlCommandReference? UncertainCommand => new(1, Opcode.WifiScan);
         public WirelessOperationReference? UncertainWirelessOperation => null;
@@ -523,6 +544,11 @@ public sealed class MonitorLifecycleTests
         public BootSettingsResponse SetSettings(BootSettingsResponse settings)
         {
             Interlocked.Increment(ref Writes);
+            if (FailSaveAndReboot)
+            {
+                LastCommandResult = new(1, Opcode.SaveSettings, ControlStatus.Failed, ControlError.Operation, [32]);
+                throw new BoardStateException("settings save failed, but the device scheduled a reboot");
+            }
             LastCommandResult = new(1, Opcode.SaveSettings, ControlStatus.Completed, ControlError.None, []);
             return settings;
         }

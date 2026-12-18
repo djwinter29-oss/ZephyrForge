@@ -6,7 +6,7 @@
 /**
  * @file Configuration-save and reboot dialog handlers.
  */
-import { CAP, RADIOS, STAGED_EXPIRED } from "../../protocol/constants.mjs";
+import { CAP, RADIOS } from "../../protocol/constants.mjs";
 import { describe, UI_TEXT } from "../messages.mjs";
 import { queryElement } from "../dom.mjs";
 import { captureBoardTarget, boardTargetDescription, runBoardConfirmation } from "./board-confirmation.mjs";
@@ -32,7 +32,6 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   const button = id => queryElement(`button#${id}`);
   const settingsSave = button("settings-save");
   const settingsReboot = button("settings-reboot");
-  const settingsClock = queryElement("select#settings-clock");
   const settingsRadios = [
     queryElement("select#direct-settings-wifi"),
     queryElement("select#direct-settings-ble"),
@@ -52,11 +51,10 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
       ? Number(settingsRadios[0].value) | Number(settingsRadios[1].value) << 1 : 0;
   };
 
-  for (const control of [settingsClock, ...settingsRadios]) {
+  for (const control of settingsRadios) {
     control.addEventListener("change", () => {
       const settings = getSession().state.settings;
-      setUi({ settings_dirty: Number(settingsClock.value) !== settings?.system_clock_mhz
-        || selectedRadios() !== (settings?.radios ?? 0) });
+      setUi({ settings_dirty: selectedRadios() !== (settings?.radios ?? 0) });
     });
   }
   settingsSave.addEventListener("click", () => {
@@ -69,7 +67,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
       ? Boolean(selectedRadios() & RADIOS.WIFI) : null;
     const bleEnabled = wifiEnabled === null ? false : Boolean(selectedRadios() & RADIOS.BLE);
     element("configuration-dialog-profile").textContent =
-      UI_TEXT.configurationProfile(Number(settingsClock.value), wifiEnabled, bleEnabled);
+      UI_TEXT.configurationProfile(wifiEnabled, bleEnabled);
     configurationTarget = captureBoardTarget(session);
     element("configuration-board-target").textContent = boardTargetDescription(session);
     configurationDialog.showModal();
@@ -91,7 +89,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
         const generation = owner.connectionGeneration;
         const current = () => !isDisposed() && getSession() === owner && !signal.aborted
           && owner.connectionGeneration === generation;
-        const settings = { system_clock_mhz: Number(settingsClock.value), sdcard_profile: 0,
+        const settings = { system_clock_mhz: owner.state.settings?.system_clock_mhz ?? 0, sdcard_profile: 0,
           radios: selectedRadios() };
         try {
           const wireless = wirelessForm.request();
@@ -109,8 +107,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   settingsReboot.addEventListener("click", () => {
     if (settingsReboot.disabled) return;
     const session = getSession();
-    const staged = session.state.wireless?.staged_mask
-      || session.state.wireless?.staged_state & STAGED_EXPIRED;
+    const staged = session.state.wireless?.staged_mask;
     const unsaved = ui.getState().settings_dirty || wirelessForm.dirty();
     element("reboot-consequence").textContent = UI_TEXT.rebootConsequence(Boolean(staged), unsaved);
     rebootTarget = captureBoardTarget(session);

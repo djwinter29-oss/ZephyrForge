@@ -16,3 +16,26 @@
 	clock-frequency = <240000000>;
 	xtal-freq = <40>;
 };
+
+&boot_partition {
+	read-only;
+};
+
+&flash0 {
+	test-fixed-partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		test_read_only: partition@111000 {
+			reg = <0x111000 0x1000>;
+			read-only;
+		};
+		test_read_only_overlap: partition@110800 {
+			reg = <0x110800 0x400>;
+			read-only;
+		};
+		test_writable_alias: partition@110000 {
+			reg = <0x110000 0x1000>;
+		};
+	};
+};

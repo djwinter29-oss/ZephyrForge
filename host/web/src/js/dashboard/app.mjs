@@ -3,7 +3,7 @@
 
 // @ts-check
 import {
-  bindIdentityPreviews, initializeSettings, normalizeStatus, renderStatus as renderDashboardStatus,
+  bindIdentityPreviews, normalizeStatus, renderStatus as renderDashboardStatus,
 } from "./view.mjs";
 import { createBoardSession } from "./board-session.mjs";
 import { createCommandLifecycle, uncertainMessage } from "./command-lifecycle.mjs";
@@ -26,7 +26,6 @@ function element(id) {
 const dialog = id => /** @type {HTMLDialogElement} */ (element(id));
 const boardSelect = /** @type {HTMLSelectElement} */ (element("board-select"));
 const rescanBoardsButton = /** @type {HTMLButtonElement} */ (element("rescan-boards"));
-const clockControl = /** @type {HTMLSelectElement} */ (element("settings-clock"));
 const rebootControl = /** @type {HTMLButtonElement} */ (element("reboot-control"));
 const settingsDialog = dialog("settings-dialog");
 const configurationDialog = dialog("configuration-dialog");
@@ -64,14 +63,12 @@ const boardSession = createBoardSession({
     const observation = recovery.observeStatus(snapshot);
     if (observation?.rebootSettled) resetDashboardDrafts();
     if (observation?.settledCommand?.kind === "settings") {
-      settings.clearDraft();
       settingsMessage = "Settings readback matches the requested values.";
     }
     currentSnapshot = snapshot;
     acceptConnection(snapshot);
     if (snapshot.wireless_phase) wirelessTransport.reportPhase(snapshot.wireless_phase);
     if (wirelessReady() && snapshot.wireless) wirelessForm.initialize(snapshot.wireless);
-    initializeSettings({ ...snapshot, ...settingsEditState() });
     renderStatus(snapshot);
   },
   onStatusError: error => {
@@ -99,7 +96,6 @@ const boardSession = createBoardSession({
     disconnectedUi = false;
     currentSnapshot = null;
     acceptConnection({ connected: false });
-    settings.clearDraft();
     if (source === "select") settingsMessage = null;
     recovery.selectBoard(boardId);
     renderStatus({ connected: false });
@@ -220,7 +216,6 @@ function acceptConnection(snapshot) {
 
 function resetDashboardDrafts() {
   wirelessForm.reset();
-  settings.clearDraft();
   settingsMessage = null;
 }
 
@@ -299,7 +294,6 @@ element("msc-return").addEventListener("click", () => deviceActions.requestMsc(f
 element("cancel-msc").addEventListener("click", () => mscDialog.close());
 element("confirm-msc").addEventListener("click", deviceActions.setMsc);
 rescanBoardsButton.addEventListener("click", boardSession.rescanBoards);
-clockControl.addEventListener("change", () => settings.setClock(clockControl.value));
 element("settings-open").addEventListener("click", () => settingsDialog.showModal());
 element("settings-close").addEventListener("click", () => settingsDialog.close());
 element("settings-save").addEventListener("click", settings.confirm);

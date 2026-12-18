@@ -15,9 +15,9 @@ export function identity(capabilities = CAPABILITIES) {
   view.setUint32(18, 524288, true); view.setUint32(22, 65536, true);
   return bytes;
 }
-/** @brief Report 2: 240 MHz, UART0 on GPIO43/44, native SDMMC CLK/CMD/DAT0-3 on GPIO12/11/13/14/15/10. */
+/** @brief Report 2: default clock, UART0 on GPIO43/44, native SDMMC CLK/CMD/DAT0-3 on GPIO12/11/13/14/15/10. */
 export function config(radios = 0) {
-  return Uint8Array.from([1, 240, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x44 | radios << 3, 1, 255, 255]);
+  return Uint8Array.from([1, 0, 0, 0, 0, 43, 44, 12, 11, 13, 14, 15, 10, 0x44 | radios << 3, 1, 255, 255]);
 }
 export function telemetry() {
   const bytes = new Uint8Array(22); bytes[0] = 1; bytes[21] = 5;
@@ -36,7 +36,7 @@ export function storage() {
 }
 export function result(transaction, opcode, status = 2, error = 0) {
   const bytes = new Uint8Array(68);
-  bytes.set([1, transaction, opcode, status, error]);
+  bytes.set([2, transaction, opcode, status, error]);
   return bytes;
 }
 export function emit(device, reportId, data) {
@@ -49,7 +49,7 @@ export function memoryInventory() {
   return report;
 }
 
-export function fakeConnection({ capabilities, moduleMemory, settingsHealth, ...options } = {}) {
+export function fakeConnection({ capabilities, moduleMemory, settingsHealth, radios = 0, ...options } = {}) {
   const reads = [];
   const sent = [];
   const saved = new Map();
@@ -73,11 +73,11 @@ export function fakeConnection({ capabilities, moduleMemory, settingsHealth, ...
       }
       if (id === 13) return moduleMemory;
       if (id === 14) return settingsHealth;
-      if (id === 2) return config();
-      if (id === 12) { const status = new Uint8Array(48); status[0] = 1; return status; }
+      if (id === 2) return config(radios);
+      if (id === 12) { const status = new Uint8Array(48); status[0] = 2; return status; }
       const request = sent.at(-1);
       const reply = result(request[2], request[3]);
-      if (request[3] === 5) reply.set(request.slice(5, 9), 5);
+      if (request[3] === 5) reply.set([0, 0, 0, radios], 5);
       return reply;
     } });
   const hid = new EventTarget(); hid.getDevices = async () => [device];

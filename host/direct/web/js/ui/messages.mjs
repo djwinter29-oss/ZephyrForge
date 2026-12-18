@@ -14,7 +14,7 @@ export const FIELDS = Object.freeze({
   "command-arguments": "command arguments", "control-request": "control request", "control-result": "control result",
   "transport-result": "transport result", "result-detail": "result detail",
   "completed-result-data": "completed result data", "result-data": "result data",
-  "device-selection": "device selection", "boot-settings": "boot settings", "settings-health": "settings health",
+  "device-selection": "device selection", "boot-settings": "boot settings",
   "control-key": "Control key (64 hex digits)",
 });
 
@@ -76,11 +76,11 @@ export const UI_TEXT = Object.freeze({
   /** @param {boolean} enabled */
   storageConfirm: enabled => enabled ? "Enable USB drive" : "I have safely ejected",
   wirelessSaveWarning: "Wi-Fi credentials are not encrypted in flash.",
-  /** @param {number | null} clock @param {boolean | null} wifiEnabled @param {boolean} bleEnabled */
-  configurationProfile(clock, wifiEnabled, bleEnabled) {
-    return `System clock: ${clock ? `${clock} MHz` : "Default"}.`
-      + (wifiEnabled === null ? "" : ` Wi-Fi: ${wifiEnabled ? "Enabled" : "Disabled"}.`
-        + ` Bluetooth: ${bleEnabled ? "Enabled" : "Disabled"}.`);
+  /** @param {boolean | null} wifiEnabled @param {boolean} bleEnabled */
+  configurationProfile(wifiEnabled, bleEnabled) {
+    return wifiEnabled === null ? "Save current settings."
+      : `Wi-Fi: ${wifiEnabled ? "Enabled" : "Disabled"}.`
+        + ` Bluetooth: ${bleEnabled ? "Enabled" : "Disabled"}.`;
   },
   settingsSaved: "Settings saved. Waiting for the board to reboot.",
   /** @param {string} error */
@@ -107,6 +107,10 @@ export const MESSAGES = Object.freeze({
       || !("error" in result) || typeof result.opcode !== "number" || typeof result.status !== "number"
       || typeof result.error !== "number" || ("detail" in result && result.detail !== undefined
         && typeof result.detail !== "number")) return "Command failed";
+    if (result.opcode === 5 && detail === 32)
+      return "Settings save failed; the board is rebooting to validate the saved record.";
+    if (result.opcode === 5 && result.status === 6 && detail === 0)
+      return "Settings save and reboot scheduling failed. Flash may differ from the cache; reboot to reload it.";
     return `Command ${result.opcode}: status ${result.status}, error ${result.error}`
       + (typeof detail !== "number" ? "" : `, detail ${detail}`);
   },
