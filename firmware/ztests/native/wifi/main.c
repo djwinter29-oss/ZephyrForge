@@ -541,7 +541,9 @@ ZTEST(wifi_worker, test_cancel_blocked_join_and_replace)
 
 	net_mgmt_event_notify_with_info(NET_EVENT_WIFI_DISCONNECT_RESULT, iface, &late_disconnect,
 					sizeof(late_disconnect));
+	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 	net_mgmt_event_notify(NET_EVENT_IF_DOWN, iface);
+	net_mgmt_event_notify(NET_EVENT_IPV4_DHCP_BOUND, iface);
 	k_sleep(K_MSEC(20));
 	zf_wifi_poll();
 	zassert_equal(zf_wifi_connect(), -EBUSY, "a late event must not release undispatched cleanup");

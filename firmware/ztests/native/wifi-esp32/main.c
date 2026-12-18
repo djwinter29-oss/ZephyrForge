@@ -225,7 +225,10 @@ ZTEST(wifi_esp32_lifecycle, test_driver_status_and_ipv4)
 	log_flush();
 	zassert_equal(atomic_get(&verification_warnings), 0, "normal association and DHCP waits must not warn");
 	status_error = -EAGAIN;
+	observed = ZF_WIFI_DRIVER_LINK_READY;
 	zassert_equal(zf_wifi_driver_status(&observed), -EAGAIN);
+	zassert_equal(observed, ZF_WIFI_DRIVER_LINK_READY,
+		      "failed observations must not modify the output state");
 	log_flush();
 	zassert_equal(atomic_get(&verification_warnings), 1, "an actual query error must still warn");
 	log_backend_disable(&verification_log);
@@ -239,21 +242,30 @@ ZTEST(wifi_esp32_lifecycle, test_driver_rejects_invalid_connect_profiles)
 	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	network.ssid_length = ZF_SSID_MAX_BYTES + 1;
 	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
+	network.auth = (zf_wifi_auth_t)99;
+	network.ssid_length = 1;
+	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	network.ssid_length = ZF_SSID_MAX_BYTES;
 	memset(network.ssid, 's', sizeof(network.ssid));
 	memset(network.password, 'p', sizeof(network.password));
+	network.auth = ZF_WIFI_AUTH_PERSONAL;
 	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	network.password[7] = '\0';
 	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
 	zassert_equal(0, connect_requests);
 
 	network.password[0] = '\0';
+	network.auth = ZF_WIFI_AUTH_OPEN;
 	zassert_ok(zf_wifi_driver_connect(&network));
 	zassert_equal(ZF_SSID_MAX_BYTES, last_connect_ssid_length);
 	zassert_equal(0, last_connect_psk_length);
 	memset(network.password, 'p', 8);
 	network.password[8] = '\0';
+	network.auth = ZF_WIFI_AUTH_PERSONAL;
 	zassert_ok(zf_wifi_driver_connect(&network));
+	network.auth = ZF_WIFI_AUTH_OPEN;
+	zassert_equal(-EINVAL, zf_wifi_driver_connect(&network));
+	network.auth = ZF_WIFI_AUTH_PERSONAL;
 	zassert_equal(8, last_connect_psk_length);
 	memset(network.password, 'p', sizeof(network.password) - 1);
 	network.password[sizeof(network.password) - 1] = '\0';

@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.20.0)
+if(ZF_TEST_WIFI_DRIVER)
+  set(EXTRA_CONF_FILE ${CMAKE_CURRENT_LIST_DIR}/driver.conf)
+endif()
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(wifi_esp32_lifecycle)
 set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../)

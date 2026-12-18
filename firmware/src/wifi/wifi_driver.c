@@ -8,6 +8,9 @@
 #include <zephyr/net/net_event.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/wifi_mgmt.h>
+#if defined(CONFIG_WIFI_NM)
+#include <zephyr/net/wifi_nm.h>
+#endif
 #if defined(CONFIG_DT_HAS_INFINEON_AIROC_WIFI_ENABLED)
 #include <airoc_wifi.h>
 #include <whd_wifi_api.h>
@@ -19,9 +22,15 @@ LOG_MODULE_REGISTER(zf_wifi_driver, LOG_LEVEL_INF);
 #define WIFI_LINK_EVENTS (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
 static struct net_if *listen_iface;
-static zf_wifi_driver_event_cb_t event_cb;
+static const struct wifi_mgmt_ops *wifi_ops;
+static zf_wifi_driver_link_cb_t link_cb;
 static zf_wifi_driver_scan_cb_t scan_cb;
+static zf_wifi_driver_scan_error_cb_t scan_error_cb;
+static zf_wifi_driver_scan_done_cb_t scan_done_cb;
+static bool initialized;
+#if !defined(CONFIG_WIFI_AIROC)
 static struct net_mgmt_event_callback wifi_cb;
+#endif
 #if defined(CONFIG_WIFI_AIROC)
 static struct net_mgmt_event_callback interface_cb;
 #endif
@@ -57,12 +66,12 @@ static void event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_even
 	}
 	switch (mgmt_event) {
 	case NET_EVENT_IF_DOWN:
-		event_cb(ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN, 0);
+		link_cb(ZF_WIFI_DRIVER_EVENT_INTERFACE_DOWN);
 		break;
 	case NET_EVENT_WIFI_CONNECT_RESULT:
 	case NET_EVENT_WIFI_DISCONNECT_RESULT:
 	case NET_EVENT_IPV4_DHCP_BOUND:
-		event_cb(ZF_WIFI_DRIVER_EVENT_LINK_CHANGED, 0);
+		link_cb(ZF_WIFI_DRIVER_EVENT_LINK_CHANGED);
 		break;
 	default:
 		break;
@@ -75,9 +84,11 @@ static void scan_result(struct net_if *iface, int status, struct wifi_scan_resul
 		return;
 	}
 	if (result == NULL) {
-		event_cb(ZF_WIFI_DRIVER_EVENT_SCAN_DONE, status);
-	} else if (status != 0 || result->ssid_length > ZF_SSID_MAX_BYTES) {
-		event_cb(ZF_WIFI_DRIVER_EVENT_SCAN_INVALID, status != 0 ? status : -EBADMSG);
+		scan_done_cb(status);
+	} else if (status != 0) {
+		scan_error_cb(status);
+	} else if (result->ssid_length > ZF_SSID_MAX_BYTES) {
+		scan_error_cb(-EBADMSG);
 	} else {
 		scan_cb(result->ssid, result->ssid_length, result->rssi, security_bits(result->security));
 	}
@@ -87,9 +98,8 @@ static void scan_result(struct net_if *iface, int status, struct wifi_scan_resul
 static int start_scan(struct net_if *iface)
 {
 	const struct device *dev = net_if_get_device(iface);
-	const struct net_wifi_mgmt_offload *api = dev != NULL ? dev->api : NULL;
 
-	if (iface != listen_iface || api == NULL || api->wifi_mgmt_api == NULL || api->wifi_mgmt_api->scan == NULL) {
+	if (iface != listen_iface || dev == NULL || wifi_ops == NULL || wifi_ops->scan == NULL) {
 		return -ENOTSUP;
 	}
 	if (!net_if_is_admin_up(iface)) {
@@ -98,18 +108,46 @@ static int start_scan(struct net_if *iface)
 #if defined(CONFIG_WIFI_MGMT_FORCED_PASSIVE_SCAN)
 	struct wifi_scan_params params = {.scan_type = WIFI_SCAN_TYPE_PASSIVE};
 
-	return api->wifi_mgmt_api->scan(dev, iface, &params, scan_result);
+	return wifi_ops->scan(dev, iface, &params, scan_result);
 #else
-	return api->wifi_mgmt_api->scan(dev, iface, NULL, scan_result);
+	return wifi_ops->scan(dev, iface, NULL, scan_result);
 #endif
 }
 
-void zf_wifi_driver_init(struct net_if *iface, zf_wifi_driver_event_cb_t on_event,
-			 zf_wifi_driver_scan_cb_t on_scan)
+int zf_wifi_driver_init(struct net_if *iface, zf_wifi_driver_link_cb_t on_link,
+			zf_wifi_driver_scan_cb_t on_scan, zf_wifi_driver_scan_error_cb_t on_scan_error,
+			zf_wifi_driver_scan_done_cb_t on_scan_done)
 {
-	event_cb = on_event;
+	const struct device *dev;
+	const struct net_wifi_mgmt_offload *api;
+
+	if (initialized) {
+		return -EALREADY;
+	}
+	if (iface == NULL || !net_if_is_wifi(iface) || on_link == NULL || on_scan == NULL ||
+	    on_scan_error == NULL || on_scan_done == NULL) {
+		return -EINVAL;
+	}
+	dev = net_if_get_device(iface);
+	api = dev != NULL ? dev->api : NULL;
+	wifi_ops = api != NULL ? api->wifi_mgmt_api : NULL;
+#if defined(CONFIG_WIFI_NM)
+	struct wifi_nm_instance *nm = wifi_nm_get_instance_iface(iface);
+
+	if (nm != NULL) {
+		wifi_ops = nm->ops;
+	}
+#endif
+	if (wifi_ops == NULL || wifi_ops->scan == NULL || wifi_ops->connect == NULL ||
+	    wifi_ops->disconnect == NULL || wifi_ops->iface_status == NULL) {
+		return -ENOTSUP;
+	}
+	link_cb = on_link;
 	scan_cb = on_scan;
+	scan_error_cb = on_scan_error;
+	scan_done_cb = on_scan_done;
 	listen_iface = iface;
+	initialized = true;
 #if !defined(CONFIG_WIFI_AIROC)
 	net_mgmt_init_event_callback(&wifi_cb, event_handler, WIFI_LINK_EVENTS);
 	net_mgmt_add_event_callback(&wifi_cb);
@@ -121,6 +159,7 @@ void zf_wifi_driver_init(struct net_if *iface, zf_wifi_driver_event_cb_t on_even
 #endif
 	net_mgmt_init_event_callback(&dhcp_cb, event_handler, NET_EVENT_IPV4_DHCP_BOUND);
 	net_mgmt_add_event_callback(&dhcp_cb);
+	return 0;
 }
 
 static bool state_is_down(enum wifi_iface_state state)
@@ -157,11 +196,13 @@ int zf_wifi_driver_connect(const zf_wifi_network_t *network)
 		return -EINVAL;
 	}
 	end = memchr(network->password, '\0', sizeof(network->password));
-	if (network->ssid_length == 0 || network->ssid_length > ZF_SSID_MAX_BYTES || end == NULL) {
+	if (network->ssid_length == 0 || network->ssid_length > ZF_SSID_MAX_BYTES || end == NULL ||
+	    (network->auth != ZF_WIFI_AUTH_OPEN && network->auth != ZF_WIFI_AUTH_PERSONAL)) {
 		return -EINVAL;
 	}
 	password_length = (size_t)(end - network->password);
-	if (password_length != 0 && password_length < 8) {
+	if ((network->auth == ZF_WIFI_AUTH_OPEN && password_length != 0) ||
+	    (network->auth == ZF_WIFI_AUTH_PERSONAL && password_length < 8)) {
 		return -EINVAL;
 	}
 	struct wifi_connect_req_params params = {
@@ -169,7 +210,8 @@ int zf_wifi_driver_connect(const zf_wifi_network_t *network)
 		.ssid_length = network->ssid_length,
 		.psk = (const uint8_t *)network->password,
 		.psk_length = (uint8_t)password_length,
-		.security = network->password[0] ? WIFI_SECURITY_TYPE_PSK : WIFI_SECURITY_TYPE_NONE,
+		.security = network->auth == ZF_WIFI_AUTH_PERSONAL ?
+			WIFI_SECURITY_TYPE_PSK : WIFI_SECURITY_TYPE_NONE,
 		.channel = WIFI_CHANNEL_ANY,
 		.band = WIFI_FREQ_BAND_2_4_GHZ,
 		.mfp = WIFI_MFP_OPTIONAL,
