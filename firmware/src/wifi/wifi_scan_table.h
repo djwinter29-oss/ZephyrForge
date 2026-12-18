@@ -2,9 +2,9 @@
  * @file wifi_scan_table.h
  * @brief Bounded Wi-Fi scan table keeping the strongest result per SSID, independent of Zephyr.
  *
- * The table holds results for one scan generation. Callers must serialize all access, including reads through
- * the entries pointer. Entries are ordered by descending RSSI; equal RSSIs keep the order in which entries reached
- * that strength.
+ * The table holds results for one scan generation. Callers must serialize all access. Entry copies returned by get()
+ * remain stable across later table mutations. Entries are ordered by descending RSSI; equal RSSIs keep the order in
+ * which entries reached that strength.
  */
 #ifndef ZEPHYRFORGE_WIFI_SCAN_TABLE_H
 #define ZEPHYRFORGE_WIFI_SCAN_TABLE_H
@@ -14,7 +14,7 @@
 #include "platform/settings.h"
 #include "protocol/management_protocol.h"
 
-/** Maximum distinct SSIDs representable in one current scan result flow. */
+/** Maximum distinct SSIDs retained and exposed by the current management scan-result flow. */
 #define ZF_WIFI_SCAN_TABLE_MAX 18u
 
 /** One collected scan result. */
