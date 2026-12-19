@@ -14,6 +14,8 @@ if(ZF_TEST_WIFI_DRIVER)
 else()
   target_sources(app PRIVATE main.c ${ZF_ROOT}/src/wifi/wifi_station.c
     ${ZF_ROOT}/src/wifi/wifi_station_settings.c
+    ${ZF_ROOT}/src/wifi/wifi_station_service.c
+    ${ZF_ROOT}/src/wifi/wifi_station_worker.c
     ${ZF_ROOT}/src/protocol/report_codec.c
     ${ZF_ROOT}/src/wifi/wifi_scan_table.c)
 endif()

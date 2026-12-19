@@ -108,9 +108,9 @@ static int start_scan(struct net_if *iface)
 #if defined(CONFIG_WIFI_MGMT_FORCED_PASSIVE_SCAN)
 	struct wifi_scan_params params = {.scan_type = WIFI_SCAN_TYPE_PASSIVE};
 
-	return wifi_ops->scan(dev, iface, &params, scan_result);
+	return wifi_ops->scan(dev, &params, scan_result);
 #else
-	return wifi_ops->scan(dev, iface, NULL, scan_result);
+	return wifi_ops->scan(dev, NULL, scan_result);
 #endif
 }
 

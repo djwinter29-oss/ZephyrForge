@@ -8,45 +8,41 @@
 static scan_result_cb_t report_scan;
 static int start_radio_scan(void);
 
-static int radio_scan(const struct device *dev, struct net_if *iface, struct wifi_scan_params *params,
-		      scan_result_cb_t callback)
+static int radio_scan(const struct device *dev, struct wifi_scan_params *params, scan_result_cb_t callback)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	ARG_UNUSED(params);
 	report_scan = callback;
 	return start_radio_scan();
 }
 
-static int radio_connect(const struct device *dev, struct net_if *iface,
-			 struct wifi_connect_req_params *params)
+static int radio_connect(const struct device *dev, struct wifi_connect_req_params *params)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	ARG_UNUSED(params);
 	return -ENOTSUP;
 }
 
-static int radio_disconnect(const struct device *dev, struct net_if *iface)
+static int radio_disconnect(const struct device *dev)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	return -ENOTSUP;
 }
 
-static int radio_status(const struct device *dev, struct net_if *iface, struct wifi_iface_status *status)
+static int radio_status(const struct device *dev, struct wifi_iface_status *status)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	ARG_UNUSED(status);
 	return -ENOTSUP;
 }
 
 static void iface_init(struct net_if *iface)
 {
+	struct ethernet_context *ctx = net_if_l2_data(iface);
+
 	net_if_flag_set(iface, NET_IF_NO_AUTO_START);
 	net_if_flag_set(iface, NET_IF_UP);
-	net_eth_set_if_type_wifi(iface);
+	ctx->eth_if_type = L2_ETH_IF_TYPE_WIFI;
 }
 
 static const struct wifi_mgmt_ops radio_ops = {

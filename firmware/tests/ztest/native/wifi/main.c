@@ -4,6 +4,7 @@
 #include "platform/settings.h"
 #include "transport/ble_gatt.h"
 #include "wifi/wifi.h"
+#include "wifi/wifi_station_internal.h"
 
 #include <errno.h>
 #include <string.h>
@@ -766,6 +767,11 @@ ZTEST(wifi_worker, test_status_clears_reused_wifi_outputs)
 	zassert_equal(status.ble_state, ZF_BLE_CONNECTED);
 	zassert_equal(status.flags, 0xAA);
 	zassert_equal(status.staged_state, 0x05);
+}
+
+ZTEST(wifi_worker, test_worker_submission_failure_scrubs_credentials)
+{
+	zassert_true(zf_wifi_station_worker_test_failure_scrubs_network());
 }
 
 ZTEST_SUITE(wifi_worker, NULL, worker_setup, worker_before, NULL, NULL);

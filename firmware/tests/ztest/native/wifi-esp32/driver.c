@@ -26,43 +26,37 @@ static unsigned int manager_connect_requests;
 static unsigned int manager_disconnect_requests;
 static unsigned int manager_status_requests;
 
-static int manager_scan(const struct device *dev, struct net_if *iface,
-			struct wifi_scan_params *params, scan_result_cb_t callback)
+static int manager_scan(const struct device *dev, struct wifi_scan_params *params, scan_result_cb_t callback)
 {
 	++manager_scan_requests;
-	return radio_scan(dev, iface, params, callback);
+	return radio_scan(dev, params, callback);
 }
 
-static int late_manager_scan(const struct device *dev, struct net_if *iface,
-			     struct wifi_scan_params *params, scan_result_cb_t callback)
+static int late_manager_scan(const struct device *dev, struct wifi_scan_params *params,
+			     scan_result_cb_t callback)
 {
 	++late_manager_scan_requests;
-	return radio_scan(dev, iface, params, callback);
+	return radio_scan(dev, params, callback);
 }
 
-static int unsupported_connect(const struct device *dev, struct net_if *iface,
-			       struct wifi_connect_req_params *params)
+static int unsupported_connect(const struct device *dev, struct wifi_connect_req_params *params)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	ARG_UNUSED(params);
 	++manager_connect_requests;
 	return -ENOTSUP;
 }
 
-static int unsupported_disconnect(const struct device *dev, struct net_if *iface)
+static int unsupported_disconnect(const struct device *dev)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	++manager_disconnect_requests;
 	return -ENOTSUP;
 }
 
-static int unsupported_status(const struct device *dev, struct net_if *iface,
-			      struct wifi_iface_status *status)
+static int unsupported_status(const struct device *dev, struct wifi_iface_status *status)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(iface);
 	ARG_UNUSED(status);
 	++manager_status_requests;
 	return -ENOTSUP;
