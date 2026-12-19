@@ -3,10 +3,9 @@
 #include "platform/settings.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
-#include "../../fakes/settings_flash_fake.h"
-#include "../../fakes/settings_work_fake.h"
+#include "fakes/settings_flash_fake.h"
 #include <zephyr/storage/flash_map.h>
-#include "fakes.h"
+#include "board_fakes.h"
 
 #include <string.h>
 

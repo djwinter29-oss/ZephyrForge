@@ -20,7 +20,7 @@
 #define PIN_FROM_MUX(mux) (((mux) >> RP2_PIN_NUM_POS) & RP2_PIN_NUM_MASK)
 #elif defined(CONFIG_SOC_FAMILY_STM32)
 #include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
-#include "transport/sha256.h"
+#include "crypto/sha256.h"
 
 #define RAM_TOTAL_BYTES DT_REG_SIZE(DT_CHOSEN(zephyr_sram))
 #define UID_SOURCE_SIZE 12u

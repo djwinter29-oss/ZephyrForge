@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(control_unit_tests)
 
-set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../..)
+set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../../..)
 foreach(option STORAGE MSC BENCHMARK)
   if(NOT DEFINED ZF_TEST_${option})
     set(ZF_TEST_${option} 1)
@@ -11,8 +11,8 @@ endforeach()
 if(NOT DEFINED ZF_TEST_SPI)
   set(ZF_TEST_SPI 0)
 endif()
-target_sources(app PRIVATE management/control.c management/control_fakes.c
-  ../fakes/settings_flash_fake.c ../fakes/settings_work_fake.c
+target_sources(app PRIVATE control.c control_fakes.c
+  ../../fakes/settings_flash_fake.c ../../fakes/settings_work_fake.c
   ${ZF_ROOT}/src/management/control.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/platform/settings.c)
@@ -23,7 +23,7 @@ set_property(SOURCE ${ZF_ROOT}/src/platform/settings.c APPEND PROPERTY COMPILE_D
 set_property(SOURCE ${ZF_ROOT}/src/management/control.c APPEND PROPERTY COMPILE_DEFINITIONS
   k_work_queue_start=zf_test_settings_queue_start k_work_submit_to_queue=zf_test_settings_queue_submit
   zf_settings_save=zf_test_settings_save)
-target_include_directories(app PRIVATE ${ZF_ROOT}/src)
+target_include_directories(app PRIVATE ${ZF_ROOT}/src ${CMAKE_CURRENT_LIST_DIR}/../..)
 target_compile_definitions(app PRIVATE ZF_MCU=ZF_MCU_ESP32S3 ZF_BOARD_MODEL=ZF_BOARD_DEVKITC
   CONFIG_ZF_LED=1 CONFIG_ZF_WIFI=1 CONFIG_ZF_BLUETOOTH=1
   CONFIG_ZF_STORAGE=${ZF_TEST_STORAGE} CONFIG_ZF_USB_MSC=${ZF_TEST_MSC}

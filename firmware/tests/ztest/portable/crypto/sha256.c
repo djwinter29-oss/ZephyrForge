@@ -1,5 +1,5 @@
 #include <zephyr/ztest.h>
-#include "transport/sha256.h"
+#include "crypto/sha256.h"
 
 #include <string.h>
 

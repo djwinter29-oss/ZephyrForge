@@ -2,7 +2,7 @@
 #include <zephyr/sys/crc.h>
 #include "platform/settings.h"
 #include <zephyr/storage/flash_map.h>
-#include "../../fakes/settings_flash_fake.h"
+#include "fakes/settings_flash_fake.h"
 
 #include <errno.h>
 #include <string.h>
@@ -123,7 +123,6 @@ static void before(void *fixture)
 	read_result = 0;
 	write_result = 0;
 	write_calls = 0;
-	zf_test_settings_work_reset();
 	erase_flash();
 	zf_settings_load();
 	read_calls = 0;

@@ -27,14 +27,16 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
 | `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
 | `src/drivers/` | Zephyr API implementations |
+| `src/crypto/` | Portable cryptographic primitives |
 | `tests/ztest/` | Portable, feature-gate and Zephyr `native_sim` suites |
 | `tests/hardware/` | Target-side hardware tests with no Python, .NET, dashboard or host-codec dependency |
 
 Firmware LED source checks live at the repository-level `tests/firmware/`. The repository-level `tests/hardware/`
 runner is host-driven USB qualification, not firmware HIL coverage, and depends on the Python host package.
 
-Add a unit test under the matching `tests/ztest/portable/` folder. Mock narrow service interfaces rather than recreating
-Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
+Mirror the production `src/` path in the [portable test tree](../../firmware/tests/ztest/portable/README.md).
+Mock narrow service interfaces rather than recreating Zephyr internals with fake headers. Changes to reports or
+commands also need matching host and specification updates.
 Disabled-service stubs belong in their service header unless the service is always compiled; in that case, keep
 the disabled implementations in the service source and leave declarations in the header.
 Select each module through its `CONFIG_ZF_*` symbol; see [optional modules](firmware-build.md#optional-modules).
@@ -76,7 +78,8 @@ Run all their configurations with:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable/control -T firmware/tests/ztest/portable/report -p native_sim/native/64
+  -T firmware/tests/ztest/portable/management/control \
+  -T firmware/tests/ztest/portable/management/report_builder -p native_sim/native/64
 ```
 
 The no-MSC configuration retains storage while checking that card-export commands are unsupported.
@@ -88,11 +91,11 @@ Check SPI alignment and non-divisor, non-power-of-two buffer lengths as well as 
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable/core -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
+  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable/core -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
+  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/tests/ztest/portable/core -p native_sim/native/64 -s zephyrforge.portable.benchmark_32764
+  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_32764
 ```
 
 These checks enforce exact byte counts and phase timing through final close/sync, including cancellation and failures.
