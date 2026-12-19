@@ -34,13 +34,12 @@ diff --git a/subsys/sd/sd.c b/subsys/sd/sd.c
 index 20d6d62d8..816016a9e 100644
 --- a/subsys/sd/sd.c
 +++ b/subsys/sd/sd.c
-@@ -260,6 +260,9 @@ int sd_init(const struct device *sdhc_dev, struct sd_card *card)
+@@ -260,6 +260,8 @@ int sd_init(const struct device *sdhc_dev, struct sd_card *card)
  	if (!sdhc_dev) {
  		return -ENODEV;
  	}
 +	card->status = CARD_UNINITIALIZED;
 +	card->cid_valid = false;
-+	memset(card->raw_cid, 0, sizeof(card->raw_cid));
  	card->sdhc = sdhc_dev;
  	ret = sdhc_get_host_props(card->sdhc, &card->host_props);
  	if (ret) {
@@ -68,7 +67,15 @@ index 1e1237b1d..f9351047c 100644
  #if defined(CONFIG_MMC_STACK)
  	if (card->type == CARD_MMC) {
  		LOG_INF("CID decoding not supported for MMC");
-@@ -861,6 +868,15 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
+@@ -664,5 +665,6 @@ static int card_write(struct sd_card *card, const uint8_t *wbuf, uint32_t start_block,
+ 	}
+ 	cmd.response_type = (SD_RSP_TYPE_R1 | SD_SPI_RSP_TYPE_R1);
+-	cmd.retries = CONFIG_SD_DATA_RETRIES;
++	/* A failed write may already have accepted blocks; do not replay an uncertain outcome. */
++	cmd.retries = 0;
+ 	cmd.timeout_ms = CONFIG_SD_CMD_TIMEOUT;
+ 
+@@ -861,6 +869,15 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
  		return ret;
  	}
  	switch (cmd) {
@@ -84,13 +91,12 @@ index 1e1237b1d..f9351047c 100644
  	case DISK_IOCTL_GET_SECTOR_COUNT:
  		(*(uint32_t *)buf) = card->block_count;
  		break;
-@@ -878,6 +894,9 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
+@@ -878,6 +895,8 @@ int card_ioctl(struct sd_card *card, uint8_t cmd, void *buf)
  		ret = sdmmc_wait_ready(card);
  		break;
  	case DISK_IOCTL_CTRL_DEINIT:
 +		card->status = CARD_UNINITIALIZED;
 +		card->cid_valid = false;
-+		memset(card->raw_cid, 0, sizeof(card->raw_cid));
  		/* Ensure card is not busy with data write */
  		ret = sdmmc_wait_ready(card);
  		if (ret < 0) {

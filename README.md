@@ -38,17 +38,16 @@ Pico SDK. It is not a compatible firmware port.
 
 ## Zephyr patches
 
-The pinned Zephyr 4.5.0 checkout uses seven [maintained patches](patches/zephyr/v4.5.0/):
+The pinned Zephyr 4.5.0 checkout uses four [maintained patches](patches/zephyr/v4.5.0/).
+These follow the [downstream patch policy](patches/zephyr/README.md): keep only fixes needed for safe or correct
+application operation and remove them when the upstream fix is available.
 
 | Patch | Purpose |
 | --- | --- |
-| [SD CID](patches/zephyr/v4.5.0/0001-sd-retain-cid.patch) | Retain and expose the initialized card's raw CID. |
+| [SD stack](patches/zephyr/v4.5.0/0001-sd-retain-cid.patch) | Retain the card's raw CID and prevent uncertain SD write replay. |
 | [ESP32 pin drive](patches/zephyr/v4.5.0/0002-pinctrl-esp32-drive-strength.patch) | Allow pin configuration to specify output drive strength. |
-| [SD writes](patches/zephyr/v4.5.0/0003-sd-do-not-replay-writes.patch) | Disable automatic SD-stack write retries when the outcome may be uncertain. |
-| [STM32 SDMMC](patches/zephyr/v4.5.0/0004-stm32-sdmmc-cid-and-bounded-waits.patch) | Expose CID and bound transfer and card-ready waits. |
-| [SSH authentication](patches/zephyr/v4.5.0/0005-ssh-advertise-only-configured-server-auth.patch) | Advertise only configured server authentication methods. |
-| [ESP32 SSID](patches/zephyr/v4.5.0/0006-esp32-avoid-ssid-overflow.patch) | Avoid writing past a 32-byte SSID during connection. |
-| [Wi-Fi scans](patches/zephyr/v4.5.0/0007-wifi-scan-failure-and-ssid.patch) | Preserve AIROC SSID bytes and report AIROC aborts and ESP32 scan retrieval errors. |
+| [STM32 SDMMC](patches/zephyr/v4.5.0/0003-stm32-sdmmc-cid-and-bounded-waits.patch) | Expose CID and bound transfer and card-ready waits. |
+| [Wi-Fi scans](patches/zephyr/v4.5.0/0004-wifi-scan-failure-and-ssid.patch) | Preserve AIROC SSID bytes and report AIROC aborts and ESP32 scan retrieval errors. |
 
 The build wrapper applies them automatically; [manual builds](docs/development/manual-builds.md#manual-workspace-setup)
 must apply them explicitly.
