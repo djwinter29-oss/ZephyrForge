@@ -435,7 +435,7 @@ ZTEST(runtime, test_save_failure_does_not_reset_cache_during_other_flash_io)
 
 ZTEST(runtime, test_settings_save_erases_only_the_first_page)
 {
-	const uint8_t partition = PARTITION_ID(storage_partition);
+	const uint8_t partition = FIXED_PARTITION_ID(storage_partition);
 	const struct flash_area *area;
 	const uint8_t sentinel = 0x5a;
 	uint8_t value;
@@ -616,7 +616,7 @@ static void before(void *fixture)
 	flash_erases = flash_reads = fail_flash_read_at = 0;
 	reboots = 0;
 	wait_storage(false);
-	zassert_ok(flash_area_open(PARTITION_ID(storage_partition), &area));
+	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size));
 	flash_area_close(area);
 	zassert_ok(zf_settings_load());
