@@ -2,7 +2,7 @@
 #include <zephyr/fff.h>
 #include "app/runtime.h"
 #include "protocol/report_codec.h"
-#include "transport/ble_gatt.h"
+#include "bluetooth/ble_gatt.h"
 #include "wifi/wifi.h"
 #include "management/report_builder.h"
 #include "benchmark/benchmark.h"
@@ -11,7 +11,7 @@
 #include "platform/settings.h"
 #include "storage/storage.h"
 #include "management/telemetry.h"
-#include "transport/usb_device.h"
+#include "usb/usb_device.h"
 #include "management/control.h"
 
 #include <errno.h>

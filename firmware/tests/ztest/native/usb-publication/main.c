@@ -1,6 +1,6 @@
 #include "management/report_builder.h"
 #include "protocol/management_protocol.h"
-#include "transport/usb_device.h"
+#include "usb/usb_device.h"
 
 #include <errno.h>
 #include <string.h>

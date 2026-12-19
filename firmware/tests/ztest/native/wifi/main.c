@@ -2,7 +2,7 @@
 #include "app/runtime.h"
 #include "protocol/report_codec.h"
 #include "platform/settings.h"
-#include "transport/ble_gatt.h"
+#include "bluetooth/ble_gatt.h"
 #include "wifi/wifi.h"
 #include "wifi/wifi_station_internal.h"
 

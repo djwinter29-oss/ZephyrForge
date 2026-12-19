@@ -2,8 +2,8 @@
  * @file usb_msc.h
  * @brief USB mass-storage disk proxy and re-enumeration on SD ownership changes.
  */
-#ifndef ZEPHYRFORGE_TRANSPORT_USB_MSC_H
-#define ZEPHYRFORGE_TRANSPORT_USB_MSC_H
+#ifndef ZEPHYRFORGE_USB_MSC_H
+#define ZEPHYRFORGE_USB_MSC_H
 
 #include <zephyr/sys/util.h>
 

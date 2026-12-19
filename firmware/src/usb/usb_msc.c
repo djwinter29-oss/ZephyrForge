@@ -1,5 +1,5 @@
-#include "transport/usb_msc.h"
-#include "transport/usb_device.h"
+#include "usb/usb_msc.h"
+#include "usb/usb_device.h"
 #include "storage/storage_export.h"
 #include "storage/storage.h"
 

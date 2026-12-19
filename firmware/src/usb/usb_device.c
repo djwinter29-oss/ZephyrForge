@@ -1,7 +1,7 @@
 /*
  * Vendor HID management interface on the native USB OTG port.
  */
-#include "transport/usb_device.h"
+#include "usb/usb_device.h"
 #include "platform/board.h"
 #include <zephyr/sys/util.h>
 #include "management/control.h"
@@ -9,7 +9,7 @@
 #include "management/report_builder.h"
 #include "app/runtime.h"
 #include "storage/storage.h"
-#include "transport/usb_msc.h"
+#include "usb/usb_msc.h"
 
 #include <errno.h>
 #include <string.h>

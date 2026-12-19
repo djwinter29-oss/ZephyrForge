@@ -46,7 +46,7 @@ if(CONFIG_ZF_SSH_SHELL)
   generate_inc_file_for_target(app "${CONFIG_ZF_SSH_AUTHORIZED_KEY_FILE}"
     "${PROJECT_BINARY_DIR}/include/generated/zf_ssh_authorized_key.inc")
   target_include_directories(app PRIVATE "${PROJECT_BINARY_DIR}/include/generated")
-  target_sources(app PRIVATE src/transport/ssh_shell.c)
+  target_sources(app PRIVATE src/shell/ssh_shell.c)
 endif()
 # Kconfig symbols are the only firmware module switches.
 if(CONFIG_ZF_STORAGE_BENCHMARK)
@@ -78,12 +78,12 @@ target_sources(app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_station_setting
   src/wifi/wifi_station_disabled.c)
 target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_driver.c src/wifi/wifi_scan_table.c
   src/wifi/wifi_station_service.c src/wifi/wifi_station_worker.c)
-target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c)
+target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/bluetooth/ble_gatt.c)
 
 target_sources_ifdef(CONFIG_ZF_STORAGE app PRIVATE src/storage/storage_service.c src/storage/storage_media.c
   src/storage/storage_policy.c src/storage/storage_worker.c src/storage/storage_gpio.c)
 target_sources_ifdef(CONFIG_ZF_USB_MSC app PRIVATE src/storage/storage_export.c)
-target_sources_ifdef(CONFIG_ZF_USB_MSC app PRIVATE src/transport/usb_msc.c)
+target_sources_ifdef(CONFIG_ZF_USB_MSC app PRIVATE src/usb/usb_msc.c)
 target_sources_ifdef(CONFIG_ZF_STORAGE_BENCHMARK app PRIVATE src/benchmark/benchmark_engine.c
   src/benchmark/benchmark_service.c src/benchmark/benchmark_media.c)
 target_sources(app PRIVATE
@@ -93,7 +93,7 @@ target_sources(app PRIVATE
   src/protocol/report_codec.c
   src/management/report_builder.c
   src/management/telemetry.c
-  src/transport/usb_device.c)
+  src/usb/usb_device.c)
 target_include_directories(app PRIVATE src)
 # Release builds pass the tag version; other builds use the development default.
 if(NOT DEFINED ZEPHYRFORGE_VERSION)

@@ -1,6 +1,6 @@
 /**
  * @file ble_gatt.h
- * @brief Public Bluetooth LE device information; Bluetooth-less images compile inline stubs that stay off.
+ * @brief Public Bluetooth LE service; Bluetooth-less images compile inline stubs that stay off.
  */
 #ifndef ZEPHYRFORGE_BLE_GATT_H
 #define ZEPHYRFORGE_BLE_GATT_H

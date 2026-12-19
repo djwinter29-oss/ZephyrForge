@@ -27,7 +27,7 @@ static int test_server_start(struct ssh_server *sshd, const struct net_sockaddr 
 }
 
 #define ssh_server_start test_server_start
-#include "../../../../src/transport/ssh_shell.c"
+#include "../../../../src/shell/ssh_shell.c"
 #undef ssh_server_start
 
 static void reset(void *fixture)

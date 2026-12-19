@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "storage/storage_export.h"
-#include "transport/usb_device.h"
-#include "transport/usb_msc.h"
+#include "usb/usb_device.h"
+#include "usb/usb_msc.h"
 
 #include <errno.h>
 #include <string.h>

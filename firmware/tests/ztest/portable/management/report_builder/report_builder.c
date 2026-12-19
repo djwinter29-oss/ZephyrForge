@@ -12,7 +12,7 @@
 #include "platform/settings.h"
 #include "storage/storage.h"
 #include "management/telemetry.h"
-#include "transport/usb_device.h"
+#include "usb/usb_device.h"
 #include "management/control.h"
 #include "wifi/wifi.h"
 

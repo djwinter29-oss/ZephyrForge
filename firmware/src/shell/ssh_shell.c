@@ -1,4 +1,4 @@
-#include "transport/ssh_shell.h"
+#include "shell/ssh_shell.h"
 
 #include <errno.h>
 #include <string.h>

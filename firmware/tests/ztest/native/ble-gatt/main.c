@@ -1,4 +1,4 @@
-#include "transport/ble_gatt.h"
+#include "bluetooth/ble_gatt.h"
 
 #include <errno.h>
 #include <stdio.h>
