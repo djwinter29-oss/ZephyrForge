@@ -300,9 +300,9 @@ class ZephyrForgeHid:
     @_serialized
     def set_led_colour(self, colour: int) -> ControlResult:
         self._require_open()
-        self._require(CAP_LED, "RGB LED control is unavailable on this firmware")
+        self._require(CAP_LED, "LED control is unavailable on this firmware")
         if type(colour) is not int or not 0 <= colour <= 7:
-            raise ValueError("LED colour must be an RGB bitmask 0..7")
+            raise ValueError("LED state must be an integer 0..7")
         command = build_control_command_report(
             self._next_transaction_id(), ControlOpcode.LED, arguments=bytes((colour,)),
         )

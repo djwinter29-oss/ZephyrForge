@@ -179,6 +179,22 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile"):
             parse_configuration_report(invalid_clock, identity)
 
+    def test_configuration_distinguishes_binary_and_rgb_leds(self):
+        rgb_identity = parse_identity_report(identity_report(0x97))
+        rgb = bytearray(configuration_report(flags=0x86))
+        rgb[16] = 48
+        self.assertTrue(parse_configuration_report(rgb, rgb_identity)["led_rgb"])
+
+        binary_identity = parse_identity_report(identity_report(0x97, mcu=1, board=2))
+        binary = bytearray(configuration_report(clock=160, flags=0x06))
+        binary[6:8] = bytes((0, 1))
+        binary[16] = 25
+        self.assertFalse(parse_configuration_report(binary, binary_identity)["led_rgb"])
+
+        rgb[16] = 255
+        with self.assertRaisesRegex(ValueError, "LED"):
+            parse_configuration_report(rgb, rgb_identity)
+
     def test_stm32_identity_configuration_and_fixed_clock_profiles(self):
         for mcu, board, capabilities, name, board_name, uart in (
                 (5, 7, 0x0A, "STM32F411", "WeAct Blackpill F411CE", 2),

@@ -3,33 +3,19 @@
  */
 
 #include "platform/led.h"
+#include "platform/led/backend.h"
 
 #include <errno.h>
-#include <zephyr/device.h>
-#include <zephyr/devicetree.h>
-#include <zephyr/drivers/led_strip.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
 LOG_MODULE_REGISTER(zf_led, LOG_LEVEL_INF);
 
-static const struct device *const strip = DEVICE_DT_GET(DT_NODELABEL(zephyrforge_led));
 K_MUTEX_DEFINE(led_lock);
 static uint8_t current_colour;
 static uint8_t requested_colour;
 static bool available;
 static bool pending;
-
-static int transmit(uint8_t colour)
-{
-	struct led_rgb pixel = {
-		.r = colour & 1u ? 16 : 0,
-		.g = colour & 2u ? 16 : 0,
-		.b = colour & 4u ? 16 : 0,
-	};
-
-	return led_strip_update_rgb(strip, &pixel, 1);
-}
 
 static void led_worker(struct k_work *work)
 {
@@ -40,9 +26,9 @@ static void led_worker(struct k_work *work)
 	k_mutex_lock(&led_lock, K_FOREVER);
 	colour = requested_colour;
 	k_mutex_unlock(&led_lock);
-	err = transmit(colour);
+	err = zf_led_backend_write(colour);
 	if (err != 0) {
-		LOG_ERR("RGB LED update failed: %d", err);
+		LOG_ERR("LED update failed: %d", err);
 	}
 	k_mutex_lock(&led_lock, K_FOREVER);
 	available = err == 0;
@@ -57,14 +43,10 @@ K_WORK_DEFINE(led_work, led_worker);
 
 void zf_led_init(void)
 {
-	int err = device_is_ready(strip) ? transmit(0) : -ENODEV;
+	int err = zf_led_backend_init();
 
-	/* The first SPI transfer configures MOSI; clear again after its reset/latch interval. */
-	if (err == 0) {
-		err = transmit(0);
-	}
 	if (err != 0) {
-		LOG_ERR("RGB LED initialization failed: %d", err);
+		LOG_ERR("LED initialization failed: %d", err);
 	}
 	k_mutex_lock(&led_lock, K_FOREVER);
 	available = err == 0;
@@ -77,7 +59,7 @@ int zf_led_request(uint8_t colour)
 	int err = 0;
 
 	k_mutex_lock(&led_lock, K_FOREVER);
-	if (colour > 7) {
+	if (!zf_led_backend_valid(colour)) {
 		err = -EINVAL;
 	} else if (!available) {
 		err = -ENODEV;
@@ -89,7 +71,7 @@ int zf_led_request(uint8_t colour)
 		err = k_work_submit(&led_work);
 		if (err < 0) {
 			pending = false;
-			LOG_ERR("RGB LED queue failed: %d", err);
+			LOG_ERR("LED queue failed: %d", err);
 		} else {
 			err = 0;
 		}

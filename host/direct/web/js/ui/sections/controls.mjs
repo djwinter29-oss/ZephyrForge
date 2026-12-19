@@ -69,10 +69,19 @@ export function deriveControlsViewModel(state, ui, environment) {
  */
 export function renderControls(state, ui, environment) {
   const model = deriveControlsViewModel(state, ui, environment);
+  const ledControl = /** @type {HTMLSelectElement} */ (queryElement("select#led-colour"));
+  const ledRgb = state.settings?.led_rgb === true || state.hardware?.board_model === 1;
+  const ledOptions = ledControl.options ? Array.from(ledControl.options) : [];
+  for (const option of ledOptions) {
+    const value = Number(option.value);
+    option.hidden = Number.isInteger(value) && !ledRgb && value > 1;
+  }
+  const stateOption = ledOptions.find(option => option.value === "1");
+  if (stateOption) stateOption.textContent = ledRgb ? "Red" : "On";
   element("led-control").hidden = !((state.hardware?.capabilities ?? 0) & CAP.LED);
-  queryElement("select#led-colour").value = state.freshness?.[REPORT.TELEMETRY] === "fresh"
+  ledControl.value = state.freshness?.[REPORT.TELEMETRY] === "fresh"
     ? String(state.runtime?.led_colour ?? "") : "";
-  queryElement("select#led-colour").disabled = ui.formBusy || !ui.eligibility.ledReady;
+  ledControl.disabled = ui.formBusy || !ui.eligibility.ledReady;
   element("msc-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.MSC);
   if (model.settingsValues) {
     ["direct-settings-wifi", "direct-settings-ble"].forEach((id, bit) => {

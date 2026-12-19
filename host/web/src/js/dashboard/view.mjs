@@ -71,6 +71,7 @@ export function normalizeStatus(snapshot) {
 export function renderStatus(snapshot, operations = operationState(snapshot, {
   settingsDirty: snapshot.settings_dirty, wirelessDirty: snapshot.wireless_dirty,
 })) {
+  const configuration = snapshot.board_configuration;
   const connected = Boolean(snapshot.connected);
   if (!connected) {
     lastStorageDetails = null;
@@ -100,6 +101,14 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   renderSettings(snapshot, operations);
   element("#led-control").hidden = !((hardware?.capabilities ?? 0) & 1);
   const ledControl = /** @type {HTMLSelectElement} */ (element("#led-colour"));
+  const ledRgb = configuration?.led_rgb === true || hardware?.board_model === 1;
+  const ledOptions = ledControl.options ? Array.from(ledControl.options) : [];
+  for (const option of ledOptions) {
+    const value = Number(option.value);
+    option.hidden = Number.isInteger(value) && !ledRgb && value > 1;
+  }
+  const stateOption = ledOptions.find(option => option.value === "1");
+  if (stateOption) stateOption.textContent = ledRgb ? "Red" : "On";
   ledControl.value = snapshot.telemetry_stale ? "" : String(runtime?.led_colour ?? "");
   ledControl.disabled = !operations.canSetLed;
   const ledHelp = element("#led-help");

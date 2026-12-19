@@ -7,13 +7,14 @@
 #define HWINFO_RESET_POR 0x08u
 #define HWINFO_RESET_WATCHDOG 0x10u
 
-/* Report 2 board_flags bits; bit 5, the reserved TCP CLI switch, stays clear. */
+/* Report 2 board_flags bits; bit 5 remains the reserved TCP CLI switch. */
 #define BOARD_FLAG_CARD_DETECT 0x01u
 #define BOARD_FLAG_LED 0x02u
 #define BOARD_FLAG_MONITOR_UART 0x04u
 #define BOARD_FLAG_WIFI 0x08u
 #define BOARD_FLAG_BLE 0x10u
 #define BOARD_FLAG_MSC 0x40u
+#define BOARD_FLAG_LED_RGB 0x80u
 
 static void put16(uint8_t *out, uint16_t value)
 {
@@ -62,6 +63,9 @@ void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SI
 
 	if (config->led_available) {
 		flags |= BOARD_FLAG_LED;
+		if (config->led_rgb) {
+			flags |= BOARD_FLAG_LED_RGB;
+		}
 	}
 	if (config->card_detect_available) {
 		flags |= BOARD_FLAG_CARD_DETECT;

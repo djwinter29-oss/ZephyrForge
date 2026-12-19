@@ -1,4 +1,5 @@
 #include "platform/board.h"
+#include "platform/board_pins.h"
 #include "platform/soc.h"
 
 #include <errno.h>
@@ -60,7 +61,7 @@ void zf_board_memory_snapshot(zf_memory_inventory_t *out)
 
 void zf_board_config_snapshot(zf_config_t *out)
 {
-	zf_soc_pin_snapshot(out);
+	zf_board_pin_snapshot(out);
 	out->reset_cause = reset_cause;
 }
 

@@ -24,7 +24,9 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | --- | --- |
 | `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
 | `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
-| `src/platform/soc/` | Build-selected family implementations for identity, memory, clocks and pin decoding |
+| `src/platform/soc/` | Build-selected SoC-family identity, memory, clock and pin decoders |
+| `src/platform/boards/` | Build-selected board implementations for reported pin facts |
+| `src/platform/led/` | Build-selected RGB and GPIO LED backends |
 | `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
 | `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
 | `src/drivers/` | Zephyr API implementations |

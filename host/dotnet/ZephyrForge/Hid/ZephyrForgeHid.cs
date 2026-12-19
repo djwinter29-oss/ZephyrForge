@@ -187,7 +187,7 @@ internal sealed class ZephyrForgeHid : IHidClient
 
     public void SetLedColour(int colour)
     {
-        EnsureCapability(HidProtocol.CapabilityLed, "RGB LED");
+        EnsureCapability(HidProtocol.CapabilityLed, "onboard LED");
         if (colour is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(colour));
         var arguments = new byte[64];
         arguments[0] = (byte)colour;

@@ -97,6 +97,9 @@ ZTEST(stm32_board, test_snapshot_preserves_gpio_ports_and_signal_order)
 	zassert_equal(config.monitor_uart_rx_gpio, 57);
 	zassert_equal(config.card_detect_gpio, 98);
 	zassert_mem_equal(config.storage_gpios, pins, sizeof(pins));
+	zassert_true(config.led_available);
+	zassert_false(config.led_rgb);
+	zassert_equal(config.led_gpio, 16);
 }
 
 ZTEST(stm32_board, test_running_clock)

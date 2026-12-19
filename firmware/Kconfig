@@ -16,12 +16,29 @@ config ZF_USB_HID
 	  a HID devicetree node fails the build.
 
 config ZF_LED
-	bool "Addressable RGB LED"
+	bool "Onboard LED"
 	default y
+	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED || DT_HAS_GPIO_LEDS_ENABLED
+	help
+	  Include the board's LED control. The devicetree-selected backend is either addressable RGB or a GPIO LED.
+
+choice ZF_LED_TYPE
+	prompt "Onboard LED type"
+	depends on ZF_LED
+	default ZF_LED_RGB if DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED
+	default ZF_LED_GPIO if DT_HAS_GPIO_LEDS_ENABLED
+
+config ZF_LED_RGB
+	bool "Addressable RGB"
 	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED
 	select LED_STRIP
-	help
-	  Include the board's addressable RGB LED control when its LED strip is described in devicetree.
+
+config ZF_LED_GPIO
+	bool "GPIO on/off"
+	depends on DT_HAS_GPIO_LEDS_ENABLED
+	select LED
+
+endchoice
 
 config ZF_STORAGE
 	bool "SD card storage"

@@ -124,6 +124,7 @@ export function decodeConfigReport(report, identity) {
   const tx = view.getUint8(5);
   const rx = view.getUint8(6);
   const led = view.getUint8(15);
+  const ledRgb = Boolean(flags & CONFIG_FLAGS.LED_RGB);
   const detect = view.getUint8(16);
   const assignedCount = identity.capabilities & CAP.SPI ? 4 : identity.capabilities & CAP.SDMMC ? 6 : 0;
   const settings = { system_clock_mhz: view.getUint16(1, true), sdcard_profile: view.getUint8(3),
@@ -138,13 +139,15 @@ export function decodeConfigReport(report, identity) {
     && tx !== 255 && rx !== 255
     && Boolean(flags & CONFIG_FLAGS.LED) === (led !== 255)
     && (led === 255 || Boolean(identity.capabilities & CAP.LED))
+    && (!ledRgb || led !== 255)
     && Boolean(flags & CONFIG_FLAGS.CARD_DETECT) === (detect !== 255)
     && [led, tx, rx, detect, ...gpios].every(pin => pin === 255 || validGpio(identity, pin))
     && gpios.slice(0, assignedCount).every(pin => pin !== 255)
     && gpios.slice(assignedCount).every(pin => pin === 255),
   "board-configuration");
   return { ...settings, monitor_uart_index: uart, monitor_uart_tx_gpio: tx, monitor_uart_rx_gpio: rx,
-    storage_gpios: gpios, board_flags: flags, reset_cause: view.getUint8(14), card_detect_gpio: detect, led_gpio: led };
+    storage_gpios: gpios, board_flags: flags, reset_cause: view.getUint8(14), card_detect_gpio: detect,
+    led_gpio: led, led_rgb: ledRgb || identity.board_model === 1 && Boolean(identity.capabilities & CAP.LED) };
 }
 
 /** @brief Decode and validate Input 3 telemetry; `identity` additionally checks the LED capability. */

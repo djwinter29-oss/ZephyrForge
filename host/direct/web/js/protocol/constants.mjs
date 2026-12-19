@@ -24,7 +24,7 @@ export const UNSUPPORTED_OPCODES = Object.freeze([13]);
 /** Feature 2 board flags; TCP_CLI is reserved on ZephyrForge, so VALID_MASK excludes it. */
 export const CONFIG_FLAGS = Object.freeze({
   CARD_DETECT: 0x01, LED: 0x02, MONITOR_UART: 0x04, WIFI: 0x08, BLE: 0x10, TCP_CLI: 0x20,
-  MSC: 0x40, VALID_MASK: 0x5f, RADIO_MASK: 0x18,
+  MSC: 0x40, LED_RGB: 0x80, VALID_MASK: 0xdf, RADIO_MASK: 0x18,
 });
 /** Feature 20 settings `radios` bits enabled at the next boot. */
 export const RADIOS = Object.freeze({ WIFI: 1, BLE: 2 });

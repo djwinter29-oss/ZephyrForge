@@ -165,7 +165,7 @@ internal static class StatusEndpoints
             .Errors(CommandErrors);
         endpoints.MapPost("/api/led", Led)
             .WithName("LedColour")
-            .WithSummary("Set the onboard RGB LED colour")
+            .WithSummary("Set the onboard LED state")
             .Produces<CommandAcceptedResponse>(StatusCodes.Status200OK)
             .Errors(CommandErrors);
         return endpoints;

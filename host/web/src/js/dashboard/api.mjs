@@ -22,8 +22,8 @@
  * read_bytes?: number, write_elapsed_ms?: number, read_elapsed_ms?: number, request_error?: number, error?: number,
  * filesystem_result?: number, file_remains?: boolean, mismatch_count?: number}} SelfTest
  * @typedef {BootSettings & {tcp_cli_enabled?: boolean, monitor_uart_index?: number, monitor_uart_tx_gpio?: number,
- * monitor_uart_rx_gpio?: number, storage_gpios?: number[], card_detect_gpio?: number, reset_cause?: number,
- * board_flags?: number}} BoardConfiguration
+ * monitor_uart_rx_gpio?: number, storage_gpios?: number[], card_detect_gpio?: number, led_gpio?: number,
+ * led_rgb?: boolean, reset_cause?: number, board_flags?: number}} BoardConfiguration
  * @typedef {Omit<import("./operation-state.mjs").OperationSnapshot, "hardware" | "msc" | "wireless"> & {
  * hardware?: Hardware | null, runtime?: Runtime | null, memory?: Memory | null, msc?: Msc | null,
  * self_test?: SelfTest | null, wireless?: import("./wireless-form.mjs").WirelessStatus | null,
@@ -207,7 +207,7 @@ function diagnosticFields(result) {
       + "write_elapsed_ms read_elapsed_ms request_error error filesystem_result mismatch_count", numeric),
   ]);
   const configuration = clean(result.board_configuration, "board_configuration", [
-    ["tcp_cli_enabled", flag],
+    ["tcp_cli_enabled", flag], ["led_rgb", flag],
     ["monitor_uart_index", value => hardware?.mcu_id === 5 ? value === 2 || value === 255
       : hardware?.mcu_id === 6 ? value === 3 || value === 255
         : value === 0 || value === 1 || value === 255],

@@ -27,7 +27,7 @@ public sealed record BoardConfigurationResponse(
     [property: JsonPropertyName("stored_sysclk_profile")] ushort StoredSystemClockMhz,
     [property: JsonPropertyName("stored_sdcard_profile")] byte StoredSdCardProfile,
     byte MonitorUartIndex, byte MonitorUartTxGpio, byte MonitorUartRxGpio, IReadOnlyList<byte> StorageGpios,
-    byte BoardFlags, byte ResetCause, byte LedGpio, byte CardDetectGpio)
+    byte BoardFlags, byte ResetCause, byte LedGpio, byte CardDetectGpio, bool LedRgb = false)
 {
     /// <summary>Next-boot values saved in this session; the stored values apply until a save replaces them.</summary>
     [JsonIgnore] public BootSettingsResponse? NextBoot { get; init; }
@@ -236,6 +236,7 @@ internal static partial class HidProtocol
     public const byte BoardFlagTcpCli = 1 << 5;
     /// <summary>Native USB MSC with explicit export and confirmed return is available.</summary>
     public const byte BoardFlagMsc = 1 << 6;
+    public const byte BoardFlagLedRgb = 1 << 7;
     public const int BoardRadioShift = 3;
     /// <summary>Opcode 5 switches byte: bits 0..1 radios; ZephyrForge refuses bit 2 (TCP CLI).</summary>
     public const byte SwitchTcpCli = 1 << 2;
@@ -357,7 +358,8 @@ internal static partial class HidProtocol
         Require(identity.McuId is not (McuStm32F411 or McuStm32H753) || clock == 0,
             "STM32 boards support only the default system clock");
         Require(sdProfile == 0, "unsupported persisted SD-card profile");
-        Require((flags & ~(BoardFlagLed | BoardFlagMonitorUart | BoardFlagCardDetect | BoardFlagMsc | wirelessFlags)) == 0,
+        Require((flags & ~(BoardFlagLed | BoardFlagMonitorUart | BoardFlagCardDetect | BoardFlagMsc |
+                           BoardFlagLedRgb | wirelessFlags)) == 0,
             "unknown board-configuration flags");
         Require((flags & wirelessFlags) == 0 || identity.WirelessSupported,
             "wireless service switches reported without wireless capability");
@@ -374,6 +376,8 @@ internal static partial class HidProtocol
             && ((flags & BoardFlagLed) != 0) == (ledGpio != byte.MaxValue)
             && ((flags & BoardFlagLed) == 0 || (identity.Capabilities & CapabilityLed) != 0),
             "board flags and GPIO assignments disagree");
+        Require((flags & BoardFlagLedRgb) == 0 || (flags & BoardFlagLed) != 0,
+            "RGB LED flag requires an allocated LED");
         // Pico 2 boards carry the 30-GPIO RP2350A; an unspecified RP2350 board may be the 48-GPIO RP2350B.
         var gpioLimit = (identity.McuId, identity.BoardModel) switch
         {
@@ -395,7 +399,10 @@ internal static partial class HidProtocol
         Require(gpios.Take(assignedCount).All(pin => pin != byte.MaxValue)
             && gpios.Skip(assignedCount).All(pin => pin == byte.MaxValue),
             "storage GPIO layout disagrees with selected transport");
-        return new(clock, sdProfile, uartIndex, tx, rx, gpios, flags, payload[14], ledGpio, detectGpio);
+        var ledRgb = (flags & BoardFlagLedRgb) != 0
+            || identity.BoardModel == BoardEsp32S3DevKitC1
+            && (identity.Capabilities & CapabilityLed) != 0;
+        return new(clock, sdProfile, uartIndex, tx, rx, gpios, flags, payload[14], ledGpio, detectGpio, ledRgb);
     }
 
     public static BenchmarkStatusResponse ParseBenchmarkReport(ReadOnlySpan<byte> report)

@@ -10,7 +10,7 @@ devices without this management API. For dashboard operation, use the
 - [Routes](#routes), [discover boards](#discover-boards), and [status fields](#status-fields)
 - [Settings](#settings) and [wireless](#wireless)
 - [Errors and recovery](#errors-and-recovery)
-- [USB storage](#usb-storage), [benchmark](#storage-benchmark), and [RGB LED](#rgb-led-control)
+- [USB storage](#usb-storage), [benchmark](#storage-benchmark), and [onboard LED](#onboard-led-control)
 
 ## Routes
 
@@ -110,7 +110,7 @@ reference lists commonly consumed Python fields and their JSON types:
 | `board_configuration` | `system_clock_mhz`, `sdcard_profile`, `radios`, `monitor_uart_index` | integer |
 | `board_configuration` | `monitor_uart_tx_gpio`, `monitor_uart_rx_gpio`, `led_gpio`, `card_detect_gpio` | integer |
 | `board_configuration` | `storage_gpios` | array of integers |
-| `board_configuration` | `tcp_cli_enabled` | boolean |
+| `board_configuration` | `tcp_cli_enabled`, `led_rgb` | boolean |
 | `runtime` | `uptime_ms`, `system_clock_hz`, `ram_used_bytes`, `ram_total_bytes` | integer; RAM values may be `null` |
 | `runtime` | `temperature_centidegrees` | integer or `null`; hundredths of a degree Celsius |
 | `runtime` | `cpu_usage_core0_basis_points` | integer or `null`; basis points (100 = 1%) |
@@ -244,10 +244,11 @@ Follow the [SD handoff procedure](../guides/sd-card.md#export-or-return-a-card) 
 Do not replay an uncertain start or cancel request. Read the
 [benchmark precautions](../guides/sd-card.md#run-a-benchmark) before starting.
 
-## RGB LED control
+## Onboard LED control
 
 | Item | Contract |
 | --- | --- |
-| Request | `POST /api/led` accepts only `{"colour":0..7}`; the integer mask is red=1, green=2, blue=4, zero=Off. |
+| Request | `POST /api/led` accepts `{"colour":0..7}`. RGB LEDs use red=1, green=2, blue=4; GPIO LEDs accept 0 or 1. |
+| Type | `board_configuration.led_rgb` is true for RGB and false for binary. |
 | Admission | Requires LED capability and fresh telemetry showing an available driver; storage activity does not block it. |
 | Response | `{"accepted":true}` means queued transmission, not physical verification or persistence. |

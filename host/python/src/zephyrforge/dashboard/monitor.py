@@ -334,10 +334,13 @@ class DeviceMonitor:
         with self._device():
             snapshot = self.snapshot()
             if not snapshot["hardware"] or not snapshot["hardware"]["capabilities"] & CAP_LED:
-                raise BoardConflict("RGB LED control is unavailable on this firmware")
+                raise BoardConflict("LED control is unavailable on this firmware")
             if (snapshot["telemetry_stale"] or snapshot["runtime"] is None
                     or not snapshot["runtime"]["led_available"]):
-                raise BoardConflict("Waiting for an available RGB LED and fresh telemetry")
+                raise BoardConflict("Waiting for an available LED and fresh telemetry")
+            configuration = snapshot.get("board_configuration")
+            if configuration is not None and not configuration.get("led_rgb", False) and colour not in (0, 1):
+                raise ValueError("GPIO LED state must be 0 or 1")
             result = self._send_control(self._client().set_led_colour, colour)
             ZephyrForgeHid.require_completed(result, "LED colour request")
             return {"control_result": result}

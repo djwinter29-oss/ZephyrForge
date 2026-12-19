@@ -1,7 +1,7 @@
 #ifndef ZEPHYRFORGE_GROUPED_PINS_H
 #define ZEPHYRFORGE_GROUPED_PINS_H
 
-#include "platform/soc.h"
+#include "platform/board_pins.h"
 
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/util.h>
@@ -51,9 +51,13 @@ static inline void zf_grouped_pin_snapshot(zf_config_t *out, uint32_t shift, uin
 		.storage_gpios = {ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED,
 				  ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED},
 #endif
-#if IS_ENABLED(CONFIG_ZF_LED) && DT_NODE_EXISTS(DT_NODELABEL(zephyrforge_led_default))
+#if IS_ENABLED(CONFIG_ZF_LED_RGB) && DT_NODE_EXISTS(DT_NODELABEL(zephyrforge_led_default))
 		.led_available = true,
 		.led_gpio = GPIO_FROM_MUX(DT_CHILD(DT_NODELABEL(zephyrforge_led_default), mosi), 0),
+		.led_rgb = true,
+#elif IS_ENABLED(CONFIG_ZF_LED_GPIO) && DT_NODE_EXISTS(DT_ALIAS(led0))
+		.led_available = true,
+		.led_gpio = DT_GPIO_PIN(DT_ALIAS(led0), gpios),
 #endif
 	};
 }

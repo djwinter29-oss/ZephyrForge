@@ -422,9 +422,11 @@ internal sealed class DeviceMonitor : BackgroundService, IDeviceMonitor
         {
             var status = Snapshot;
             if (status.Hardware is null || (status.Hardware.Capabilities & HidProtocol.CapabilityLed) == 0)
-                throw new BoardStateException("RGB LED control is unavailable on this firmware");
+                throw new BoardStateException("LED control is unavailable on this firmware");
             if (status.TelemetryStale || status.Runtime?.LedAvailable != true)
-                throw new BoardStateException("Waiting for an available RGB LED and fresh telemetry");
+                throw new BoardStateException("Waiting for an available LED and fresh telemetry");
+            if (status.BoardConfiguration is { LedRgb: false } && colour is not (0 or 1))
+                throw new ArgumentOutOfRangeException(nameof(colour), "GPIO LED state must be 0 or 1");
             var client = Client();
             ExecuteCommand(client, () => client.SetLedColour(colour));
         }

@@ -1,4 +1,4 @@
-#include "platform/soc.h"
+#include "platform/soc/stm32/pins.h"
 
 #include <zephyr/devicetree.h>
 #include <zephyr/dt-bindings/pinctrl/stm32-pinctrl.h>
@@ -16,7 +16,7 @@
 #define SD_NODE DT_ALIAS(zephyrforge_sd)
 #define SPI_NODE DT_PARENT(SD_NODE)
 
-void zf_soc_pin_snapshot(zf_config_t *out)
+void zf_stm32_pin_snapshot(zf_config_t *out)
 {
 	*out = (zf_config_t){
 #if DT_SAME_NODE(CONSOLE_NODE, DT_NODELABEL(usart2))
@@ -47,6 +47,10 @@ void zf_soc_pin_snapshot(zf_config_t *out)
 #else
 		.storage_gpios = {ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED,
 				  ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED, ZF_GPIO_UNASSIGNED},
+#endif
+#if IS_ENABLED(CONFIG_ZF_LED_GPIO) && DT_NODE_EXISTS(DT_ALIAS(led0))
+		.led_available = true,
+		.led_gpio = GPIO_FROM_SPEC(DT_ALIAS(led0), gpios),
 #endif
 	};
 }

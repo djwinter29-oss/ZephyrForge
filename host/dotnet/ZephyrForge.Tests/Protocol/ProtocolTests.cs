@@ -122,6 +122,22 @@ public sealed class ProtocolTests
         Assert.Equal(new byte[] { 12, 11, 13, 14, 15, 10 }, configuration.StorageGpios);
         Assert.Equal((240, 0, 0), (configuration.SystemClockMhz, configuration.SdCardProfile, configuration.Radios));
         Assert.False(configuration.TcpCliEnabled);
+        Assert.False(configuration.LedRgb);
+    }
+
+    [Fact]
+    public void DistinguishesBinaryAndRgbLedConfiguration()
+    {
+        var identityReport = IdentityReport();
+        identityReport[18] |= HidProtocol.CapabilityLed;
+        var identity = HidProtocol.ParseIdentityReport(identityReport);
+        var configuration = ConfigurationReport();
+        configuration[14] |= HidProtocol.BoardFlagLed | HidProtocol.BoardFlagLedRgb;
+        configuration[16] = 48;
+
+        Assert.True(HidProtocol.ParseConfigurationReport(configuration, identity).LedRgb);
+        configuration[16] = byte.MaxValue;
+        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseConfigurationReport(configuration, identity));
     }
 
     [Theory]

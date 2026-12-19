@@ -61,9 +61,11 @@ users.
 
 ## Platform integration
 
-Board overlays own wiring and peripheral selection. The build selects one SoC family to interpret that devicetree
-and supply identity, memory and clock information. Common board code owns startup, reset handling, serial formatting
-and snapshots. Reuse the family implementation for new boards with the same hardware conventions.
+Board overlays own wiring and peripheral selection. The build selects one SoC family for identity, memory and clock
+information, plus one board implementation for board facts. The board implementation uses the selected SoC family's
+decoders to interpret pinctrl. Common board code owns startup, reset handling, serial formatting and snapshots.
+Reuse the family implementation for new boards with the same hardware conventions, but add a board implementation
+that selects the required decoder.
 
 Board integration connects services to Zephyr drivers and board-specific hardware. The
 [board guide](../hardware/README.md) defines supported hardware and the

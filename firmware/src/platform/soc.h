@@ -19,7 +19,4 @@ uint32_t zf_sysclk_hz(void);
 /** Probe flash and external RAM capacity; unavailable parts keep their availability flag clear. */
 void zf_soc_memory_inventory(zf_memory_inventory_t *out);
 
-/** Initialize the configuration snapshot with the console and optional peripheral pin allocations. */
-void zf_soc_pin_snapshot(zf_config_t *out);
-
 #endif

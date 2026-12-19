@@ -57,7 +57,7 @@
 #define ZF_BOARD_BLACKPILL_F411CE 7u /**< WeAct Blackpill STM32F411CE. */
 #define ZF_BOARD_NUCLEO_H753ZI 8u /**< STMicroelectronics NUCLEO-H753ZI. */
 /** Report 1 capabilities bits. */
-#define ZF_CAP_LED 0x01u /**< RGB LED control is available. */
+#define ZF_CAP_LED 0x01u /**< Onboard LED control is available. */
 #define ZF_CAP_REBOOT 0x02u /**< The reboot opcode is supported. */
 #define ZF_CAP_SETTINGS 0x04u /**< Saved boot settings are supported. */
 #define ZF_CAP_SPI 0x08u /**< SD memory-card transport over SPI. */

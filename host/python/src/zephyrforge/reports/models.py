@@ -79,6 +79,7 @@ class BoardConfiguration(TypedDict):
     board_flags: int
     reset_cause: int
     led_gpio: int
+    led_rgb: bool
     card_detect_gpio: int
     storage_transport: str | None
 

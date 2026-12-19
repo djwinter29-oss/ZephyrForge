@@ -116,6 +116,25 @@ ZTEST(report_codec, test_config_storage_flags_without_radios_or_led)
 	zassert_equal(0x45, out[13]);
 }
 
+ZTEST(report_codec, test_config_distinguishes_binary_and_rgb_leds)
+{
+	zf_config_t config = {
+		.led_available = true,
+		.led_gpio = 25,
+	};
+	uint8_t out[ZF_CONFIG_SIZE];
+
+	zf_report_encode_config(&config, out);
+	zassert_equal(0x06, out[13]);
+	zassert_equal(25, out[15]);
+	config.led_rgb = true;
+	zf_report_encode_config(&config, out);
+	zassert_equal(0x86, out[13]);
+	config.led_available = false;
+	zf_report_encode_config(&config, out);
+	zassert_equal(0x04, out[13]);
+}
+
 ZTEST(report_codec, test_telemetry_layout)
 {
 	zf_telemetry_t telemetry = {

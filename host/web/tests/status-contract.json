@@ -8,7 +8,7 @@
     "memory": ["msc", "filesystem_format"],
     "board_configuration": [
       "stored_sysclk_profile", "system_clock_mhz", "stored_sdcard_profile", "sdcard_profile", "radios",
-      "tcp_cli_enabled", "monitor_uart_index", "storage_gpios", "card_detect_gpio", "reset_cause"
+      "tcp_cli_enabled", "led_rgb", "monitor_uart_index", "storage_gpios", "card_detect_gpio", "reset_cause"
     ]
   },
   "absent": [

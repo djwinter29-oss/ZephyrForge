@@ -189,6 +189,7 @@ test("configuration validates ZephyrForge clocks, SD profile 0, SDMMC GPIOs, mon
   assert.deepEqual([decoded.monitor_uart_index, decoded.monitor_uart_tx_gpio, decoded.monitor_uart_rx_gpio],
     [0, 43, 44]);
   assert.equal(decoded.led_gpio, 255);
+  assert.equal(decoded.led_rgb, false);
   assert.equal(decoded.card_detect_gpio, 255);
   for (const clock of [0, 80, 160, 240]) {
     const report = config(); report[1] = clock;
@@ -204,6 +205,17 @@ test("configuration validates ZephyrForge clocks, SD profile 0, SDMMC GPIOs, mon
     "radios need the wireless capability");
   const unknownReset = config(); unknownReset[14] = 255;
   assert.equal(decodeConfigReport(unknownReset, id).reset_cause, 255);
+});
+
+test("configuration distinguishes binary and RGB LED implementations", () => {
+  const identityRgb = decodeIdentityReport(identity(1 | 2 | 4 | 16));
+  const rgb = config();
+  rgb[13] |= 0x80 | 0x02;
+  rgb[15] = 48;
+  assert.equal(decodeConfigReport(rgb, identityRgb).led_rgb, true);
+  const invalid = rgb.slice();
+  invalid[15] = 255;
+  assert.throws(() => decodeConfigReport(invalid, identityRgb), "RGB LED still needs a GPIO");
 });
 
 test("telemetry preserves 64-bit uptime, the core-0 load sentinel and temperature, with no LED or core-1 load", () => {

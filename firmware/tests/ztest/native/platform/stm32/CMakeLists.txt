@@ -7,11 +7,12 @@ target_sources(app PRIVATE main.c
   ${ZF_ROOT}/src/platform/board.c
   ${ZF_ROOT}/src/platform/soc/stm32/soc.c
   ${ZF_ROOT}/src/platform/soc/stm32/pins.c
+  ${ZF_ROOT}/src/platform/boards/nucleo_h753zi/pins.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/crypto/sha256.c)
 target_include_directories(app BEFORE PRIVATE include ${ZF_ROOT}/src)
 target_compile_definitions(app PRIVATE CONFIG_SOC_FAMILY_STM32=1 CONFIG_ZF_STORAGE=1
-  CONFIG_ZF_USB_MSC=1 CONFIG_ZF_LED=0)
+  CONFIG_ZF_USB_MSC=1 CONFIG_ZF_LED=1 CONFIG_ZF_LED_GPIO=1)
 if(ZF_TEST_NATIVE_SD)
   target_compile_definitions(app PRIVATE CONFIG_SPI_SDHC=0)
 else()
