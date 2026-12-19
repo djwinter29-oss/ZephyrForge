@@ -254,6 +254,7 @@ test("storage validates native SDMMC samples, timing, capacity and CID with isol
   assert.equal(decoded.memory.capacity_bytes, 512 * 100000);
   assert.equal(decoded.memory.manufacturer, null);
   assert.equal(decoded.filesystem_format, "fat32");
+  assert.equal(decoded.memory.cleanup_required, false);
   assert.equal(Object.hasOwn(decoded, "msc"), false);
   const cid = storage(); cid[2] |= 16;
   cid.set([0x03, 0x53, 0x44, 0x53, 0x44, 0x31, 0x36, 0x47, 0x80, 0x12, 0x34, 0x56, 0x78, 0x01, 0x91], 14);
@@ -264,7 +265,11 @@ test("storage validates native SDMMC samples, timing, capacity and CID with isol
   assert.equal(decodeStorageReport(cid).filesystem_format, "unknown");
   assert.equal(decodeStorageReport(cid).memory.initialized, true);
   assert.equal(decodeStorageReport(cid).memory.capacity_bytes, 512 * 100000);
-  for (const [offset, value] of [[2, 128], [2, 63], [2, 64], [2, 71], [4, 1], [4, 4], [3, 2], [9, 0], [9, 3],
+  const cleanup = storage(); cleanup[2] |= 128;
+  assert.equal(decodeStorageReport(cleanup).memory.cleanup_required, true);
+  const unconfiguredCleanup = storage(); unconfiguredCleanup[2] = 128;
+  assert.throws(() => decodeStorageReport(unconfiguredCleanup), "cleanup requires configured storage");
+  for (const [offset, value] of [[2, 63], [2, 64], [2, 71], [4, 1], [4, 4], [3, 2], [9, 0], [9, 3],
     [31, 1], [32, 1], [33, 2], [30, 5], [14, 1]]) {
     const bad = storage(); bad[offset] = value;
     assert.throws(() => decodeStorageReport(bad), `${offset}: ${value}`);

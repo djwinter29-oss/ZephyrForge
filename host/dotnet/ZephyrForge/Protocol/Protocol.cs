@@ -52,7 +52,7 @@ public sealed record SdCardIdentity(byte ManufacturerId, string OemId, string Pr
 public sealed record MemoryStatusResponse(byte Sequence, bool Configured, bool PresenceKnown,
     bool? Present, bool Initialized, string? ComponentType, string? Mode, uint? BusClockHz,
     uint? BlockCount, ulong? CapacityBytes, SdCardIdentity? Manufacturer,
-    bool SampleValid = true, byte SpeedMode = 0)
+    bool SampleValid = true, byte SpeedMode = 0, bool CleanupRequired = false)
 {
     /// <summary>USB-drive ownership fields from the same storage report.</summary>
     public MscStatusResponse? Msc { get; init; }
@@ -479,8 +479,10 @@ internal static partial class HidProtocol
         var cidValid = (flags & 0x10) != 0;
         var capacityValid = (flags & 0x20) != 0;
         var sampleValid = (flags & 0x40) != 0;
-        Require((flags & 0x80) == 0 && filesystem <= 4
+        var cleanupRequired = (flags & 0x80) != 0;
+        Require(filesystem <= 4
             && mscEnabled <= 1 && transition <= 1 && rejected <= 1, "invalid HID storage state flags");
+        Require(!cleanupRequired || configured, "cleanup recovery requires configured storage");
         Require(!present || presenceKnown, "storage reports present without known presence");
         Require(!initialized || (configured && presenceKnown && present), "initialized storage is not present");
         Require(!cidValid || (initialized && sampleValid), "CID is valid without an initialized sample");
@@ -506,7 +508,7 @@ internal static partial class HidProtocol
             presenceKnown ? present : null, initialized, component == 1 ? "sd-card" : null,
             mode == 3 ? "sdmmc" : mode == 2 ? "spi" : null, initialized ? clock : null,
             capacityValid ? blocks : null, capacityValid ? (ulong)blocks * 512 : null,
-            identityInfo, sampleValid, speed);
+            identityInfo, sampleValid, speed, cleanupRequired);
         return new(null, memory with
         {
             Msc = new(mscEnabled != 0, transition != 0, rejected != 0), FilesystemFormat = FilesystemName(filesystem)

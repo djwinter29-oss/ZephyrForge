@@ -234,11 +234,12 @@ ZTEST(report_codec, test_usb_owned_storage_report_never_exposes_stale_card_field
 		.configured = true, .sample_valid = true, .presence_known = true, .present = true,
 		.initialized = true, .capacity_valid = true, .block_count = 100,
 		.bus_clock_hz = 25000000, .msc_enabled = true, .cid_valid = true, .cid = {0x1b},
+		.cleanup_required = true,
 	};
 	uint8_t out[ZF_STORAGE_SIZE];
 
 	zf_report_encode_storage(&storage, out);
-	zassert_equal(1, out[2]);
+	zassert_equal(0x81, out[2]);
 	for (size_t i = 3; i < 30; ++i) {
 		zassert_equal(0, out[i]);
 	}

@@ -41,6 +41,7 @@ export function deriveStorageViewModel(state, previous = {}) {
   const note = !memory ? details ? "Showing last-known card details; waiting for fresh storage status."
     : "Waiting for fresh storage status."
     : !memory.sample_valid ? "" : !memory.configured ? "No SD-card transport configured"
+      : memory.cleanup_required ? "Storage cleanup failed; power-cycle the board or recover the card before retrying."
       : memory.presence_known && !memory.present
         ? "No card detected. Check card insertion and SD-card wiring."
         : memory.present && !memory.initialized

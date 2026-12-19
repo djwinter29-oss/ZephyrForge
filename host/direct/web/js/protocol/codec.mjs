@@ -194,11 +194,13 @@ export function decodeStorageReport(report, identity = null) {
   const cid = bytesAt(view, 14, 16);
   const format = view.getUint8(30);
   const configured = Boolean(flags & 1);
+  const cleanupRequired = Boolean(flags & 128);
   const sampleValid = Boolean(flags & 64);
   const initialized = Boolean(flags & 8);
   const msc = { enabled: view.getUint8(31) === 1, transition_pending: view.getUint8(32) === 1,
     request_rejected: view.getUint8(33) === 1 };
-  requireValid(!(flags & 128) && format <= 4 && [...bytesAt(view, 31, 3)].every(value => value <= 1)
+  requireValid((!cleanupRequired || configured) && format <= 4
+    && [...bytesAt(view, 31, 3)].every(value => value <= 1)
     && (!(msc.enabled || msc.transition_pending) || configured && !sampleValid)
     && (!sampleValid || configured) && (configured || !(flags & 126))
     && (sampleValid || (!(flags & 62) && zero(bytesAt(view, 3, 27))))
@@ -215,7 +217,8 @@ export function decodeStorageReport(report, identity = null) {
       presence_known: sampleValid && Boolean(flags & 2), present: sampleValid && Boolean(flags & 4),
       initialized, mode: mode === 2 ? "spi" : mode === 3 ? "sdmmc" : null, speed_mode: speed,
       bus_clock_hz: clock, capacity_bytes: flags & 32 ? blocks * 512 : null,
-      cid: [...cid], manufacturer: flags & 16 ? decodeCid(cid) : null, msc },
+      cid: [...cid], manufacturer: flags & 16 ? decodeCid(cid) : null,
+      cleanup_required: cleanupRequired, msc },
     filesystem_format: ["unknown", "fat12", "fat16", "fat32", "exfat"][format],
   };
 }

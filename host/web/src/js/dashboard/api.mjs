@@ -16,7 +16,7 @@
  * manufacture_year?: number, manufacture_month?: number, serial_number?: number}} Manufacturer
  * @typedef {{initialized?: boolean, configured?: boolean, sample_valid?: boolean, presence_known?: boolean,
  * present?: boolean | null, bus_clock_hz?: number | null, capacity_bytes?: number | null, manufacturer?: Manufacturer | null,
- * msc?: Msc | null, filesystem_format?: string | null}} Memory
+ * cleanup_required?: boolean, msc?: Msc | null, filesystem_format?: string | null}} Memory
  * @typedef {{active?: boolean, state?: string, sequence?: number, progress_percent?: number,
  * write_bytes_per_second?: number | null, read_bytes_per_second?: number | null, written_bytes?: number, target_bytes?: number,
  * read_bytes?: number, write_elapsed_ms?: number, read_elapsed_ms?: number, request_error?: number, error?: number,
@@ -180,7 +180,7 @@ function diagnosticFields(result) {
     ...fields("cdc_open temperature_valid", flag),
   ]);
   const memory = clean(result.memory, "memory", [
-    ...fields("configured sample_valid presence_known", flag),
+    ...fields("configured sample_valid presence_known cleanup_required", flag),
     ["present", value => value === null || flag(value)],
     ...fields("bus_clock_hz capacity_bytes", value => value === null || numeric(value)),
     ["filesystem_format", value => value === null || text(value)],

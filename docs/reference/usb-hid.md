@@ -369,13 +369,15 @@ state; it performs no disk I/O in the HID callback.
 | 4 | CID valid |
 | 5 | Capacity valid |
 | 6 | Storage sample valid |
-| 7 | Reserved, zero |
+| 7 | Cleanup recovery required after failed unmount, failed-mount FatFs deregistration, or disk deinitialization |
+
+The cleanup-recovery flag requires the configured-storage flag. Hosts must reject the flag on an unconfigured image.
 
 An idle absent card and an inserted card whose hardware initialization failed both have zero
 component/bus/clock/speed/capacity/CID fields and unknown filesystem. A hardware-initialized card with valid CID and
 capacity can be reported even if mounting fails; its filesystem remains unknown. Detection errors invalidate
 presence rather than claiming absence. Mount errors are logged to UART.
-During USB ownership or worker activity, sample-valid is clear and only the configured SD flag may remain set.
+During USB ownership or worker activity, sample-valid is clear. Configured and cleanup-recovery flags remain valid.
 Component/bus/clock/speed/capacity/CID fields MUST be zero when sample-valid is clear.
 
 A successful hardware initialization sets bits 0-3 and 6, component type `1`, the bus mode of the advertised storage

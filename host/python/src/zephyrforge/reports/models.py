@@ -148,6 +148,7 @@ class MemoryStatus(TypedDict):
     msc_enabled: bool
     msc_transition_pending: bool
     msc_request_rejected: bool
+    cleanup_required: bool
     msc: MscStatus
 
 

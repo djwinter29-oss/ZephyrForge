@@ -12,14 +12,19 @@ static int refresh_result;
 static unsigned opens;
 static unsigned closes;
 static unsigned refreshes;
+static unsigned transition_publishes;
 static bool opened_usb;
 static bool mount_failed;
+static bool cleanup_pending;
 static int64_t completed_at;
 
 void zf_storage_service_publish(const zf_storage_t *storage, bool busy)
 {
 	published = *storage;
 	published_busy = busy;
+	if (storage->msc_transition_pending) {
+		++transition_publishes;
+	}
 }
 
 int zf_storage_media_open(bool usb, zf_storage_t *storage)
@@ -53,7 +58,13 @@ int zf_storage_media_close(void)
 	zassert_true(published_busy);
 	zassert_false(published.msc_enabled);
 	++closes;
+	cleanup_pending = close_result != 0;
 	return close_result;
+}
+
+bool zf_storage_media_cleanup_pending(void)
+{
+	return cleanup_pending;
 }
 
 static void before(void *fixture)
@@ -62,8 +73,10 @@ static void before(void *fixture)
 	memset(&published, 0, sizeof(published));
 	open_result = close_result = refresh_result = 0;
 	opens = closes = refreshes = 0;
+	transition_publishes = 0;
 	opened_usb = false;
 	mount_failed = false;
+	cleanup_pending = false;
 	completed_at = 0;
 	zf_storage_policy_init(true, false, 0);
 }
@@ -165,9 +178,13 @@ ZTEST(storage_policy, test_detect_error_revokes_usb_and_recovery_remounts_only_a
 	zf_storage_policy_init(true, true, 0);
 	zf_storage_policy_poll(true, 0, ZF_STORAGE_NO_REQUEST);
 	zf_storage_policy_poll(true, 1, 1);
+	transition_publishes = 0;
 	zf_storage_policy_poll(-EIO, 2, ZF_STORAGE_CANCEL_REQUEST);
 	zassert_false(published.msc_enabled);
+	zassert_false(published.msc_transition_pending);
+	zassert_true(transition_publishes > 0);
 	zassert_false(published.sample_valid);
+	zassert_false(published_busy);
 	zassert_false(published.presence_known);
 	zassert_equal(0, published.block_count);
 	zassert_true(published.msc_request_rejected);
@@ -297,4 +314,22 @@ ZTEST(storage_policy, test_export_open_failure_rejects_request_and_clears_identi
 	zassert_false(published.initialized);
 	zassert_false(published.cid_valid);
 	zassert_equal(0, published.block_count);
+}
+
+ZTEST(storage_policy, test_cleanup_failure_remains_visible_until_close_succeeds)
+{
+	zf_storage_policy_init(true, true, 0);
+	zf_storage_policy_poll(true, 0, ZF_STORAGE_NO_REQUEST);
+	close_result = -EIO;
+	zf_storage_policy_poll(false, 10, ZF_STORAGE_NO_REQUEST);
+	zassert_true(published.cleanup_required);
+	zassert_false(published.sample_valid);
+	zf_storage_policy_poll(false, 110, ZF_STORAGE_NO_REQUEST);
+	zassert_true(published.cleanup_required);
+	close_result = 0;
+	zf_storage_policy_poll(true, 210, ZF_STORAGE_NO_REQUEST);
+	zassert_true(published.cleanup_required);
+	zf_storage_policy_poll(true, 310, ZF_STORAGE_NO_REQUEST);
+	zassert_false(published.cleanup_required);
+	zassert_true(published.initialized);
 }

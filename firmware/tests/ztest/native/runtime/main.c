@@ -22,6 +22,7 @@ K_SEM_DEFINE(flash_release, 0, 1);
 K_SEM_DEFINE(discard_done, 0, 1);
 K_SEM_DEFINE(job_entered, 0, 1);
 K_SEM_DEFINE(job_release, 0, 1);
+K_SEM_DEFINE(cancelled_job_done, 0, 1);
 K_THREAD_STACK_DEFINE(discard_stack, 2048);
 static struct k_thread discard_thread;
 extern struct k_mutex app_lock;
@@ -146,6 +147,11 @@ int zf_storage_media_close(void)
 	return 0;
 }
 
+bool zf_storage_media_cleanup_pending(void)
+{
+	return false;
+}
+
 int64_t zf_storage_media_time(void)
 {
 	return k_uptime_get();
@@ -168,12 +174,20 @@ static void wait_storage(bool usb)
 	zassert_unreachable("storage ownership did not settle");
 }
 
-static void storage_job(void *context)
+static void storage_job(void *context, bool cancelled)
 {
 	ARG_UNUSED(context);
+	zassert_false(cancelled);
 	k_sem_give(&job_entered);
 	zassert_ok(k_sem_take(&job_release, K_SECONDS(2)));
 	job_media_present = zf_storage_media_present();
+}
+
+static void cancelled_storage_job(void *context, bool cancelled)
+{
+	ARG_UNUSED(context);
+	zassert_true(cancelled);
+	k_sem_give(&cancelled_job_done);
 }
 
 static void discard_settings(void *a, void *b, void *c)
@@ -525,7 +539,17 @@ ZTEST(runtime, test_verification_failure_reloads_the_valid_new_record)
 
 ZTEST(runtime, test_storage_exclusive_job_blocks_mutations_but_not_management_reads)
 {
+	zf_storage_t stale_snapshot;
+	zf_storage_t snapshot;
+
+	zf_storage_snapshot(&stale_snapshot);
+	zassert_true(stale_snapshot.sample_valid);
 	zassert_ok(zf_storage_run_exclusive(storage_job, NULL));
+	zf_storage_service_publish(&stale_snapshot, false);
+	zf_storage_snapshot(&snapshot);
+	zassert_false(snapshot.sample_valid);
+	zassert_true(zf_storage_in_use());
+	zassert_equal(zf_storage_request(true, 7), -EBUSY);
 	zassert_ok(k_sem_take(&job_entered, K_SECONDS(1)));
 	zassert_true(zf_storage_in_use());
 	zassert_equal(zf_storage_request(true, 7), -EBUSY);
@@ -555,6 +579,18 @@ ZTEST(runtime, test_card_replacement_during_an_exclusive_job_invalidates_the_old
 	k_sem_give(&job_release);
 	wait_storage(false);
 	zassert_false(job_media_present, "the replacement card must not inherit the running job");
+	zassert_true(media_opens > opens_before, "replacement media must be reopened");
+}
+
+ZTEST(runtime, test_replacement_before_exclusive_dispatch_cancels_without_running_io)
+{
+	unsigned int opens_before = media_opens;
+
+	zassert_ok(zf_storage_run_exclusive(cancelled_storage_job, NULL));
+	zassert_ok(gpio_emul_input_set(detect, 3, 0));
+	zassert_ok(gpio_emul_input_set(detect, 3, 1));
+	zassert_ok(k_sem_take(&cancelled_job_done, K_SECONDS(1)));
+	wait_storage(false);
 	zassert_true(media_opens > opens_before, "replacement media must be reopened");
 }
 

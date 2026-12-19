@@ -96,6 +96,7 @@ typedef struct {
 	bool msc_enabled; /**< USB exclusively owns the raw medium. */
 	bool msc_transition_pending; /**< An admitted ownership handoff is pending. */
 	bool msc_request_rejected; /**< Last admitted handoff failed or was cancelled. */
+	bool cleanup_required; /**< A prior unmount or disk deinitialization failed and recovery is unresolved. */
 } zf_storage_t;
 
 /** Coherent progress, retained until a subsequent admitted run or reboot. */

@@ -396,6 +396,7 @@ function renderMemory(memory, filesystemFormat, stale, cardDetectGpio) {
       : memory?.configured ? "Not initialized" : "Unavailable");
   set("#memory-note", stale ? "Showing last-known card details; waiting for fresh storage status."
     : !memory?.configured ? "No SD-card transport configured"
+    : memory.cleanup_required ? "Storage cleanup failed; power-cycle the board or recover the card before retrying."
     : memory && !memory.sample_valid ? ""
     : memory.presence_known && !memory.present
       ? `No card detected. Check card insertion${

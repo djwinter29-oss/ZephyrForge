@@ -11,6 +11,9 @@ target_sources(app PRIVATE main.c espressif.c
   ${ZF_ROOT}/src/management/control.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/storage/storage_service.c
+  ${ZF_ROOT}/src/storage/storage_worker.c
+  ${ZF_ROOT}/src/storage/storage_gpio.c
+  ${ZF_ROOT}/src/storage/storage_export.c
   ${ZF_ROOT}/src/storage/storage_policy.c)
 target_include_directories(app PRIVATE include ${ZF_ROOT}/src)
 target_compile_definitions(app PRIVATE CONFIG_ZF_STORAGE=1

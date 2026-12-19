@@ -386,6 +386,11 @@ public sealed class ProtocolTests
         Assert.Equal("fat32", result.Memory.FilesystemFormat);
         Assert.Null(result.Memory.Manufacturer);
         Assert.False(result.Memory.Msc!.Enabled);
+        Assert.False(result.Memory.CleanupRequired);
+        report[3] |= 0x80;
+        Assert.True(HidProtocol.ParseStorageReport(report, hardware).Memory!.CleanupRequired);
+        report[3] = 0x80;
+        Assert.Throws<InvalidDataException>(() => HidProtocol.ParseStorageReport(report, hardware));
 
         var mountFailed = new byte[report.Length];
         mountFailed[0] = HidProtocol.StorageReportId;

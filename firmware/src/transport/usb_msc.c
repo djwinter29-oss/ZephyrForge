@@ -128,7 +128,10 @@ static void reconnect_handler(struct k_work *work)
 		err = zf_usb_device_disable();
 		if (err == 0) {
 			detached = true;
-			(void)k_work_reschedule(delayable, K_MSEC(DETACH_MS));
+			if (k_work_reschedule(delayable, K_MSEC(DETACH_MS)) < 0) {
+				atomic_clear(&reconnect_pending);
+				LOG_ERR("USB reattach scheduling failed after detach");
+			}
 			return;
 		}
 	} else {

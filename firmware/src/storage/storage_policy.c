@@ -27,6 +27,14 @@ static void clear_media(void)
 	state.filesystem_format = 0;
 }
 
+static int close_media(void)
+{
+	int err = zf_storage_media_close();
+
+	state.cleanup_required = zf_storage_media_cleanup_pending();
+	return err;
+}
+
 void zf_storage_policy_init(bool configured, bool present, int64_t now_ms)
 {
 	memset(&state, 0, sizeof(state));
@@ -44,6 +52,9 @@ void zf_storage_policy_poll(int present, int64_t now_ms, zf_storage_request_t re
 	if (!state.configured) {
 		return;
 	}
+	if (request != ZF_STORAGE_NO_REQUEST) {
+		state.msc_transition_pending = true;
+	}
 	if (present < 0) {
 		state.presence_known = false;
 		state.present = false;
@@ -54,7 +65,9 @@ void zf_storage_policy_poll(int present, int64_t now_ms, zf_storage_request_t re
 		raw_changed_at = now_ms;
 		retry_at = now_ms;
 		publish(true);
-		(void)zf_storage_media_close();
+		(void)close_media();
+		state.msc_transition_pending = false;
+		publish(false);
 		return;
 	}
 	present = present != 0;
@@ -68,7 +81,7 @@ void zf_storage_policy_poll(int present, int64_t now_ms, zf_storage_request_t re
 			state.msc_enabled = false;
 			clear_media();
 			publish(true);
-			(void)zf_storage_media_close();
+			(void)close_media();
 			retry_at = now_ms;
 		}
 	}
@@ -77,14 +90,13 @@ void zf_storage_policy_poll(int present, int64_t now_ms, zf_storage_request_t re
 		state.msc_enabled = false;
 		clear_media();
 		publish(true);
-		(void)zf_storage_media_close();
+		(void)close_media();
 		retry_at = now_ms;
 	}
 	if (now_ms - raw_changed_at >= ZF_STORAGE_DEBOUNCE_MS) {
 		state.presence_known = true;
 	}
 	if (request != ZF_STORAGE_NO_REQUEST) {
-		state.msc_transition_pending = true;
 		publish(true);
 		if (request == ZF_STORAGE_CANCEL_REQUEST || present != state.present || !state.present) {
 			state.msc_request_rejected = true;
@@ -95,12 +107,13 @@ void zf_storage_policy_poll(int present, int64_t now_ms, zf_storage_request_t re
 			bool usb = request == ZF_STORAGE_USB_OWNER;
 			int err = zf_storage_media_open(usb, &state);
 
+			state.cleanup_required = zf_storage_media_cleanup_pending();
 			state.msc_request_rejected = err != 0;
 			state.capacity_valid = state.initialized && state.block_count != 0;
 			state.msc_enabled = err == 0 && state.initialized && usb;
 			if (err != 0 && usb) {
 				clear_media();
-				(void)zf_storage_media_close();
+				(void)close_media();
 			} else if (!state.initialized) {
 				clear_media();
 			}
@@ -111,6 +124,7 @@ void zf_storage_policy_poll(int present, int64_t now_ms, zf_storage_request_t re
 		   (!state.initialized || state.filesystem_format == 0) && now_ms >= retry_at) {
 		publish(true);
 		(void)zf_storage_media_open(false, &state);
+		state.cleanup_required = zf_storage_media_cleanup_pending();
 
 		state.capacity_valid = state.initialized && state.block_count != 0;
 		if (!state.initialized) {

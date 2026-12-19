@@ -127,6 +127,9 @@ void zf_report_encode_storage(const zf_storage_t *storage, uint8_t out[ZF_STORAG
 			sd_flags |= 0x04u;
 		}
 	}
+	if (storage->cleanup_required) {
+		sd_flags |= 0x80u;
+	}
 	if (valid && storage->initialized) {
 		sd_flags |= 0x08u;
 		if (storage->cid_valid) {

@@ -332,6 +332,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(data["bus_clock_hz"], 25_000_000)
         self.assertEqual(data["capacity_bytes"], 4096 * 512)
         self.assertEqual(data["filesystem_format"], "fat32")
+        self.assertFalse(data["cleanup_required"])
         self.assertIsNone(data["manufacturer"])
         self.assertEqual(data["msc"], {"enabled": False, "transition_pending": False, "request_rejected": False})
         failed_mount = parse_memory_report(storage_report(flags=0x41), self.identity)
@@ -342,7 +343,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(unconfigured["present"])
 
     def test_storage_rejects_inconsistent_state_and_profile_violations(self):
-        for flags in (0xFF, 0x03, 0x5F):
+        self.assertTrue(parse_memory_report(storage_report(flags=0xEF), self.identity)["cleanup_required"])
+        with self.assertRaisesRegex(ValueError, "configured"):
+            parse_memory_report(storage_report(flags=0x80), self.identity)
+        for flags in (0x03, 0x5F):
             with self.subTest(flags=flags), self.assertRaises(ValueError):
                 parse_memory_report(storage_report(flags=flags), self.identity)
         bad_mode = bytearray(storage_report())

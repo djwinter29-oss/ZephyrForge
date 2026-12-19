@@ -50,5 +50,7 @@ int zf_storage_media_open(bool usb, zf_storage_t *storage);
 int64_t zf_storage_media_time(void);
 /** Unmount and deinitialize the medium; failures must be logged and returned. */
 int zf_storage_media_close(void);
+/** True while unmount, failed-mount FatFs deregistration, or disk-deinitialization cleanup remains unresolved. */
+bool zf_storage_media_cleanup_pending(void);
 
 #endif

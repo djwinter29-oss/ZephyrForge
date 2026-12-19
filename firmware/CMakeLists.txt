@@ -79,7 +79,8 @@ target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_driver.c src/wifi/
 target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/transport/ble_gatt.c)
 
 target_sources_ifdef(CONFIG_ZF_STORAGE app PRIVATE src/storage/storage_service.c src/storage/storage_media.c
-  src/storage/storage_policy.c)
+  src/storage/storage_policy.c src/storage/storage_worker.c src/storage/storage_gpio.c)
+target_sources_ifdef(CONFIG_ZF_USB_MSC app PRIVATE src/storage/storage_export.c)
 target_sources_ifdef(CONFIG_ZF_USB_MSC app PRIVATE src/transport/usb_msc.c)
 target_sources_ifdef(CONFIG_ZF_STORAGE_BENCHMARK app PRIVATE src/benchmark/benchmark_engine.c
   src/benchmark/benchmark_service.c src/benchmark/benchmark_media.c)

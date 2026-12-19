@@ -119,6 +119,7 @@ reference lists commonly consumed Python fields and their JSON types:
 | `memory` | `present` | boolean or `null` when card presence is unknown |
 | `memory` | `capacity_bytes`, `block_count`, `bus_clock_hz` | integer or `null` when unavailable |
 | `memory` | `mode`, `speed_mode`, `filesystem_format` | string; `mode` and `speed_mode` may be `null` |
+| `memory` | `cleanup_required` | boolean; true while unmount, failed-mount FatFs deregistration, or disk deinitialization cleanup remains unresolved |
 | `memory` | `msc` | object with boolean `enabled`, `transition_pending`, and `request_rejected` fields |
 | `self_test` | `state`, `active`, `progress_percent` | string, boolean, and number respectively |
 | `self_test` | `target_bytes`, `written_bytes`, `read_bytes` | integer |
