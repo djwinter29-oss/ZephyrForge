@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-#include "platform/sysclk.h"
+#include "platform/soc.h"
 
 #include <errno.h>
 #include <esp_flash.h>
 #include <esp_private/esp_clk.h>
+#include <string.h>
 #include <zephyr/device.h>
+#include <zephyr/drivers/hwinfo.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/ztest.h>
 
@@ -12,6 +14,25 @@ LOG_MODULE_REGISTER(zf_board, LOG_LEVEL_INF);
 
 static int current_hz;
 esp_flash_t *esp_flash_default_chip;
+
+ssize_t z_impl_hwinfo_get_device_id(uint8_t *buffer, size_t length)
+{
+	const uint8_t mac[] = {0x02, 0x12, 0x34, 0x56, 0x78, 0x9a};
+
+	zassert_equal(length, sizeof(mac));
+	memcpy(buffer, mac, sizeof(mac));
+	return sizeof(mac);
+}
+
+ZTEST(runtime, test_espressif_identity_zero_pads_the_base_mac)
+{
+	const uint8_t expected[ZF_UID_SIZE] = {0x02, 0x12, 0x34, 0x56, 0x78, 0x9a, 0, 0};
+	uint8_t uid[ZF_UID_SIZE];
+
+	memset(uid, 0xff, sizeof(uid));
+	zassert_ok(zf_soc_read_uid(uid));
+	zassert_mem_equal(uid, expected, sizeof(uid));
+}
 
 int esp_clk_cpu_freq(void)
 {

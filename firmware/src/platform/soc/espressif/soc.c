@@ -1,10 +1,9 @@
-/* Espressif SoC hooks: CPU clock and flash/PSRAM inventory. */
-
-#include "platform/board.h"
-#include "platform/sysclk.h"
+#include "platform/soc.h"
+#include "platform/soc/uid.h"
 
 #include <esp_flash.h>
 #include <esp_private/esp_clk.h>
+#include <string.h>
 #if CONFIG_ESP_SPIRAM
 #include <esp_psram.h>
 #endif
@@ -16,6 +15,13 @@ LOG_MODULE_DECLARE(zf_board, LOG_LEVEL_INF);
 extern char _ext_ram_start[];
 extern char _ext_ram_end[];
 #endif
+
+int zf_soc_read_uid(uint8_t uid[ZF_UID_SIZE])
+{
+	/* The six-byte eFuse base MAC is followed by two zero bytes. */
+	memset(uid, 0, ZF_UID_SIZE);
+	return zf_read_hardware_id(uid, 6);
+}
 
 uint32_t zf_sysclk_hz(void)
 {

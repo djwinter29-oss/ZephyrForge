@@ -2,10 +2,11 @@ cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(stm32_board_integration)
 
-set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../../)
+set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../../..)
 target_sources(app PRIVATE main.c
   ${ZF_ROOT}/src/platform/board.c
-  ${ZF_ROOT}/src/platform/soc_stm32.c
+  ${ZF_ROOT}/src/platform/soc/stm32/soc.c
+  ${ZF_ROOT}/src/platform/soc/stm32/pins.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/crypto/sha256.c)
 target_include_directories(app BEFORE PRIVATE include ${ZF_ROOT}/src)

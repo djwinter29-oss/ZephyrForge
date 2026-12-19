@@ -6,8 +6,8 @@
 
 #include <hardware/flash.h>
 
-#include "platform/board.h"
-#include "platform/sysclk.h"
+#include "platform/soc.h"
+#include "platform/soc/uid.h"
 
 #include <zephyr/devicetree.h>
 #include <zephyr/kernel.h>
@@ -17,6 +17,16 @@
 LOG_MODULE_DECLARE(zf_board, LOG_LEVEL_INF);
 
 #define CLK_SYS_HZ DT_PROP(DT_NODELABEL(clk_sys), clock_frequency)
+
+int zf_soc_read_uid(uint8_t uid[ZF_UID_SIZE])
+{
+	return zf_read_hardware_id(uid, ZF_UID_SIZE);
+}
+
+uint32_t zf_soc_ram_bytes(void)
+{
+	return DT_REG_SIZE(DT_CHOSEN(zephyr_sram));
+}
 
 uint32_t zf_sysclk_hz(void)
 {

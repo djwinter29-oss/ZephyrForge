@@ -580,7 +580,7 @@ static void before(void *fixture)
 	flash_erases = flash_reads = fail_flash_read_at = 0;
 	reboots = 0;
 	wait_storage(false);
-	zassert_ok(flash_area_open(FIXED_PARTITION_ID(storage_partition), &area));
+	zassert_ok(flash_area_open(PARTITION_ID(storage_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size));
 	flash_area_close(area);
 	zassert_ok(zf_settings_load());

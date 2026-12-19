@@ -24,6 +24,7 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | --- | --- |
 | `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
 | `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
+| `src/platform/soc/` | Build-selected family implementations for identity, memory, clocks and pin decoding |
 | `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
 | `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
 | `src/drivers/` | Zephyr API implementations |
@@ -138,9 +139,9 @@ ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
 STM32 boundary tests compile the production board/clock/flash hooks and the patched native disk driver:
 
 ```sh
-west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-board -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/platform/stm32 -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-stm32-board-spi/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-board -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
+west build -b native_sim/native/64 firmware/tests/ztest/native/platform/stm32 -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
 build/native-stm32-board-sdmmc/zephyr/zephyr.exe
 west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-stm32-disk/zephyr/zephyr.exe

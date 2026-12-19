@@ -211,10 +211,10 @@ jobs:
           west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-recovery \
             -d build/native-wifi-recovery -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-recovery/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/platform/stm32 \
             -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-board-spi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/platform/stm32 \
             -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
             -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
           build/native-stm32-board-sdmmc/zephyr/zephyr.exe

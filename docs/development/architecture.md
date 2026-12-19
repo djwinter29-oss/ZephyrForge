@@ -61,6 +61,10 @@ users.
 
 ## Platform integration
 
+Board overlays own wiring and peripheral selection. The build selects one SoC family to interpret that devicetree
+and supply identity, memory and clock information. Common board code owns startup, reset handling, serial formatting
+and snapshots. Reuse the family implementation for new boards with the same hardware conventions.
+
 Board integration connects services to Zephyr drivers and board-specific hardware. The
 [board guide](../hardware/README.md) defines supported hardware and the
 [SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration) describes controller choices.

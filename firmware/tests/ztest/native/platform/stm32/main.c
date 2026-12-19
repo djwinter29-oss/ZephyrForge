@@ -4,7 +4,7 @@
 #include <zephyr/ztest.h>
 
 #include "platform/board.h"
-#include "platform/sysclk.h"
+#include "platform/soc.h"
 
 uint32_t SystemCoreClock = 480000000u;
 uint16_t zf_test_flash_size_kib = 2048u;
@@ -90,6 +90,8 @@ ZTEST(stm32_board, test_snapshot_preserves_gpio_ports_and_signal_order)
 
 	zf_board_init();
 	zf_board_config_snapshot(&config);
+	zassert_equal(config.reset_cause, zf_report_reset_cause(RESET_SOFTWARE));
+	zassert_true(config.card_detect_available);
 	zassert_equal(config.monitor_uart_index, 3);
 	zassert_equal(config.monitor_uart_tx_gpio, 56);
 	zassert_equal(config.monitor_uart_rx_gpio, 57);
