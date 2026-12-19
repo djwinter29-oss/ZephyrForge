@@ -11,7 +11,8 @@ endforeach()
 if(NOT DEFINED ZF_TEST_SPI)
   set(ZF_TEST_SPI 0)
 endif()
-target_sources(app PRIVATE management/control.c management/control_fakes.c ../settings_work_fake.c
+target_sources(app PRIVATE management/control.c management/control_fakes.c
+  ../fakes/settings_flash_fake.c ../fakes/settings_work_fake.c
   ${ZF_ROOT}/src/management/control.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/platform/settings.c)

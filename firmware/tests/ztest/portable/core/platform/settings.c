@@ -2,7 +2,7 @@
 #include <zephyr/sys/crc.h>
 #include "platform/settings.h"
 #include <zephyr/storage/flash_map.h>
-#include "../../settings_work_fake.h"
+#include "../../fakes/settings_flash_fake.h"
 
 #include <errno.h>
 #include <string.h>

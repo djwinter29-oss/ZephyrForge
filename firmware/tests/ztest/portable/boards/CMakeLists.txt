@@ -3,7 +3,8 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(board_unit_tests)
 
 set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../..)
-target_sources(app PRIVATE management/${ZF_TEST_BOARD}.c management/fakes.c ../settings_work_fake.c
+target_sources(app PRIVATE management/${ZF_TEST_BOARD}.c management/fakes.c
+  ../fakes/settings_flash_fake.c ../fakes/settings_work_fake.c
   ${ZF_ROOT}/src/management/control.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/platform/settings.c)

@@ -7,7 +7,7 @@ target_sources(app PRIVATE benchmark/benchmark_engine.c ${ZF_ROOT}/src/benchmark
 if(NOT ZF_TEST_BENCHMARK_ONLY)
   target_sources(app PRIVATE wifi/wifi_scan_table.c
     transport/sha256.c drivers/sdio_codec.c protocol/report_codec.c
-    storage/storage_policy.c platform/settings.c ../settings_work_fake.c
+    storage/storage_policy.c platform/settings.c ../fakes/settings_flash_fake.c
     ${ZF_ROOT}/src/wifi/wifi_scan_table.c
     ${ZF_ROOT}/src/drivers/sdio_codec.c
     ${ZF_ROOT}/src/protocol/report_codec.c

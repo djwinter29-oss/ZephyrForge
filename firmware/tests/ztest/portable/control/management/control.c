@@ -5,7 +5,8 @@
 #include "protocol/report_codec.h"
 #include <zephyr/storage/flash_map.h>
 #include "control_fakes.h"
-#include "../../settings_work_fake.h"
+#include "../../fakes/settings_flash_fake.h"
+#include "../../fakes/settings_work_fake.h"
 
 #include <errno.h>
 #include <string.h>
