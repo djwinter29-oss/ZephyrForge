@@ -127,7 +127,7 @@ void zf_report_encode_storage(const zf_storage_t *storage, uint8_t out[ZF_STORAG
 			sd_flags |= 0x04u;
 		}
 	}
-	if (storage->cleanup_required) {
+	if (storage->configured && storage->cleanup_required) {
 		sd_flags |= 0x80u;
 	}
 	if (valid && storage->initialized) {
@@ -236,5 +236,40 @@ uint16_t zf_report_load_basis_points(uint64_t busy_cycles, uint64_t total_cycles
 	if (busy_cycles >= total_cycles) {
 		return 10000u;
 	}
-	return (uint16_t)((busy_cycles * 10000u) / total_cycles);
+#if defined(__SIZEOF_INT128__)
+	return (uint16_t)(((unsigned __int128)busy_cycles * 10000u) / total_cycles);
+#else
+	if (busy_cycles <= UINT64_MAX / 10000u) {
+		return (uint16_t)((busy_cycles * 10000u) / total_cycles);
+	}
+	uint64_t multiplier = 10000u;
+	uint64_t term_quotient = 0;
+	uint64_t term_remainder = busy_cycles;
+	uint64_t result = 0;
+	uint64_t result_remainder = 0;
+
+	while (multiplier != 0) {
+		if ((multiplier & 1u) != 0) {
+			result += term_quotient;
+			if (result_remainder >= total_cycles - term_remainder) {
+				result_remainder -= total_cycles - term_remainder;
+				++result;
+			} else {
+				result_remainder += term_remainder;
+			}
+		}
+		multiplier >>= 1;
+		if (multiplier == 0) {
+			break;
+		}
+		term_quotient *= 2u;
+		if (term_remainder >= total_cycles - term_remainder) {
+			term_remainder -= total_cycles - term_remainder;
+			++term_quotient;
+		} else {
+			term_remainder += term_remainder;
+		}
+	}
+	return (uint16_t)result;
+#endif
 }

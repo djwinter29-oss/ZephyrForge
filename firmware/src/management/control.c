@@ -1,7 +1,7 @@
 #include "management/control.h"
 #include "platform/board.h"
 #include "app/capabilities.h"
-#include "platform/led.h"
+#include "led/led.h"
 #include "platform/settings.h"
 #include "benchmark/benchmark.h"
 #include "storage/storage.h"

@@ -73,6 +73,17 @@ static struct bt_data scan_response[] = {
 static void slow_down(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(slow_work, slow_down);
 
+static int schedule_slow_transition(void)
+{
+	int err = ble_work_reschedule(&slow_work, K_MSEC(FAST_PERIOD_MS));
+
+	if (err < 0) {
+		atomic_set(&failed, 1);
+		LOG_ERR("Advertising transition scheduling failed: %d", err);
+	}
+	return err;
+}
+
 static int advertise(bool fast)
 {
 	uint16_t interval = fast ? FAST_INTERVAL : SLOW_INTERVAL;
@@ -83,7 +94,10 @@ static int advertise(bool fast)
 		atomic_set(&state, ZF_BLE_ADVERTISING);
 		slow = !fast;
 		if (fast) {
-			(void)ble_work_reschedule(&slow_work, K_MSEC(FAST_PERIOD_MS));
+			err = schedule_slow_transition();
+			if (err < 0 && ble_adv_stop() == 0) {
+				atomic_set(&state, ZF_BLE_OFF);
+			}
 		}
 	} else {
 		LOG_ERR("Advertising failed: %d", err);
@@ -118,7 +132,7 @@ static void slow_down(struct k_work *work)
 		break;
 	}
 	if (err != 0) {
-		(void)ble_work_reschedule(&slow_work, K_MSEC(FAST_PERIOD_MS));
+		(void)schedule_slow_transition();
 	}
 	zf_app_unlock();
 }
@@ -156,8 +170,8 @@ static void recycled(void)
 {
 	zf_app_lock();
 	if (atomic_get(&state) == ZF_BLE_OFF && !atomic_get(&failed) && name[0] != '\0') {
-		if (advertise(true) != 0) {
-			(void)ble_work_reschedule(&slow_work, K_MSEC(FAST_PERIOD_MS));
+		if (advertise(true) != 0 && !atomic_get(&failed)) {
+			(void)schedule_slow_transition();
 		}
 	}
 	zf_app_unlock();

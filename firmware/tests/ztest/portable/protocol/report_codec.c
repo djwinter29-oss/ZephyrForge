@@ -324,6 +324,18 @@ ZTEST(report_codec, test_storage_report_clamps_unknown_filesystem_format)
 	zassert_equal(0, out[30]);
 }
 
+ZTEST(report_codec, test_storage_cleanup_flag_requires_configured_storage)
+{
+	zf_storage_t storage = {.cleanup_required = true};
+	uint8_t out[ZF_STORAGE_SIZE];
+
+	zf_report_encode_storage(&storage, out);
+	zassert_equal(0, out[2]);
+	storage.configured = true;
+	zf_report_encode_storage(&storage, out);
+	zassert_equal(0x81, out[2]);
+}
+
 ZTEST(report_codec, test_scan_entry_result_encodes_generation_and_bounds_ssid_length)
 {
 	uint8_t ssid[ZF_SSID_MAX_BYTES] = {0};
@@ -354,4 +366,5 @@ ZTEST(report_codec, test_helpers)
 	zassert_equal(ZF_LOAD_UNAVAILABLE, zf_report_load_basis_points(1, 0));
 	zassert_equal(2500, zf_report_load_basis_points(25, 100));
 	zassert_equal(10000, zf_report_load_basis_points(200, 100));
+	zassert_equal(9999, zf_report_load_basis_points(UINT64_MAX - 1, UINT64_MAX));
 }

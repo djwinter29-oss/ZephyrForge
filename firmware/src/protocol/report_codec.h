@@ -1,8 +1,9 @@
 /**
  * @file report_codec.h
- * @brief Transport-independent encoders for the ZephyrForge HID/GATT report payloads.
+ * @brief Transport-independent encoders for ZephyrForge management report payloads.
  *
- * Payloads exclude the USB report ID. Portable: the Zephyr glue samples the board and fills these structs.
+ * Payloads exclude the USB report ID when transported over HID. Portable: platform glue samples the board and fills
+ * these structs.
  */
 #ifndef ZEPHYRFORGE_REPORT_CODEC_H
 #define ZEPHYRFORGE_REPORT_CODEC_H
@@ -96,7 +97,7 @@ typedef struct {
 	bool msc_enabled; /**< USB exclusively owns the raw medium. */
 	bool msc_transition_pending; /**< An admitted ownership handoff is pending. */
 	bool msc_request_rejected; /**< Last admitted handoff failed or was cancelled. */
-	bool cleanup_required; /**< A prior unmount or disk deinitialization failed and recovery is unresolved. */
+	bool cleanup_required; /**< Unmount, failed-mount FatFs deregistration, or disk deinitialization needs recovery. */
 } zf_storage_t;
 
 /** Coherent progress, retained until a subsequent admitted run or reboot. */

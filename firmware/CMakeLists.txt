@@ -60,7 +60,7 @@ add_subdirectory(src/platform)
 if(CONFIG_SOC_FAMILY_RPI_PICO)
   if(CONFIG_ZF_PICO_NETWORK_RANDOM)
     set(zf_pico_rand ${ZEPHYR_HAL_RPI_PICO_MODULE_DIR}/src/rp2_common/pico_rand)
-    target_sources(app PRIVATE src/drivers/random_rpi_pico.c ${zf_pico_rand}/rand.c)
+    target_sources(app PRIVATE src/drivers/rpi_pico/random_network.c ${zf_pico_rand}/rand.c)
     target_include_directories(app PRIVATE ${zf_pico_rand}/include
       ${ZEPHYR_HAL_RPI_PICO_MODULE_DIR}/src/common/pico_time/include)
     target_compile_definitions(app PRIVATE PICO_RAND_SEED_ENTROPY_SRC_BOARD_ID=0
@@ -70,8 +70,8 @@ if(CONFIG_SOC_FAMILY_RPI_PICO)
       COMPILE_OPTIONS "-D__uninitialized_ram(name)=__attribute__((section(\".noinit\"))) name;-Dsleep_until=busy_wait_until")
     zephyr_syscall_header(${ZEPHYR_BASE}/include/zephyr/random/random.h)
   endif()
-  target_sources_ifdef(CONFIG_ZF_SDHC_RPI_PICO_PIO app PRIVATE src/drivers/sdhc_rpi_pico_pio.c
-    src/drivers/sdio_codec.c)
+  target_sources_ifdef(CONFIG_ZF_SDHC_RPI_PICO_PIO app PRIVATE src/drivers/rpi_pico/sdhc_pio.c
+    src/drivers/rpi_pico/sdio_codec.c)
 endif()
 
 target_sources(app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_station_settings.c
@@ -79,6 +79,12 @@ target_sources(app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_station_setting
 target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_driver.c src/wifi/wifi_scan_table.c
   src/wifi/wifi_station_service.c src/wifi/wifi_station_worker.c)
 target_sources_ifdef(CONFIG_ZF_BLUETOOTH app PRIVATE src/bluetooth/ble_gatt.c)
+target_sources_ifdef(CONFIG_ZF_LED app PRIVATE src/led/led.c)
+if(CONFIG_ZF_LED_RGB)
+  target_sources(app PRIVATE src/led/rgb.c)
+elseif(CONFIG_ZF_LED_GPIO)
+  target_sources(app PRIVATE src/led/gpio.c)
+endif()
 
 target_sources_ifdef(CONFIG_ZF_STORAGE app PRIVATE src/storage/storage_service.c src/storage/storage_media.c
   src/storage/storage_policy.c src/storage/storage_worker.c src/storage/storage_gpio.c)
@@ -93,7 +99,8 @@ target_sources(app PRIVATE
   src/protocol/report_codec.c
   src/management/report_builder.c
   src/management/telemetry.c
-  src/usb/usb_device.c)
+  src/usb/usb_device.c
+  src/usb/usb_hid.c)
 target_include_directories(app PRIVATE src)
 # Release builds pass the tag version; other builds use the development default.
 if(NOT DEFINED ZEPHYRFORGE_VERSION)

@@ -139,7 +139,7 @@ static void ssh_start(void *a, void *b, void *c)
 	/* ESP32-S3 needs an active RF entropy source; SSH images also disable Wi-Fi modem sleep. */
 	LOG_INF("SSH waiting for an IPv4 link before initializing keys");
 	for (;;) {
-		struct net_if *iface = net_if_get_default();
+		struct net_if *iface = net_if_get_first_wifi();
 
 		if (iface != NULL && net_if_is_up(iface) &&
 		    net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) != NULL) {

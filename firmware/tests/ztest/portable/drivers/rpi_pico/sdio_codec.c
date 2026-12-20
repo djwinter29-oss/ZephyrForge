@@ -1,5 +1,5 @@
 #include <zephyr/ztest.h>
-#include "drivers/sdio_codec.h"
+#include "drivers/rpi_pico/sdio_codec.h"
 
 #include <string.h>
 

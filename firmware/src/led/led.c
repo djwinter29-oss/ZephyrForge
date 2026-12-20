@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Ji Dong
  */
 
-#include "platform/led.h"
-#include "platform/led/backend.h"
+#include "led/led.h"
+#include "led/backend.h"
 
 #include <errno.h>
 #include <zephyr/kernel.h>

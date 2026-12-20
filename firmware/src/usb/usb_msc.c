@@ -1,5 +1,6 @@
 #include "usb/usb_msc.h"
 #include "usb/usb_device.h"
+#include "app/runtime.h"
 #include "storage/storage_export.h"
 #include "storage/storage.h"
 
@@ -10,6 +11,13 @@
 #include <zephyr/usb/class/usbd_msc.h>
 
 LOG_MODULE_DECLARE(zf_storage);
+
+#if defined(CONFIG_ZF_USB_RECONNECT_TEST)
+extern int zf_usb_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay);
+#define usb_work_reschedule(work, delay) zf_usb_test_work_reschedule((work), (delay))
+#else
+#define usb_work_reschedule(work, delay) k_work_reschedule((work), (delay))
+#endif
 
 #define USB_DISK_NAME "USB_SD"
 /* Long enough for hosts to observe the detach before the device reattaches. */
@@ -128,8 +136,9 @@ static void reconnect_handler(struct k_work *work)
 		err = zf_usb_device_disable();
 		if (err == 0) {
 			detached = true;
-			if (k_work_reschedule(delayable, K_MSEC(DETACH_MS)) < 0) {
+			if (usb_work_reschedule(delayable, K_MSEC(DETACH_MS)) < 0) {
 				atomic_clear(&reconnect_pending);
+				zf_app_wakeup();
 				LOG_ERR("USB reattach scheduling failed after detach");
 			}
 			return;
@@ -146,7 +155,7 @@ static void reconnect_handler(struct k_work *work)
 		}
 	}
 	LOG_ERR("USB storage refresh failed: %d", err);
-	if (k_work_reschedule(delayable, K_MSEC(RETRY_MS)) < 0) {
+	if (usb_work_reschedule(delayable, K_MSEC(RETRY_MS)) < 0) {
 		atomic_clear(&reconnect_pending);
 	}
 }
@@ -160,7 +169,8 @@ void zf_usb_msc_poll(void)
 	if (!zf_storage_export_owner(&usb) || usb == (atomic_get(&enumerated_usb) != 0)) {
 		return;
 	}
-	if (atomic_cas(&reconnect_pending, 0, 1) && k_work_reschedule(&reconnect_work, K_NO_WAIT) < 0) {
+	if (atomic_cas(&reconnect_pending, 0, 1) &&
+	    usb_work_reschedule(&reconnect_work, K_NO_WAIT) < 0) {
 		atomic_clear(&reconnect_pending);
 		LOG_ERR("Unable to queue USB storage refresh");
 	}

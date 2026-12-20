@@ -118,7 +118,7 @@
 #define ZF_DETAIL_CONFLICT 1u /**< Storage worker busy or USB owns the medium. */
 #define ZF_DETAIL_SSID_LENGTH 16u /**< Staged SSID exceeds ZF_SSID_MAX_BYTES. */
 #define ZF_DETAIL_PASSWORD 17u /**< Staged password fails length or printable-byte rules. */
-#define ZF_DETAIL_KEY_LENGTH 18u /**< Staged key length is neither 0 nor 32. */
+#define ZF_DETAIL_KEY_LENGTH 18u /**< Staged key length exceeds ZF_BLE_KEY_MAX. */
 #define ZF_DETAIL_PAIR_INCOMPLETE 19u /**< A new SSID lacks a staged password pair. */
 #define ZF_DETAIL_EXPIRED 20u /**< The staging window expired before the action. */
 #define ZF_DETAIL_NOTHING_STAGED 21u /**< No staged value exists to test or commit. */

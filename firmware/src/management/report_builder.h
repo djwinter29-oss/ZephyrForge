@@ -25,11 +25,12 @@ uint16_t zf_management_report_size(uint8_t id);
 zf_management_report_type_t zf_management_report_type(uint8_t id);
 
 /**
- * @brief Build one shared report payload, excluding the transport envelope.
+ * @brief Build one shared report payload, excluding the transport envelope and Feature 20 control traffic.
  * @param id ZF_REPORT_* identifier.
  * @param sequence Input-report sequence; ignored by reports without a sequence field.
  * @param out Destination sized for the selected report.
- * @return Payload size, or zero when unsupported or temporarily unavailable; no payload is emitted on failure.
+ * @return Payload size, or zero for the Feature 20 control path, unsupported reports, or temporary unavailability;
+ *         no payload is emitted on failure.
  */
 uint16_t zf_management_report_build(uint8_t id, uint8_t sequence, uint8_t *out);
 

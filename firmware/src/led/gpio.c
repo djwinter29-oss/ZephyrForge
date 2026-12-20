@@ -1,4 +1,4 @@
-#include "platform/led/backend.h"
+#include "led/backend.h"
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/led.h>

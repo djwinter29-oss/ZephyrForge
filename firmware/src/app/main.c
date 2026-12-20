@@ -1,6 +1,6 @@
 #include "platform/board.h"
 #include "app/capabilities.h"
-#include "platform/led.h"
+#include "led/led.h"
 #include "management/control.h"
 #include "platform/settings.h"
 #include "storage/storage.h"
@@ -49,6 +49,10 @@ int main(void)
 	}
 
 	zf_telemetry_init();
+	/*
+	 * Optional service startup is recoverable in place: storage/Wi-Fi/BLE retain their own failure state and
+	 * retries, while USB and SSH failures leave the remaining available management/diagnostic paths running.
+	 */
 	zf_led_init();
 	zf_storage_init();
 	zf_wifi_init(wifi_enabled);

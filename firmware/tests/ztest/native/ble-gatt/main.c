@@ -22,8 +22,11 @@ static int adv_result;
 static unsigned int enable_calls;
 static unsigned int adv_calls;
 static unsigned int stop_calls;
+static unsigned int cancel_calls;
 static unsigned int wakeups;
 static unsigned int schedules;
+static int reschedule_result;
+static int cancel_result;
 static uint16_t interval;
 static char name[32];
 
@@ -49,13 +52,14 @@ int zf_ble_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay
 	ARG_UNUSED(work);
 	ARG_UNUSED(delay);
 	++schedules;
-	return 0;
+	return reschedule_result;
 }
 int zf_ble_test_work_cancel(struct k_work_delayable *work, struct k_work_sync *sync)
 {
 	ARG_UNUSED(work);
 	ARG_UNUSED(sync);
-	return 0;
+	++cancel_calls;
+	return cancel_result;
 }
 const char *zf_board_serial(void) { return "0011223344556677"; }
 void zf_app_lock(void) {}
@@ -67,7 +71,8 @@ static void reset(void *fixture)
 	ARG_UNUSED(fixture);
 	zf_ble_test_reset_state();
 	enable_result = adv_result = 0;
-	enable_calls = adv_calls = stop_calls = wakeups = schedules = 0;
+	reschedule_result = cancel_result = 0;
+	enable_calls = adv_calls = stop_calls = cancel_calls = wakeups = schedules = 0;
 	interval = 0;
 	memset(name, 0, sizeof(name));
 }
@@ -134,6 +139,7 @@ ZTEST(ble_gatt, test_advertising_retry_and_connection)
 	zassert_equal(interval, 800);
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_ADVERTISING);
 	zf_ble_test_connected(conn, 0);
+	zassert_equal(cancel_calls, 1);
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_CONNECTED);
 	zf_ble_test_disconnected(conn, 0x13);
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_OFF);
@@ -150,6 +156,39 @@ ZTEST(ble_gatt, test_start_failure_is_reported)
 	zassert_true(zf_ble_gatt_failed());
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_OFF);
 	zassert_equal(adv_calls, 0);
+}
+
+ZTEST(ble_gatt, test_fast_transition_schedule_failure_is_terminal)
+{
+	reschedule_result = -EIO;
+
+	zf_ble_gatt_init(true);
+	zassert_true(zf_ble_gatt_failed());
+	zassert_equal(zf_ble_gatt_state(), ZF_BLE_OFF);
+	zassert_equal(stop_calls, 1);
+}
+
+ZTEST(ble_gatt, test_failed_retry_schedule_is_terminal)
+{
+	zf_ble_gatt_init(true);
+	adv_result = -EIO;
+	reschedule_result = -EIO;
+	zf_ble_test_slow_down();
+	zassert_true(zf_ble_gatt_failed());
+	zassert_equal(zf_ble_gatt_state(), ZF_BLE_OFF);
+	zassert_equal(schedules, 2);
+}
+
+ZTEST(ble_gatt, test_cancel_failure_does_not_revive_pending_work)
+{
+	static uint8_t conn_storage;
+	struct bt_conn *conn = (struct bt_conn *)&conn_storage;
+
+	zf_ble_gatt_init(true);
+	cancel_result = -EIO;
+	zf_ble_test_connected(conn, 0);
+	zassert_equal(cancel_calls, 1);
+	zassert_equal(zf_ble_gatt_state(), ZF_BLE_CONNECTED);
 }
 
 ZTEST_SUITE(ble_gatt, NULL, NULL, reset, NULL, NULL);

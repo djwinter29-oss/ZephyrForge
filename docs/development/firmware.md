@@ -26,12 +26,12 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
 | `src/platform/soc/` | Build-selected SoC-family identity, memory, clock and pin decoders |
 | `src/platform/boards/` | Build-selected board implementations for reported pin facts |
-| `src/platform/led/` | Build-selected RGB and GPIO LED backends |
+| `src/led/` | LED feature service and build-selected RGB/GPIO backends |
 | `src/management/`, `src/protocol/` | Control and wire encoding |
 | `src/shell/` | Authenticated SSH shell backend and future shell transports |
 | `src/usb/` | Native USB device, HID and mass-storage integration |
 | `src/wifi/`, `src/bluetooth/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
-| `src/drivers/` | Zephyr API implementations |
+| `src/drivers/` | Zephyr API implementations, grouped by hardware family when target-specific |
 | `src/crypto/` | Portable cryptographic primitives |
 | `tests/ztest/` | Portable, feature-gate and Zephyr `native_sim` suites |
 | `tests/hardware/` | Target-side hardware tests with no Python, .NET, dashboard or host-codec dependency |

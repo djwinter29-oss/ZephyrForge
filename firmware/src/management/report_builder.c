@@ -7,7 +7,7 @@
 #include "management/telemetry.h"
 #include "bluetooth/ble_gatt.h"
 #include "usb/usb_device.h"
-#include "platform/led.h"
+#include "led/led.h"
 #include "storage/storage.h"
 #include "benchmark/benchmark.h"
 #include "app/runtime.h"

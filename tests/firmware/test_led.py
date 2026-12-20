@@ -144,7 +144,7 @@ class LedStartupTests(unittest.TestCase):
                 else:
                     header.touch()
             source = temp / "test_led.c"
-            source.write_text(STUBS + '\n#include "platform/led.c"\n#include "platform/led/rgb.c"\n' + CHECKS)
+            source.write_text(STUBS + '\n#include "led/led.c"\n#include "led/rgb.c"\n' + CHECKS)
             executable = temp / "test_led"
             subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-DCONFIG_ZF_LED=1",
                             "-I", str(temp), "-I", str(ROOT / "firmware/src"),
@@ -166,7 +166,7 @@ class LedStartupTests(unittest.TestCase):
                 else:
                     header.touch()
             source = temp / "test_led_gpio.c"
-            source.write_text(STUBS + '\n#include "platform/led.c"\n#include "platform/led/gpio.c"\n'
+            source.write_text(STUBS + '\n#include "led/led.c"\n#include "led/gpio.c"\n'
                               + GPIO_CHECKS)
             executable = temp / "test_led_gpio"
             subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-DCONFIG_ZF_LED=1",

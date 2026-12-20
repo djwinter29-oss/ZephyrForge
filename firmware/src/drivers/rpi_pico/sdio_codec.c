@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-#include "drivers/sdio_codec.h"
+#include "drivers/rpi_pico/sdio_codec.h"
 
 #include <string.h>
 

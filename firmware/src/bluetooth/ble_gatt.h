@@ -16,7 +16,7 @@
 void zf_ble_gatt_init(bool enabled);
 /** Current Report 12 ble_state value. */
 uint8_t zf_ble_gatt_state(void);
-/** True when the Bluetooth start failed terminally (no retry until reboot). */
+/** True after a terminal Bluetooth start or advertising-lifecycle failure (no retry until reboot). */
 bool zf_ble_gatt_failed(void);
 #else
 static inline void zf_ble_gatt_init(bool enabled)

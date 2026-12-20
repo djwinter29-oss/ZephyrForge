@@ -28,6 +28,22 @@ static unsigned int disable_failures;
 static unsigned int enable_failures;
 static atomic_t disable_calls;
 static atomic_t enable_calls;
+static atomic_t wakeups;
+static unsigned int detached_schedule_failures;
+
+int zf_usb_test_work_reschedule(struct k_work_delayable *work, k_timeout_t delay)
+{
+	if (detached_schedule_failures != 0 && K_TIMEOUT_EQ(delay, K_MSEC(250))) {
+		--detached_schedule_failures;
+		return -EIO;
+	}
+	return k_work_reschedule(work, delay);
+}
+
+void zf_app_wakeup(void)
+{
+	atomic_inc(&wakeups);
+}
 
 static int backing_status(struct disk_info *disk)
 {
@@ -265,6 +281,29 @@ ZTEST(usb_msc_proxy, test_reconnect_work_retries_failed_detach_and_reattach)
 	k_sleep(K_MSEC(100));
 	zassert_equal(atomic_get(&disable_calls), completed_disables);
 	zassert_equal(atomic_get(&enable_calls), completed_enables);
+}
+
+ZTEST(usb_msc_proxy, test_detached_reschedule_failure_wakes_retry)
+{
+	atomic_val_t initial_wakeups = atomic_get(&wakeups);
+	atomic_val_t initial_disables = atomic_get(&disable_calls);
+	atomic_val_t initial_enables = atomic_get(&enable_calls);
+
+	usb_owner = !usb_owner;
+	owner_settled = true;
+	detached_schedule_failures = 1;
+	zf_usb_msc_poll();
+	wait_calls(&disable_calls, initial_disables + 1);
+	k_sleep(K_MSEC(100));
+	zassert_true(atomic_get(&wakeups) > initial_wakeups);
+	zf_usb_msc_poll();
+	wait_calls(&enable_calls, initial_enables + 1);
+	atomic_val_t cleanup_disables = atomic_get(&disable_calls);
+	atomic_val_t cleanup_enables = atomic_get(&enable_calls);
+
+	usb_owner = false;
+	zf_usb_msc_poll();
+	wait_reconnect(cleanup_disables + 1, cleanup_enables + 1);
 }
 
 static void *setup(void)
