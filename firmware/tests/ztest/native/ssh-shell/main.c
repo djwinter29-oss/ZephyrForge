@@ -37,7 +37,7 @@ static void reset(void *fixture)
 	ARG_UNUSED(fixture);
 	(void)ssh_keygen_free(0);
 	(void)ssh_keygen_free(1);
-	zassert_ok(flash_area_open(FIXED_PARTITION_ID(ssh_partition), &area));
+	zassert_ok(flash_area_open(PARTITION_ID(ssh_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size));
 	flash_area_close(area);
 	start_calls = 0;
@@ -91,7 +91,7 @@ ZTEST(ssh_shell, test_missing_volume_cannot_replace_provisioned_identity)
 
 	zassert_ok(host_key_load());
 	zassert_ok(ssh_keygen_free(0));
-	zassert_ok(flash_area_open(FIXED_PARTITION_ID(ssh_partition), &area));
+	zassert_ok(flash_area_open(PARTITION_ID(ssh_partition), &area));
 	zassert_ok(flash_area_erase(area, 0, area->fa_size - 4096));
 	flash_area_close(area);
 	zassert_equal(host_key_load(), -ENODATA);
@@ -103,7 +103,7 @@ ZTEST(ssh_shell, test_initialized_volume_without_key_does_not_replace_identity)
 	const struct flash_area *area;
 	struct nvs_fs fs = {0};
 
-	zassert_ok(flash_area_open(FIXED_PARTITION_ID(ssh_partition), &area));
+	zassert_ok(flash_area_open(PARTITION_ID(ssh_partition), &area));
 	fs.flash_device = area->fa_dev;
 	fs.offset = area->fa_off;
 	fs.sector_size = 4096;
@@ -121,7 +121,7 @@ ZTEST(ssh_shell, test_corrupt_key_prevents_listener)
 	const struct flash_area *area;
 	struct nvs_fs fs = {0};
 
-	zassert_ok(flash_area_open(FIXED_PARTITION_ID(ssh_partition), &area));
+	zassert_ok(flash_area_open(PARTITION_ID(ssh_partition), &area));
 	fs.flash_device = area->fa_dev;
 	fs.offset = area->fa_off;
 	fs.sector_size = 4096;

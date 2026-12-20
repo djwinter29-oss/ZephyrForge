@@ -5,6 +5,7 @@
 #include "benchmark/benchmark.h"
 #include "platform/board/board.h"
 #include "led/led.h"
+#include "settings/settings.h"
 #include "storage/storage.h"
 #include "wifi/wifi.h"
 

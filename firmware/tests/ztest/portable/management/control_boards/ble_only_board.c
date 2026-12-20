@@ -16,7 +16,7 @@ static unsigned expected_reboots;
 
 int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	memcpy(record, flash_record, size);
 	return 0;
@@ -43,7 +43,7 @@ void zf_app_wakeup(void)
 
 int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	return flash_write(record, size);
 }

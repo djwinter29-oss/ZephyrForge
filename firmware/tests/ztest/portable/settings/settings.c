@@ -58,7 +58,7 @@ static void check_password(const char *expected)
 
 int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	++read_calls;
 	zassert_equal(sizeof(flash), size);
@@ -83,7 +83,7 @@ static int flash_write(const void *record, size_t size)
 
 int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	return flash_write(record, size);
 }

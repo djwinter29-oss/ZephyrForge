@@ -14,7 +14,7 @@ LOG_MODULE_REGISTER(zf_settings, LOG_LEVEL_INF);
 
 #define RECORD_MAGIC 0x46434645u /* "EFCF" little-endian */
 #define RECORD_VERSION 1u
-#define SETTINGS_PARTITION FIXED_PARTITION_ID(storage_partition)
+#define SETTINGS_PARTITION PARTITION_ID(storage_partition)
 #define SETTINGS_WRITE_SIZE 256u
 #define VERIFY_CHUNK_SIZE 32u
 
@@ -46,10 +46,10 @@ struct settings_write_block {
 BUILD_ASSERT(sizeof(struct settings_write_block) == SETTINGS_WRITE_SIZE);
 
 #define SETTINGS_DISJOINT_FROM(node) \
-	((uint64_t)FIXED_PARTITION_OFFSET(storage_partition) + FIXED_PARTITION_SIZE(storage_partition) <= \
+	((uint64_t)PARTITION_OFFSET(storage_partition) + PARTITION_SIZE(storage_partition) <= \
 		 (uint64_t)DT_REG_ADDR(node) || \
 	 (uint64_t)DT_REG_ADDR(node) + DT_REG_SIZE(node) <= \
-		 (uint64_t)FIXED_PARTITION_OFFSET(storage_partition))
+		 (uint64_t)PARTITION_OFFSET(storage_partition))
 #define CHECK_READ_ONLY_AREA(node, mtd) \
 	COND_CODE_1(DT_PROP_OR(node, read_only, 0), \
 		(COND_CODE_1(DT_NODE_HAS_STATUS_OKAY(mtd(node)), \

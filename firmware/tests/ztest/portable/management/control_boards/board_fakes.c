@@ -3,6 +3,8 @@
 #include <errno.h>
 #include <string.h>
 
+#include "settings/settings.h"
+
 DEFINE_FFF_GLOBALS;
 DEFINE_FAKE_VALUE_FUNC(int, zf_board_schedule_reboot);
 

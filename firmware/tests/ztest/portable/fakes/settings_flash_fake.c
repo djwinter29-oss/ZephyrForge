@@ -11,7 +11,7 @@ static const struct flash_area area = {.fa_size = 4096};
 
 int zf_test_settings_area_open(uint8_t partition, const struct flash_area **out)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	*out = &area;
 	return 0;
 }
@@ -20,7 +20,7 @@ int zf_test_settings_area_read(const struct flash_area *fa, off_t offset, void *
 {
 	zassert_equal(&area, fa);
 	if (size == ZF_SETTINGS_RECORD_SIZE && offset == 0) {
-		return zf_test_settings_read(FIXED_PARTITION_ID(storage_partition), offset, data, size);
+		return zf_test_settings_read(PARTITION_ID(storage_partition), offset, data, size);
 	}
 	zassert_true(offset >= 0 && (size_t)offset + size <= sizeof(written));
 	memcpy(data, written + offset, size);
@@ -42,7 +42,7 @@ int zf_test_settings_area_write(const struct flash_area *fa, off_t offset, const
 	zassert_equal(&area, fa);
 	zassert_equal(0, offset);
 	zassert_equal(sizeof(written), size);
-	err = zf_test_settings_write(FIXED_PARTITION_ID(storage_partition), offset, data, size);
+	err = zf_test_settings_write(PARTITION_ID(storage_partition), offset, data, size);
 	if (!err) {
 		memcpy(written, data, size);
 	}

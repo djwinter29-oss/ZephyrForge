@@ -11,9 +11,8 @@ When enabled for boot, the ESP32-S3 advertises as `ZF-<five digits>` by default.
 the 16-digit uppercase USB serial: the last five hexadecimal digits of the base MAC, before four padding zeros.
 For example, serial `50787D173E8C0000` produces `ZF-73E8C`. Short names can collide between boards; use the full USB
 serial to distinguish them. The complete name is in the scan response. Advertising uses general discoverability and
-starts with a 60 ms interval; after 30 seconds it
-changes to 500 ms. Advertising restarts after a connection is released. Runtime state is available through USB
-Feature report 12.
+starts with a 60 ms interval; after 30 seconds it changes to 500 ms. Advertising restarts after a connection is
+released. Runtime state is available through USB Feature report 12.
 
 | Service | Characteristics |
 | --- | --- |

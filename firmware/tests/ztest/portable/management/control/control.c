@@ -21,7 +21,7 @@ static bool settings_save_busy;
 
 int zf_test_settings_read(uint8_t partition, off_t offset, void *record, size_t size)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	zassert_false(locked);
 	if (read_result) {
@@ -67,7 +67,7 @@ static void complete_write(void)
 
 int zf_test_settings_write(uint8_t partition, off_t offset, const void *record, size_t size)
 {
-	zassert_equal(FIXED_PARTITION_ID(storage_partition), partition);
+	zassert_equal(PARTITION_ID(storage_partition), partition);
 	zassert_equal(0, offset);
 	zassert_false(locked);
 	return flash_write(record, size);

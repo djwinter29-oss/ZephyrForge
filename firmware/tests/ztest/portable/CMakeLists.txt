@@ -6,7 +6,7 @@ set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../..)
 target_sources(app PRIVATE benchmark/benchmark_engine.c ${ZF_ROOT}/src/benchmark/benchmark_engine.c)
 if(NOT ZF_TEST_BENCHMARK_ONLY)
   target_sources(app PRIVATE wifi/wifi_scan_table.c
-    crypto/sha256.c drivers/sdhc/rpi_pico_pio/sdio_codec.c protocol/report_codec.c
+    crypto/sha256.c drivers/sdio_codec.c protocol/report_codec.c
     storage/storage_policy.c settings/settings.c fakes/settings_flash_fake.c
     ${ZF_ROOT}/src/wifi/wifi_scan_table.c
     ${ZF_ROOT}/src/drivers/sdhc/rpi_pico_pio/sdio_codec.c

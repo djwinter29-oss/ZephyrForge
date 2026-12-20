@@ -36,7 +36,7 @@ static int host_key_load(void)
 	ssize_t length;
 	int err;
 
-	err = flash_area_open(FIXED_PARTITION_ID(ssh_partition), &area);
+	err = flash_area_open(PARTITION_ID(ssh_partition), &area);
 	if (err != 0) {
 		return err;
 	}
