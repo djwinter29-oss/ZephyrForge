@@ -16,12 +16,29 @@ config ZF_USB_HID
 	  a HID devicetree node fails the build.
 
 config ZF_LED
-	bool "Addressable RGB LED"
+	bool "Onboard LED"
 	default y
+	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED || DT_HAS_GPIO_LEDS_ENABLED
+	help
+	  Include the board's LED control. The devicetree-selected backend is either addressable RGB or a GPIO LED.
+
+choice ZF_LED_TYPE
+	prompt "Onboard LED type"
+	depends on ZF_LED
+	default ZF_LED_RGB if DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED
+	default ZF_LED_GPIO if DT_HAS_GPIO_LEDS_ENABLED
+
+config ZF_LED_RGB
+	bool "Addressable RGB"
 	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED
 	select LED_STRIP
-	help
-	  Include the board's addressable RGB LED control when its LED strip is described in devicetree.
+
+config ZF_LED_GPIO
+	bool "GPIO on/off"
+	depends on DT_HAS_GPIO_LEDS_ENABLED
+	select LED
+
+endchoice
 
 config ZF_STORAGE
 	bool "SD card storage"
@@ -73,8 +90,9 @@ config ZF_WIFI
 	select NET_MGMT
 	select NET_MGMT_EVENT
 	select NET_MGMT_EVENT_INFO
+	select WIFI_NM
 	help
-	  IPv4 Wi-Fi station managed from the dashboard.
+	  IPv4 Wi-Fi station using Zephyr network-manager operation selection when available.
 
 config ZF_SSH_SHELL
 	bool "SSH diagnostic shell"
@@ -149,10 +167,10 @@ config ZF_BLUETOOTH
 
 config ZF_BLE_DEVICE_NAME_PREFIX
 	string "Bluetooth local name prefix"
-	default "ZephyrForge"
+	default "ZF"
 	depends on ZF_BLUETOOTH
 	help
-	  Prefix for the advertised local name. The board serial is appended to keep device names unique.
+	  Prefix for the advertised local name. Five characters from the board serial follow the prefix.
 
 config ZF_BLE_MANUFACTURER_NAME
 	string "Bluetooth manufacturer name"
@@ -189,7 +207,8 @@ config ZF_SDHC_RPI_PICO_PIO
 config ZF_PICO_NETWORK_RANDOM
 	bool
 	default y
-	depends on SOC_RP2040 && ZF_WIFI
+	depends on SOC_SERIES_RP2040 && ZF_WIFI
+	depends on !ENTROPY_HAS_DRIVER && !TEST_RANDOM_GENERATOR
 	select PICOSDK_USE_TIMER
 	help
 	  Use the Pico SDK PRNG for RP2040 noncryptographic network identifiers. This does not provide a CSPRNG.

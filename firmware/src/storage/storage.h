@@ -15,8 +15,8 @@
 /** Disk-access name of the SD medium owned by the storage service. */
 #define ZF_STORAGE_DISK_NAME "SD"
 
-/** Storage-owned job run by the sole media worker while it owns the card. */
-typedef void (*zf_storage_exclusive_job_t)(void *context);
+/** Storage-owned job; cancelled is true when the admitted card generation changed before the job started. */
+typedef void (*zf_storage_exclusive_job_t)(void *context, bool cancelled);
 
 #if IS_ENABLED(CONFIG_ZF_STORAGE)
 /** Register the storage service and start policy polling with the boot-sampled card state. */
@@ -49,7 +49,7 @@ bool zf_storage_msc_available(void);
 int zf_storage_request(bool usb, uint8_t transaction);
 /**
  * @brief Queue exclusive media work on the storage worker.
- * @param job Work to run while the worker holds the media lock.
+ * @param job Work to run while the worker holds the media lock; cancelled starts terminal recovery without I/O.
  * @param context Borrowed context retained until the job starts.
  * @return Zero when queued, -EBUSY when another operation owns the medium, -EACCES while USB owns it,
  *         -ENOMEDIUM when the card is unavailable, -ENODEV when it is not mounted, or -EINVAL for bad input.

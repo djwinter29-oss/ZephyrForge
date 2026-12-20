@@ -1,18 +1,18 @@
 #include "management/report_builder.h"
 
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "management/control.h"
 #include "management/telemetry.h"
-#include "transport/ble_gatt.h"
-#include "transport/usb_device.h"
-#include "platform/led.h"
+#include "bluetooth/ble_gatt.h"
+#include "usb/usb_device.h"
+#include "led/led.h"
 #include "storage/storage.h"
 #include "benchmark/benchmark.h"
 #include "app/runtime.h"
 #include "app/version.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "wifi/wifi.h"
 
 #include <stddef.h>
@@ -62,7 +62,7 @@ static bool wireless_report(uint8_t *out)
 	zf_wireless_t status = {0};
 	uint8_t stage_flags = 0;
 	uint8_t key_length;
-	int saved_network;
+	bool saved_network;
 
 	zf_app_lock();
 	if (zf_settings_read_ble_key(NULL, &key_length) != 0) {
@@ -72,8 +72,8 @@ static bool wireless_report(uint8_t *out)
 	status.ble_state = zf_ble_gatt_state();
 	/* Detail 1 reports a terminal radio start failure unless Wi-Fi has a more specific detail. */
 	status.detail = zf_ble_gatt_failed() ? ZF_WIRELESS_DETAIL_RADIO : ZF_WIRELESS_DETAIL_NONE;
-	saved_network = zf_wifi_status(&status);
-	if (saved_network < 0 || zf_control_staging_status(&stage_flags, &status.staged_state) != 0) {
+	if (zf_wifi_status(&status, &saved_network) != 0 ||
+	    zf_control_staging_status(&stage_flags, &status.staged_state) != 0) {
 		zf_app_unlock();
 		return false;
 	}

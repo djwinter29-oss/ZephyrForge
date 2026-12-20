@@ -99,9 +99,11 @@ Replacement mounts for firmware and **never automatically re-exports** to USB.
 Card-detect read errors are logged, invalidate presence and media facts, and revoke USB access; recovery requires
 stable detection before remounting. No operation formats or repairs a card.
 
-Unmount failure prevents granting another owner; later initialization retries cleanup. The Zephyr forced disk
-deinitialization API resets disk references but does not propagate the driver's deinitialization result, so
-cleanup is not a verified hardware reset. Power-cycle a card if it cannot be reinitialized.
+Unmount failure or failed-mount FatFs deregistration prevents granting another owner; later initialization retries
+the failed cleanup step before deinitializing the disk. The Zephyr forced disk deinitialization API resets disk
+references but does not propagate the driver's deinitialization result, so cleanup is not a verified hardware
+reset. Report `10` retains `cleanup_required` until a later close/open succeeds. Power-cycle a card if it cannot be
+reinitialized.
 
 ## USB drive handoff
 
@@ -156,8 +158,9 @@ A failed close or cleanup can leave `EFTEST.BIN` behind; follow the
 Application code must respect the same ownership boundary as management commands:
 
 - Firmware and USB have exclusive ownership; they never mount/access the same medium concurrently.
-- Downstream filesystem users must participate in ownership serialization, check every return value and close/sync
-  files before handoff. Keep blocking storage work out of the management loop and application lock.
+-   Downstream filesystem users must participate in ownership serialization, handle the worker's cancelled-before-start
+  callback without performing I/O, check every return value and close/sync files before handoff. Keep blocking storage
+  work out of the management loop and application lock.
 
 Detection cannot prevent physical removal or make writes atomic. There is no implemented power-loss recovery or
 sustained-recording guarantee. Follow the [card handling precautions](../guides/sd-card.md#before-you-start) before

@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "firmware/ztests/native/runtime"
+APP = ROOT / "firmware/tests/ztest/native/runtime"
 
 
 @unittest.skipUnless(os.environ.get("ZEPHYR_BASE"), "requires an initialized Zephyr environment")

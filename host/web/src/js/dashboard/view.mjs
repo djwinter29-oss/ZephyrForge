@@ -71,6 +71,7 @@ export function normalizeStatus(snapshot) {
 export function renderStatus(snapshot, operations = operationState(snapshot, {
   settingsDirty: snapshot.settings_dirty, wirelessDirty: snapshot.wireless_dirty,
 })) {
+  const configuration = snapshot.board_configuration;
   const connected = Boolean(snapshot.connected);
   if (!connected) {
     lastStorageDetails = null;
@@ -100,6 +101,14 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   renderSettings(snapshot, operations);
   element("#led-control").hidden = !((hardware?.capabilities ?? 0) & 1);
   const ledControl = /** @type {HTMLSelectElement} */ (element("#led-colour"));
+  const ledRgb = configuration?.led_rgb === true || hardware?.board_model === 1;
+  const ledOptions = ledControl.options ? Array.from(ledControl.options) : [];
+  for (const option of ledOptions) {
+    const value = Number(option.value);
+    option.hidden = Number.isInteger(value) && !ledRgb && value > 1;
+  }
+  const stateOption = ledOptions.find(option => option.value === "1");
+  if (stateOption) stateOption.textContent = ledRgb ? "Red" : "On";
   ledControl.value = snapshot.telemetry_stale ? "" : String(runtime?.led_colour ?? "");
   ledControl.disabled = !operations.canSetLed;
   const ledHelp = element("#led-help");
@@ -145,34 +154,69 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   renderMemory(memory, snapshot.filesystem_format, Boolean(snapshot.storage_stale),
     snapshot.board_configuration?.card_detect_gpio);
   element("#msc-controls").hidden = !operations.mscSupported;
-  button("#msc-enable").disabled = !operations.canEnableMsc;
-  button("#msc-return").disabled = !operations.canReturnMsc;
+  const mscToggle = button("#msc-toggle");
+  const ownershipKnown = operations.storageStatusReady && snapshot.msc?.transition_pending === false
+    && typeof snapshot.msc?.enabled === "boolean";
+  updateText(mscToggle, !ownershipKnown ? "USB drive" : snapshot.msc?.enabled
+    ? "Return to firmware" : "Enable USB drive");
+  mscToggle.disabled = !(operations.canEnableMsc || operations.canReturnMsc);
   const mscHelp = element("#msc-help");
-  const mscReason = operations.canEnableMsc
+  const mscReason = !mscToggle.disabled ? "" : snapshot.msc?.enabled
     ? operations.mscReturnBlockReason ?? "" : operations.mscEnableBlockReason ?? "";
   updateText(mscHelp, mscReason);
   mscHelp.hidden = !operations.mscSupported || !mscReason;
-  element("#benchmark-controls").hidden = !operations.benchmarkSupported || !cardDetected;
+  button("#storage-open").disabled = !operations.benchmarkSupported || !cardDetected;
   button("#benchmark-start").disabled = !operations.canStartBenchmark;
   button("#benchmark-cancel").disabled = !operations.canCancelBenchmark;
-  const benchmark = snapshot.self_test_stale ? null : snapshot.self_test;
+  const benchmark = !connected || snapshot.self_test_stale ? null : snapshot.self_test;
   if (connected && benchmark?.active) element("#memory-state").textContent = "Busy (benchmarking)";
   const benchmarkHelp = element("#benchmark-help");
-  const benchmarkReason = operations.canStartBenchmark
-    ? operations.benchmarkCancelBlockReason ?? "" : operations.benchmarkStartBlockReason ?? "";
+  const benchmarkReason = operations.canStartBenchmark ? ""
+    : benchmark?.active && !operations.canCancelBenchmark
+      ? operations.benchmarkCancelBlockReason ?? operations.benchmarkStartBlockReason ?? ""
+      : operations.benchmarkStartBlockReason ?? "";
   updateText(benchmarkHelp, benchmarkReason);
-  benchmarkHelp.hidden = element("#benchmark-controls").hidden || !benchmarkReason;
+  benchmarkHelp.hidden = !operations.benchmarkSupported || !benchmarkReason;
   /** @type {HTMLInputElement} */ (element("#benchmark-size")).disabled = !operations.canStartBenchmark;
   const rate = (/** @type {number | null | undefined} */ value) =>
-    value == null ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;
+    value == null || !Number.isFinite(value) || value < 0 ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;
+  const amount = (/** @type {number | undefined} */ value, /** @type {number | undefined} */ target) =>
+    value == null || target == null || !Number.isFinite(value) || !Number.isFinite(target)
+      || target <= 0 || value < 0 || value > target ? "--"
+      : `${(value / 1024 ** 2).toFixed(1)} / ${(target / 1024 ** 2).toFixed(1)} MiB`;
+  /** @type {Record<string, string>} */
+  const states = { idle: "Ready", queued: "Queued", preparing: "Preparing", writing: "Writing",
+    reading: "Reading and verifying", cleanup: "Cleaning up", passed: "Completed", failed: "Failed",
+    cancelled: "Cancelled" };
   element("#benchmark-state").textContent = benchmark
-    ? `${benchmark.state ?? "--"} (${benchmark.progress_percent?.toFixed(1) ?? "--"}%)` : "Waiting for fresh status";
+    ? benchmark.state && Object.hasOwn(states, benchmark.state) ? states[benchmark.state] : "Unknown state"
+    : "Waiting for fresh status";
+  const progress = /** @type {HTMLProgressElement} */ (element("#benchmark-progress"));
+  const percent = benchmark?.progress_percent;
+  if (benchmark && (benchmark.target_bytes ?? 0) > 0 && percent != null
+      && Number.isFinite(percent) && percent >= 0 && percent <= 100) {
+    progress.value = percent;
+    element("#benchmark-percent").textContent = `${(Math.floor(percent * 10) / 10).toFixed(1)}%`;
+  } else {
+    progress.removeAttribute("value");
+    element("#benchmark-percent").textContent = "--";
+  }
   element("#benchmark-write").textContent = rate(benchmark?.write_bytes_per_second);
   element("#benchmark-read").textContent = rate(benchmark?.read_bytes_per_second);
-  element("#benchmark-result").textContent = !benchmark ? "--" : benchmark.error
+  element("#benchmark-written").textContent = amount(benchmark?.written_bytes, benchmark?.target_bytes);
+  element("#benchmark-read-bytes").textContent = amount(benchmark?.read_bytes, benchmark?.target_bytes);
+  const benchmarkResult = !benchmark ? "Waiting for fresh status" : benchmark.error
     ? `Error ${benchmark.error}; filesystem ${benchmark.filesystem_result ?? "--"}`
       + (benchmark.file_remains ? "; EFTEST.BIN may remain" : "")
-    : `${benchmark.mismatch_count ?? "--"} mismatched bytes`;
+    : benchmark.active ? "Test in progress"
+    : benchmark.state === "idle" || benchmark.state === "queued" ? "No result yet"
+    : benchmark.state === "failed" ? "Failed; error details unavailable"
+      + (benchmark.file_remains ? "; EFTEST.BIN may remain" : "")
+    : `${benchmark.mismatch_count ?? "--"} mismatched bytes`
+      + (benchmark.file_remains ? "; EFTEST.BIN may remain" : "");
+  updateText(element("#benchmark-result"), benchmarkResult);
+  element("#benchmark-result").parentElement?.setAttribute("data-error",
+    String(Boolean(benchmark?.error || benchmark?.state === "failed")));
   if (memory?.msc?.enabled || memory?.msc?.transition_pending) {
     element("#memory-state").textContent = memory.msc.transition_pending ? "Changing ownership" : "USB drive";
     element("#memory-note").textContent = memory.msc.transition_pending ? "Waiting for storage handoff."
@@ -228,7 +272,8 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
 
 /** Preview one identity panel on mouse hover or keyboard focus; pointer clicks keep native toggling. */
 export function bindIdentityPreviews() {
-  const panels = ["#product-information", "#module-memory"]
+  const panels = ["#product-information", "#system-clock-information", "#module-memory",
+    "#storage-manufacturer-information"]
     .map(selector => /** @type {HTMLDetailsElement} */ (element(selector)));
   for (const details of panels) {
     const show = () => {
@@ -262,7 +307,7 @@ function renderSettings(snapshot, operations) {
   for (const id of ["wifi-settings", "ble-settings"])
     element(`#${id}`).hidden = !wireless;
   for (const selector of ["#settings-wifi", "#settings-ble"]) {
-    (/** @type {HTMLSelectElement} */ (element(selector))).disabled = operations.settingsBusy || !ready
+    (/** @type {HTMLInputElement} */ (element(selector))).disabled = operations.settingsBusy || !ready
       || (selector === "#settings-wifi" || selector === "#settings-ble") && !operations.wirelessStatusReady;
   }
   button("#settings-open").disabled = !supported;
@@ -285,12 +330,10 @@ function renderSettings(snapshot, operations) {
   const rebootHelp = element("#reboot-help");
   updateText(rebootHelp, rebootReason);
   rebootHelp.hidden = Boolean(sharedBlocker) || !rebootReason;
-  element("#settings-dirty-indicator").hidden =
-    !snapshot.settings_dirty && !snapshot.wireless_dirty && !snapshot.wireless_draft_dirty;
   const settingsNote = snapshot.settings_message
     || ((snapshot.settings_dirty || snapshot.wireless_dirty) ? saveBlockReason : null)
     || (snapshot.wireless_draft_dirty && !snapshot.wireless_dirty
-      ? "Untested Wi-Fi details are a local draft; test them before saving or rebooting." : null)
+      ? "Wireless details are a local draft; enable the radio and review them before saving or rebooting." : null)
     || (!snapshot.connected ? "Waiting for a ZephyrForge connection."
       : !snapshot.settings_supported ? "Boot settings unavailable; update device firmware."
         : operations.storageBlockReason ?? operations.wirelessBlockReason ?? "");
@@ -387,6 +430,7 @@ function renderMemory(memory, filesystemFormat, stale, cardDetectGpio) {
       : memory?.configured ? "Not initialized" : "Unavailable");
   set("#memory-note", stale ? "Showing last-known card details; waiting for fresh storage status."
     : !memory?.configured ? "No SD-card transport configured"
+    : memory.cleanup_required ? "Storage cleanup failed; power-cycle the board or recover the card before retrying."
     : memory && !memory.sample_valid ? ""
     : memory.presence_known && !memory.present
       ? `No card detected. Check card insertion${

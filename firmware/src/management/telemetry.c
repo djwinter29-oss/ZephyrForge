@@ -1,5 +1,5 @@
 #include "management/telemetry.h"
-#include "platform/sysclk.h"
+#include "platform/soc/soc.h"
 #include "protocol/report_codec.h"
 #include <zephyr/sys/util.h>
 

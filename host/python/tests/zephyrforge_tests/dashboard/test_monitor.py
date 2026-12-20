@@ -22,6 +22,11 @@ class MonitorCommandTests(unittest.TestCase):
         self.assertEqual(monitor.set_led_colour(4), {"control_result": result})
         client.set_led_colour.assert_called_once_with(4)
         self.assertTrue(monitor.snapshot()["telemetry_stale"])
+        monitor._snapshot["board_configuration"] = {"led_rgb": False}
+        monitor._input_received_at["runtime"] = float("inf")
+        with self.assertRaises(ValueError):
+            monitor.set_led_colour(2)
+        monitor._input_received_at["runtime"] = 0
         with self.assertRaises(BoardConflict):
             monitor.set_led_colour(2)
         monitor._input_received_at["runtime"] = float("inf")

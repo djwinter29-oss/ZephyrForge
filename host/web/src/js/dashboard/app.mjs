@@ -31,6 +31,7 @@ const settingsDialog = dialog("settings-dialog");
 const configurationDialog = dialog("configuration-dialog");
 const rebootDialog = dialog("reboot-dialog");
 const mscDialog = dialog("msc-dialog");
+const benchmarkDialog = dialog("benchmark-dialog");
 const boardSwitchDialog = dialog("board-switch-dialog");
 
 /** @param {string} url @param {RequestInit} options @param {number} timeoutMs */
@@ -90,6 +91,7 @@ const boardSession = createBoardSession({
     settingsDialog.close();
     rebootDialog.close();
     mscDialog.close();
+    benchmarkDialog.close();
     boardSwitchDialog.close();
     deviceActions.invalidateConfirmation();
     pendingBoardSelection = null;
@@ -209,6 +211,7 @@ function acceptConnection(snapshot) {
     settingsDialog.close();
     rebootDialog.close();
     mscDialog.close();
+    benchmarkDialog.close();
     deviceActions.invalidateConfirmation();
     resetDashboardDrafts();
   }
@@ -271,6 +274,12 @@ function renderStatus(snapshot) {
   discard.hidden = !wirelessForm.conflicted();
   discard.disabled = !operations.canProvisionWireless;
   wirelessForm.update();
+  const summary = element("wireless-summary");
+  const saveHelp = element("settings-save-help");
+  const duplicate = !summary.hidden && !saveHelp.hidden && summary.textContent === saveHelp.textContent
+    && element("reboot-control").getAttribute("aria-describedby") !== "settings-save-help";
+  if (duplicate) saveHelp.hidden = true;
+  element("settings-save").setAttribute("aria-describedby", duplicate ? "wireless-summary" : "settings-save-help");
 }
 
 bindIdentityPreviews();
@@ -289,8 +298,13 @@ element("wireless-discard").addEventListener("click", async () => {
 element("led-colour").addEventListener("change", deviceActions.setLed);
 element("benchmark-start").addEventListener("click", () => deviceActions.benchmark(true));
 element("benchmark-cancel").addEventListener("click", () => deviceActions.benchmark(false));
-element("msc-enable").addEventListener("click", () => deviceActions.requestMsc(true));
-element("msc-return").addEventListener("click", () => deviceActions.requestMsc(false));
+element("storage-open").addEventListener("click", () => benchmarkDialog.showModal());
+element("benchmark-close").addEventListener("click", () => benchmarkDialog.close());
+element("msc-toggle").addEventListener("click", () => {
+  const operations = operationState();
+  if (operations.canEnableMsc) deviceActions.requestMsc(true);
+  else if (operations.canReturnMsc) deviceActions.requestMsc(false);
+});
 element("cancel-msc").addEventListener("click", () => mscDialog.close());
 element("confirm-msc").addEventListener("click", deviceActions.setMsc);
 rescanBoardsButton.addEventListener("click", boardSession.rescanBoards);
@@ -343,7 +357,7 @@ window.addEventListener("beforeunload", event => {
   event.preventDefault();
   event.returnValue = "";
 });
-for (const modal of [configurationDialog, rebootDialog, mscDialog]) {
+for (const modal of [configurationDialog, rebootDialog, mscDialog, benchmarkDialog]) {
   modal.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       event.preventDefault();

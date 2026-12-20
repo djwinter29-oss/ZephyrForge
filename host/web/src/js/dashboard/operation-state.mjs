@@ -151,8 +151,9 @@ export function operationState(snapshot, activity = {}) {
     || snapshot?.msc?.transition_pending || benchmarkPending);
   const storageBlockReason = !snapshot?.connected ? null
     : !snapshot.msc || snapshot.storage_stale ? "Waiting for fresh storage status."
-      : snapshot.msc.enabled ? "Safely eject the USB drive, then return the card to firmware."
-        : snapshot.msc.transition_pending || !storageStatusReady ? "Waiting for storage to become idle."
+      : snapshot.msc.transition_pending ? "Waiting for storage handoff."
+        : snapshot.msc.enabled ? "Safely eject the USB drive, then return the card to firmware."
+        : !storageStatusReady ? "Waiting for storage to become idle."
           : benchmarkPending ? benchmarkFresh ? "Waiting for the storage benchmark to finish."
             : "Waiting for fresh benchmark status."
         : null;
@@ -176,10 +177,10 @@ export function operationState(snapshot, activity = {}) {
             ?? activity.wirelessBlockReason
             ?? (activity.wirelessDirty && !canProvisionWireless ? "Wait for fresh wireless and storage status before saving."
               : !activity.settingsDirty && !activity.wirelessDirty && activity.wirelessDraftDirty
-                ? "Test Wi-Fi details before saving; untested credentials are not sent."
+                ? "Enable the radio and review wireless details before saving; disabled drafts are not sent."
                 : !activity.settingsDirty && !activity.wirelessDirty ? "No unsaved settings changes." : null);
   const canManageMsc = Boolean(snapshot?.connected && mscSupported && storageStatusReady
-    && !snapshot.msc?.transition_pending && !benchmarkPending && !busy && !settingsBusy);
+    && snapshot.msc?.transition_pending === false && !benchmarkPending && !busy && !settingsBusy);
   const canSetLed = Boolean(snapshot?.connected && capabilities & 1 && snapshot.telemetry_stale === false
     && snapshot.runtime?.led_available && Number.isInteger(snapshot.runtime.led_colour) && !busy && !settingsBusy);
   const canReboot = Boolean(snapshot?.connected && capabilities & CAPABILITY_REBOOT && !settingsBusy
@@ -189,7 +190,7 @@ export function operationState(snapshot, activity = {}) {
     && snapshot.filesystem_format && snapshot.filesystem_format !== "unknown");
   const canCancelBenchmark = Boolean(snapshot?.connected && benchmarkSupported && benchmarkFresh && !settingsBusy
     && !busy && snapshot?.self_test?.active);
-  const canEnableMsc = canManageMsc && !snapshot?.msc?.enabled && snapshot?.memory?.initialized === true;
+  const canEnableMsc = canManageMsc && snapshot?.msc?.enabled === false && snapshot?.memory?.initialized === true;
   const canReturnMsc = canManageMsc && snapshot?.msc?.enabled === true;
   const rebootBlockReason = canReboot ? null : !snapshot?.connected
     ? "Connect to a ZephyrForge board before rebooting."

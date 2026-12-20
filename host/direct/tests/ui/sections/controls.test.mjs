@@ -3,24 +3,56 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveControlsViewModel } from "../../../web/js/ui/sections/controls.mjs";
+import { deriveControlsViewModel, renderControls } from "../../../web/js/ui/sections/controls.mjs";
 import { deriveOperationEligibility } from "../../../web/js/state/selectors.mjs";
-import { snapshot } from "../../support/view.mjs";
+import { snapshot, withDocument } from "../../support/view.mjs";
 
 const ui = (state, changes = {}) => ({ eligibility: deriveOperationEligibility(state), formBusy: false,
   settingsMessage: null, settingsDirty: true, wirelessDirty: false, wirelessSaveBlockReason: null,
   ...changes });
 const environment = { secure: true, hid: true };
 
+test("USB button shows the default Bluetooth ID with an accessible connection label", () => {
+  const state = { ...snapshot(), link: "usb",
+    hardware: { ...snapshot().hardware, board_model: 1, serial_number: "50787d173e8c0000" } };
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["usb-open"], "ZF-73E8C");
+  withDocument(element => {
+    renderControls(state, ui(state), environment);
+    assert.equal(element("#usb-open").textContent, "ZF-73E8C");
+    assert.equal(element("#usb-open").ariaLabel, "USB connection: ZF-73E8C");
+    const disconnected = { ...state, connected: false };
+    renderControls(disconnected, ui(disconnected), environment);
+    assert.equal(element("#usb-open").textContent, "USB");
+    assert.equal(element("#usb-open").ariaLabel, "USB connection");
+  });
+  for (const hardware of [
+    { ...state.hardware, serial_number: "invalid" },
+    { ...state.hardware, board_model: 3 },
+  ]) {
+    assert.equal(deriveControlsViewModel({ ...state, hardware }, ui(state), environment).text["usb-open"], "USB");
+  }
+});
+
 test("a local wireless workflow locks MSC controls as well as save and reboot", () => {
   const state = { ...snapshot(), link: "usb" };
   state.settings.board_flags = 0x45;
   state.memory = { ...state.memory, initialized: false, sample_valid: false,
     msc: { enabled: true, transition_pending: false } };
-  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-return"], false);
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-toggle"], false);
   const busy = deriveControlsViewModel(state, ui(state, { formBusy: true }), environment);
-  assert.equal(busy.disabled["msc-return"], true);
-  assert.equal(busy.disabled["msc-enable"], true);
+  assert.equal(busy.disabled["msc-toggle"], true);
+  assert.equal(busy.text["msc-toggle"], "Return to firmware");
+});
+
+test("USB drive control follows confirmed ownership and refuses unknown status", () => {
+  const state = { ...snapshot(), link: "usb" };
+  state.settings.board_flags = 0x45;
+  state.memory = { ...state.memory, msc: { enabled: false, transition_pending: false } };
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["msc-toggle"], "Enable USB drive");
+  state.memory.msc.enabled = true;
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["msc-toggle"], "Return to firmware");
+  state.memory.msc.enabled = undefined;
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-toggle"], true);
 });
 
 test("save and reboot wait for fresh storage and name the same reason the session would", () => {

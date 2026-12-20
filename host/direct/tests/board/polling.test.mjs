@@ -13,6 +13,29 @@ import {
 } from "../../web/js/board/polling.mjs";
 import { status } from "../support/wireless.mjs";
 
+test("first wireless poll is immediate and subsequent polls respect the interval", async () => {
+  let now = 0;
+  const { client, reads } = fakeConnection({ now: () => now, wirelessPolling: true });
+  try {
+    await client.connect();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads.filter(id => id === 12).length, 1, "the first report is read at clock zero");
+    assert.equal(client.state.freshness[12], "fresh");
+    now = 1999;
+    client.pollWireless();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads.filter(id => id === 12).length, 1, "a poll within the interval does not reread");
+    now = 2000;
+    client.pollWireless();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads.filter(id => id === 12).length, 2, "the next poll runs at the interval");
+    await client.disconnect();
+    await client.connect();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads.filter(id => id === 12).length, 3, "reconnecting immediately reads the new session");
+  } finally { client.dispose(); }
+});
+
 test("freshness is independent, exact at deadlines, and clears caches on disconnect/reconnect", async () => {
   let now = 0;
   const { client, device, hid } = fakeConnection({ now: () => now });

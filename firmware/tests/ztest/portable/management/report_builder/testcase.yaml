@@ -1,0 +1,46 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  tags:
+    - unit
+tests:
+  zephyrforge.report.default:
+    testcases:
+      - report_builder.test_report_builder_dispatches_shared_and_transport_independent_payloads
+      - report_builder.test_identity_assembly_preserves_hardware_facts_and_supplies_the_build_version
+      - report_builder.test_configuration_assembly_merges_saved_policy_with_board_pins
+      - report_builder.test_msc_registration_failure_clears_both_advertisements
+      - report_builder.test_report_size_matches_supported_payloads_and_rejects_unknown_ids
+      - report_builder.test_identity_advertises_only_modules_built_into_the_image
+      - report_builder.test_wireless_report_lets_wifi_override_detail_and_reports_saved_network
+      - report_builder.test_settings_contention_does_not_emit_empty_reports
+  zephyrforge.report.spi:
+    extra_args:
+      - ZF_TEST_SPI=1
+    testcases:
+      - report_builder.test_configuration_assembly_merges_saved_policy_with_board_pins
+  zephyrforge.report.no_storage:
+    extra_args:
+      - ZF_TEST_STORAGE=0
+      - ZF_TEST_MSC=0
+      - ZF_TEST_BENCHMARK=0
+    testcases:
+      - report_builder.test_configuration_assembly_merges_saved_policy_with_board_pins
+      - report_builder.test_identity_advertises_only_modules_built_into_the_image
+      - report_builder.test_msc_registration_failure_clears_both_advertisements
+      - report_builder.test_report_size_matches_supported_payloads_and_rejects_unknown_ids
+  zephyrforge.report.no_msc:
+    extra_args:
+      - ZF_TEST_MSC=0
+    testcases:
+      - report_builder.test_configuration_assembly_merges_saved_policy_with_board_pins
+      - report_builder.test_identity_advertises_only_modules_built_into_the_image
+      - report_builder.test_msc_registration_failure_clears_both_advertisements
+      - report_builder.test_report_size_matches_supported_payloads_and_rejects_unknown_ids
+  zephyrforge.report.wifi_disabled:
+    extra_args:
+      - ZF_TEST_WIFI_DISABLED=1
+    testcases:
+      - wifi_disabled.test_disabled_wifi_refuses_driver_operations
+      - wifi_disabled.test_disabled_wifi_report_preserves_ble_and_staged_key_state
+      - wifi_disabled.test_disabled_wifi_report_does_not_hide_ble_start_failure

@@ -38,13 +38,18 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   ];
   const configurationDialog = queryElement("dialog#configuration-dialog");
   const rebootDialog = queryElement("dialog#reboot-dialog");
-  const dialogs = [configurationDialog, rebootDialog];
+  const settingsDialog = queryElement("dialog#settings-dialog");
+  const dialogs = [settingsDialog, configurationDialog, rebootDialog];
   /** @type {ReturnType<typeof captureBoardTarget> | null} */
   let configurationTarget = null;
   /** @type {ReturnType<typeof captureBoardTarget> | null} */
   let rebootTarget = null;
   configurationDialog.addEventListener("close", () => { configurationTarget = null; });
   rebootDialog.addEventListener("close", () => { rebootTarget = null; });
+  button("settings-open").addEventListener("click", () => {
+    if (!button("settings-open").disabled) settingsDialog.showModal();
+  });
+  button("settings-close").addEventListener("click", () => settingsDialog.close());
   const selectedRadios = () => {
     const session = getSession();
     return session.state.hardware?.capabilities & CAP.WIRELESS

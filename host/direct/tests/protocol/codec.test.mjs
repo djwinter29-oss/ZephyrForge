@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   decodeIdentityReport, decodeConfigReport, decodeTelemetryReport, decodeStorageReport, decodeBenchmarkReport,
-  decodeControlResult, buildControlRequest, decodeWireless, displaySsid, matchesZephyrForge, ssidBytes,
+  decodeControlResult, buildControlRequest, decodeWireless, decodeScanEntry, displaySsid, matchesZephyrForge, ssidBytes,
   decodeMemoryInventory,
 } from "../../web/js/protocol/codec.mjs";
 import { identity, config, telemetry, storage, result, memoryInventory } from "../support/fixtures.mjs";
@@ -189,6 +189,7 @@ test("configuration validates ZephyrForge clocks, SD profile 0, SDMMC GPIOs, mon
   assert.deepEqual([decoded.monitor_uart_index, decoded.monitor_uart_tx_gpio, decoded.monitor_uart_rx_gpio],
     [0, 43, 44]);
   assert.equal(decoded.led_gpio, 255);
+  assert.equal(decoded.led_rgb, false);
   assert.equal(decoded.card_detect_gpio, 255);
   for (const clock of [0, 80, 160, 240]) {
     const report = config(); report[1] = clock;
@@ -204,6 +205,17 @@ test("configuration validates ZephyrForge clocks, SD profile 0, SDMMC GPIOs, mon
     "radios need the wireless capability");
   const unknownReset = config(); unknownReset[14] = 255;
   assert.equal(decodeConfigReport(unknownReset, id).reset_cause, 255);
+});
+
+test("configuration distinguishes binary and RGB LED implementations", () => {
+  const identityRgb = decodeIdentityReport(identity(1 | 2 | 4 | 16));
+  const rgb = config();
+  rgb[13] |= 0x80 | 0x02;
+  rgb[15] = 48;
+  assert.equal(decodeConfigReport(rgb, identityRgb).led_rgb, true);
+  const invalid = rgb.slice();
+  invalid[15] = 255;
+  assert.throws(() => decodeConfigReport(invalid, identityRgb), "RGB LED still needs a GPIO");
 });
 
 test("telemetry preserves 64-bit uptime, the core-0 load sentinel and temperature, with no LED or core-1 load", () => {
@@ -242,6 +254,7 @@ test("storage validates native SDMMC samples, timing, capacity and CID with isol
   assert.equal(decoded.memory.capacity_bytes, 512 * 100000);
   assert.equal(decoded.memory.manufacturer, null);
   assert.equal(decoded.filesystem_format, "fat32");
+  assert.equal(decoded.memory.cleanup_required, false);
   assert.equal(Object.hasOwn(decoded, "msc"), false);
   const cid = storage(); cid[2] |= 16;
   cid.set([0x03, 0x53, 0x44, 0x53, 0x44, 0x31, 0x36, 0x47, 0x80, 0x12, 0x34, 0x56, 0x78, 0x01, 0x91], 14);
@@ -252,7 +265,11 @@ test("storage validates native SDMMC samples, timing, capacity and CID with isol
   assert.equal(decodeStorageReport(cid).filesystem_format, "unknown");
   assert.equal(decodeStorageReport(cid).memory.initialized, true);
   assert.equal(decodeStorageReport(cid).memory.capacity_bytes, 512 * 100000);
-  for (const [offset, value] of [[2, 128], [2, 63], [2, 64], [2, 71], [4, 1], [4, 4], [3, 2], [9, 0], [9, 3],
+  const cleanup = storage(); cleanup[2] |= 128;
+  assert.equal(decodeStorageReport(cleanup).memory.cleanup_required, true);
+  const unconfiguredCleanup = storage(); unconfiguredCleanup[2] = 128;
+  assert.throws(() => decodeStorageReport(unconfiguredCleanup), "cleanup requires configured storage");
+  for (const [offset, value] of [[2, 63], [2, 64], [2, 71], [4, 1], [4, 4], [3, 2], [9, 0], [9, 3],
     [31, 1], [32, 1], [33, 2], [30, 5], [14, 1]]) {
     const bad = storage(); bad[offset] = value;
     assert.throws(() => decodeStorageReport(bad), `${offset}: ${value}`);
@@ -430,4 +447,11 @@ test("strict result validation enforces details, scan padding, commit masks and 
   const saved = result(1, 5); saved.set([0, 0, 0, 3, 7], 5);
   assert.equal(decodeControlResult(saved).commit_mask, 7);
   saved[9] = 8; assert.throws(() => decodeControlResult(saved));
+});
+
+test("privacy-only scan security does not claim WEP", () => {
+  const scan = result(1, 12); scan.set([1, 0, 0, 1, 65], 5); scan[42] = 1;
+  const network = decodeScanEntry(decodeControlResult(scan));
+  assert.equal(network.secured, true);
+  assert.equal(network.security, "Protected or unknown");
 });

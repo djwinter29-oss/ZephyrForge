@@ -179,6 +179,22 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile"):
             parse_configuration_report(invalid_clock, identity)
 
+    def test_configuration_distinguishes_binary_and_rgb_leds(self):
+        rgb_identity = parse_identity_report(identity_report(0x97))
+        rgb = bytearray(configuration_report(flags=0x86))
+        rgb[16] = 48
+        self.assertTrue(parse_configuration_report(rgb, rgb_identity)["led_rgb"])
+
+        binary_identity = parse_identity_report(identity_report(0x97, mcu=1, board=2))
+        binary = bytearray(configuration_report(clock=160, flags=0x06))
+        binary[6:8] = bytes((0, 1))
+        binary[16] = 25
+        self.assertFalse(parse_configuration_report(binary, binary_identity)["led_rgb"])
+
+        rgb[16] = 255
+        with self.assertRaisesRegex(ValueError, "LED"):
+            parse_configuration_report(rgb, rgb_identity)
+
     def test_stm32_identity_configuration_and_fixed_clock_profiles(self):
         for mcu, board, capabilities, name, board_name, uart in (
                 (5, 7, 0x0A, "STM32F411", "WeAct Blackpill F411CE", 2),
@@ -316,6 +332,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(data["bus_clock_hz"], 25_000_000)
         self.assertEqual(data["capacity_bytes"], 4096 * 512)
         self.assertEqual(data["filesystem_format"], "fat32")
+        self.assertFalse(data["cleanup_required"])
         self.assertIsNone(data["manufacturer"])
         self.assertEqual(data["msc"], {"enabled": False, "transition_pending": False, "request_rejected": False})
         failed_mount = parse_memory_report(storage_report(flags=0x41), self.identity)
@@ -326,7 +343,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(unconfigured["present"])
 
     def test_storage_rejects_inconsistent_state_and_profile_violations(self):
-        for flags in (0xFF, 0x03, 0x5F):
+        self.assertTrue(parse_memory_report(storage_report(flags=0xEF), self.identity)["cleanup_required"])
+        with self.assertRaisesRegex(ValueError, "configured"):
+            parse_memory_report(storage_report(flags=0x80), self.identity)
+        for flags in (0x03, 0x5F):
             with self.subTest(flags=flags), self.assertRaises(ValueError):
                 parse_memory_report(storage_report(flags=flags), self.identity)
         bad_mode = bytearray(storage_report())

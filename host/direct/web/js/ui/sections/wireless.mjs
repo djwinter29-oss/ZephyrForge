@@ -4,6 +4,7 @@
 /** @file Device-information Wi-Fi and Bluetooth status rows */
 import { CAP } from "../../protocol/constants.mjs";
 import { queryElement } from "../dom.mjs";
+import { defaultBoardName } from "../identity.mjs";
 
 /**
  * @brief Display text for the wireless status rows. Unavailable reports stay distinct from disabled radios.
@@ -12,18 +13,22 @@ import { queryElement } from "../dom.mjs";
 export function deriveWirelessViewModel(state) {
   const wireless = state.wireless;
   const unavailable = !state.connected ? "--" : state.wireless_error ? "Unavailable" : !wireless ? "--" : null;
-  const name = state.hardware?.serial_number ? `ZephyrForge-${state.hardware.serial_number}` : "ZephyrForge";
   const wifi = unavailable ?? (!wireless.wifi_enabled || !wireless.ssid ? "Disabled"
     : wireless.wifi_state === "connected" ? `${wireless.ssid} (${wireless.ipv4})`
       : `${wireless.ssid} (${wireless.wifi_state === "connecting" ? "connecting" : "disconnected"})`);
-  const ble = unavailable ?? (!wireless.ble_enabled ? "Disabled"
-    : `${name} (${wireless.ble_state === "connected" ? "connected"
-      : wireless.ble_state === "advertising" ? "advertising" : "off"})`);
+  const serial = state.hardware?.serial_number;
+  const active = wireless?.ble_state === "connected" || wireless?.ble_state === "advertising";
+  const expectedName = !unavailable && wireless?.ble_enabled && active && state.hardware?.board_model === 1
+    ? defaultBoardName(serial) : null;
+  const ble = unavailable ?? (!wireless.ble_enabled ? "Disabled" : !active ? "Off" : expectedName ?? "--");
+  const nameDescription = "Expected default Bluetooth name; the actual name is not reported over USB.";
+  const error = state.wireless_error ?? state.wireless_poll_error ?? "";
   return {
     hidden: !(state.hardware?.capabilities & CAP.WIRELESS),
     wifi, ble,
-    wifiTitle: state.wireless_error ?? state.wireless_poll_error ?? "",
-    bleTitle: state.wireless_error ?? state.wireless_poll_error ?? "",
+    wifiTitle: error,
+    bleTitle: [error, expectedName ? nameDescription : ""].filter(Boolean).join(" "),
+    bleLabel: expectedName ? `${expectedName}. ${nameDescription}` : null,
   };
 }
 
@@ -38,5 +43,6 @@ export function renderWirelessStatus(state) {
     const status = queryElement(`#direct-${name}-state`);
     status.title = model[`${name}Title`];
     status.textContent = model[name];
+    if (name === "ble") status.ariaLabel = model.bleLabel;
   }
 }

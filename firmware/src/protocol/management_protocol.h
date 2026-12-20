@@ -7,6 +7,15 @@
 
 #include <stdint.h>
 
+/** Maximum Wi-Fi SSID length in bytes. */
+#define ZF_SSID_MAX_BYTES 32u
+/** Maximum Wi-Fi passphrase length in bytes. */
+#define ZF_WIFI_PASSWORD_MAX 63u
+/** Wi-Fi passphrase buffer size for consumers requiring a trailing NUL. */
+#define ZF_WIFI_PASSWORD_SIZE (ZF_WIFI_PASSWORD_MAX + 1u)
+/** Maximum opaque Bluetooth credential length in bytes. */
+#define ZF_BLE_KEY_MAX 63u
+
 /** Feature report IDs on the ZephyrForge HID collection. */
 #define ZF_REPORT_IDENTITY 1u /**< Report 1: identity and capabilities. */
 #define ZF_REPORT_CONFIG 2u /**< Report 2: cached configuration and pin allocation. */
@@ -57,7 +66,7 @@
 #define ZF_BOARD_BLACKPILL_F411CE 7u /**< WeAct Blackpill STM32F411CE. */
 #define ZF_BOARD_NUCLEO_H753ZI 8u /**< STMicroelectronics NUCLEO-H753ZI. */
 /** Report 1 capabilities bits. */
-#define ZF_CAP_LED 0x01u /**< RGB LED control is available. */
+#define ZF_CAP_LED 0x01u /**< Onboard LED control is available. */
 #define ZF_CAP_REBOOT 0x02u /**< The reboot opcode is supported. */
 #define ZF_CAP_SETTINGS 0x04u /**< Saved boot settings are supported. */
 #define ZF_CAP_SPI 0x08u /**< SD memory-card transport over SPI. */
@@ -118,7 +127,7 @@
 #define ZF_DETAIL_CONFLICT 1u /**< Storage worker busy or USB owns the medium. */
 #define ZF_DETAIL_SSID_LENGTH 16u /**< Staged SSID exceeds ZF_SSID_MAX_BYTES. */
 #define ZF_DETAIL_PASSWORD 17u /**< Staged password fails length or printable-byte rules. */
-#define ZF_DETAIL_KEY_LENGTH 18u /**< Staged key length is neither 0 nor 32. */
+#define ZF_DETAIL_KEY_LENGTH 18u /**< Staged key length exceeds ZF_BLE_KEY_MAX. */
 #define ZF_DETAIL_PAIR_INCOMPLETE 19u /**< A new SSID lacks a staged password pair. */
 #define ZF_DETAIL_EXPIRED 20u /**< The staging window expired before the action. */
 #define ZF_DETAIL_NOTHING_STAGED 21u /**< No staged value exists to test or commit. */

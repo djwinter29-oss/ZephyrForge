@@ -3,6 +3,7 @@
 
 // @ts-check
 import { DashboardError, responseJson, scannedBoards, statusResponse } from "./api.mjs";
+import { defaultBoardName } from "./identity.mjs";
 
 /**
  * Owns board discovery, selection, and status-read fencing for one mounted dashboard.
@@ -143,7 +144,12 @@ export function createBoardSession({
       for (const board of knownBoards) {
         const option = document.createElement("option");
         option.value = board.id;
-        option.textContent = boardLabel(board);
+        const name = defaultBoardName(board.serial_number);
+        const collision = name && knownBoards.filter(candidate => defaultBoardName(candidate.serial_number) === name)
+          .length > 1;
+        option.textContent = name ? collision ? `${name} / ${board.serial_number} / HID ${board.device_path}` : name
+          : boardLabel(board);
+        option.title = boardLabel(board);
         boardSelect.append(option);
       }
       if (!selectedBoard && typeof result.default_board_id === "string")

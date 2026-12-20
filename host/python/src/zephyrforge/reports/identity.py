@@ -139,7 +139,7 @@ def parse_configuration_report(
     if (clock_profile not in CLOCK_PROFILES_MHZ or
             mcu_id == 4 and clock_profile > 160 or mcu_id in (5, 6) and clock_profile != 0 or sd_profile != 0):
         raise ValueError("invalid stored board configuration profile")
-    if flags & ~0x7F:
+    if flags & ~0xDF:
         raise ValueError("unknown board configuration flags")
     if flags & 0x20 or not flags & 0x04:
         raise ValueError("board configuration flags do not match the ZephyrForge profile")
@@ -161,6 +161,8 @@ def parse_configuration_report(
         raise ValueError("LED flag and GPIO disagree")
     if flags & 0x02 and not identity["led_available"]:
         raise ValueError("identity and configuration LED availability disagree")
+    if flags & 0x80 and not flags & 0x02:
+        raise ValueError("RGB LED flag requires an allocated LED")
     if flags & 0x04 and uart_index == 255:
         raise ValueError("enabled monitor UART is unavailable")
     transport = identity["storage_transport"]
@@ -196,6 +198,7 @@ def parse_configuration_report(
         "board_flags": flags,
         "reset_cause": reset_cause,
         "led_gpio": led_gpio,
+        "led_rgb": bool(flags & 0x80) or identity["board_model_id"] == 1 and identity["led_available"],
         "card_detect_gpio": card_detect_gpio,
         "storage_transport": transport,
     }

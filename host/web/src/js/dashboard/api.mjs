@@ -16,14 +16,14 @@
  * manufacture_year?: number, manufacture_month?: number, serial_number?: number}} Manufacturer
  * @typedef {{initialized?: boolean, configured?: boolean, sample_valid?: boolean, presence_known?: boolean,
  * present?: boolean | null, bus_clock_hz?: number | null, capacity_bytes?: number | null, manufacturer?: Manufacturer | null,
- * msc?: Msc | null, filesystem_format?: string | null}} Memory
+ * cleanup_required?: boolean, msc?: Msc | null, filesystem_format?: string | null}} Memory
  * @typedef {{active?: boolean, state?: string, sequence?: number, progress_percent?: number,
  * write_bytes_per_second?: number | null, read_bytes_per_second?: number | null, written_bytes?: number, target_bytes?: number,
  * read_bytes?: number, write_elapsed_ms?: number, read_elapsed_ms?: number, request_error?: number, error?: number,
  * filesystem_result?: number, file_remains?: boolean, mismatch_count?: number}} SelfTest
  * @typedef {BootSettings & {tcp_cli_enabled?: boolean, monitor_uart_index?: number, monitor_uart_tx_gpio?: number,
- * monitor_uart_rx_gpio?: number, storage_gpios?: number[], card_detect_gpio?: number, reset_cause?: number,
- * board_flags?: number}} BoardConfiguration
+ * monitor_uart_rx_gpio?: number, storage_gpios?: number[], card_detect_gpio?: number, led_gpio?: number,
+ * led_rgb?: boolean, reset_cause?: number, board_flags?: number}} BoardConfiguration
  * @typedef {Omit<import("./operation-state.mjs").OperationSnapshot, "hardware" | "msc" | "wireless"> & {
  * hardware?: Hardware | null, runtime?: Runtime | null, memory?: Memory | null, msc?: Msc | null,
  * self_test?: SelfTest | null, wireless?: import("./wireless-form.mjs").WirelessStatus | null,
@@ -180,7 +180,7 @@ function diagnosticFields(result) {
     ...fields("cdc_open temperature_valid", flag),
   ]);
   const memory = clean(result.memory, "memory", [
-    ...fields("configured sample_valid presence_known", flag),
+    ...fields("configured sample_valid presence_known cleanup_required", flag),
     ["present", value => value === null || flag(value)],
     ...fields("bus_clock_hz capacity_bytes", value => value === null || numeric(value)),
     ["filesystem_format", value => value === null || text(value)],
@@ -207,7 +207,7 @@ function diagnosticFields(result) {
       + "write_elapsed_ms read_elapsed_ms request_error error filesystem_result mismatch_count", numeric),
   ]);
   const configuration = clean(result.board_configuration, "board_configuration", [
-    ["tcp_cli_enabled", flag],
+    ["tcp_cli_enabled", flag], ["led_rgb", flag],
     ["monitor_uart_index", value => hardware?.mcu_id === 5 ? value === 2 || value === 255
       : hardware?.mcu_id === 6 ? value === 3 || value === 255
         : value === 0 || value === 1 || value === 255],

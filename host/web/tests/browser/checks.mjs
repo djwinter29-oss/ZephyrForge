@@ -44,7 +44,6 @@ const mock = `<script>
     status,
     json: async () => structuredClone(body)
   });
-  let cancelAttempts = 0;
   const connected = {
     connected: true,
     command_outcome_uncertain: false, reboot_pending: false, telemetry_stale: false,
@@ -65,7 +64,7 @@ const mock = `<script>
   };
   window.sharedBrowserState = {connected, unknown: false, scans: 0, reboots: 0,
     savedWireless: structuredClone(connected.wireless), testId: null,
-    mismatch: false, cleanupFailure: false, cleanups: 0,
+    mismatch: false, cleanupFailure: false, cleanups: 0, wifiCancelFailures: 0, wifiCancelRequests: 0,
     scanInvalid: false, wirelessScans: 0, resyncs: 0, failedCommand: null, noResultCommand: null,
     statusReads: 0, statusFails: false, malformedStatus: null, rebootUncertain: false,
     wirelessRequests: [], settingsRequests: [],
@@ -133,7 +132,7 @@ const mock = `<script>
         ssid_staged: false, password_staged: false, key_staged: false};
       connected.wireless = structuredClone(state.savedWireless);
       return response({
-        settings: request.board, reboot_pending: true,
+        settings: state.mismatch ? {...request.board, sdcard_profile: 99} : request.board, reboot_pending: true,
         wireless: connected.wireless
       });
     }
@@ -154,18 +153,16 @@ const mock = `<script>
       return response({networks: state.scanInvalid ? [null]
         : [{ ssid: "browser-network", ssid_hex: "62726f777365722d6e6574776f726b", secured: true, rssi: -40 }]});
     }
-    if (url.pathname === "/api/wireless/cancel" && connected.wireless_cleanup_required) {
-      state.cleanups++;
-      if (state.cleanupFailure) return response({error: "Cleanup failed", uncertain: false}, 409);
-      connected.wireless_cleanup_required = false;
-      connected.wireless = structuredClone(state.savedWireless);
-      state.testId = null;
-      return response({cancelled: true});
-    }
-    if (url.pathname === "/api/wireless/cancel" && ++cancelAttempts === 1) {
-      return response({ error: "temporary failure" }, 409);
-    }
     if (url.pathname === "/api/wireless/cancel") {
+      state.wifiCancelRequests++;
+      if (connected.wireless_cleanup_required) {
+        state.cleanups++;
+        if (state.cleanupFailure) return response({error: "Cleanup failed", uncertain: false}, 409);
+        connected.wireless_cleanup_required = false;
+      } else if (state.wifiCancelFailures > 0) {
+        state.wifiCancelFailures--;
+        return response({error: "temporary failure"}, 409);
+      }
       connected.wireless = structuredClone(state.savedWireless);
       state.testId = null;
       return response({cancelled: true});
@@ -194,11 +191,9 @@ await waitFor(() => page.querySelector("#connection-label").textContent === "Con
 // Non-modal keeps the page controls reachable while the settings controls are shown.
 page.querySelector("#settings-dialog").show();
 
-const configureRadio = radio => {
+const assertWifiVisible = radio => {
   const name = radio.id.slice("settings-".length);
-  const configure = page.querySelector(`#${name}-configure`);
-  configure.focus();
-  configure.click();
+  check(name === "wifi" && !page.querySelector("#wifi-panel").hidden, "inline Wi-Fi settings are unavailable");
 };
 
 await run("command lifecycle gates, restart recovery, and confirmation focus", async () => {
@@ -232,8 +227,9 @@ await run("command lifecycle gates, restart recovery, and confirmation focus", a
   await reconnect();
 
   state.mismatch = true;
-  el("settings-ble").value = "1";
+  el("settings-ble").checked = true;
   el("settings-ble").dispatchEvent(new Event("change", {bubbles: true}));
+  el("ble-generate").click();
   el("settings-save").click();
   el("confirm-configuration").click();
   await waitFor(() => el("settings-note").textContent.includes("uncertain"), "mismatched save was not unresolved");
@@ -241,6 +237,11 @@ await run("command lifecycle gates, restart recovery, and confirmation focus", a
   state.mismatch = false;
   state.connected.board_configuration.radios = 2;
   state.connected.wireless.ble_enabled = true;
+  state.connected.wireless.ble_key_configured = true;
+  await waitFor(() => !el("command-resync").hidden && !el("command-resync").disabled,
+    "uncertain wireless save did not offer Re-sync");
+  el("command-resync").click();
+  await waitFor(() => el("command-resync").hidden, "wireless Re-sync did not complete");
   await reconnect();
 
   state.connected.wireless_cleanup_required = true;
@@ -269,14 +270,18 @@ await run("command lifecycle gates, restart recovery, and confirmation focus", a
   check(page.activeElement === opener, "focus was not restored to the opener");
 });
 
-await run("Configure Board opens the settings modal and Close keeps unsaved edits", async () => {
+await run("Boot configuration opens the settings modal and Close keeps unsaved edits", async () => {
   const el = id => page.querySelector(`#${id}`);
   const dialog = el("settings-dialog");
   dialog.close();
   check(!el("settings-open").disabled && el("settings-save").closest("dialog") === dialog,
-    "Configure Board is unavailable or Save&Reboot is outside the modal");
+    "Boot configuration is unavailable or Save&Reboot is outside the modal");
   el("settings-open").click();
-  check(dialog.open && dialog.matches(":modal"), "Configure Board did not open a modal");
+  check(dialog.open && dialog.matches(":modal"), "Boot configuration did not open a modal");
+  check(el("settings-dialog-title").textContent === "Boot configuration"
+    && el("wifi-panel").hidden && el("wifi-ssid").closest("dialog") === dialog
+    && el("settings-ble").closest("dialog") === dialog,
+  "Wi-Fi and Bluetooth are not both available in Boot configuration");
   el("settings-close").click();
   check(!dialog.open, "Close did not dismiss the settings modal");
 });
@@ -287,52 +292,74 @@ await run("narrow viewport does not overflow horizontally", async () => {
   check(page.documentElement.scrollWidth <= page.documentElement.clientWidth, "dashboard overflows horizontally");
 });
 
-await run("Wi-Fi cancellation failure remains open and retry succeeds", async () => {
+await run("inline Wi-Fi cleanup failure remains visible and retry succeeds", async () => {
   const radio = page.querySelector("#settings-wifi");
-  const dialog = page.querySelector("#wifi-dialog");
-  configureRadio(radio);
-  check(dialog.open, "Wi-Fi dialog did not open");
-  check(dialog.contains(page.activeElement), "focus did not move into the Wi-Fi dialog");
+  const dialog = page.querySelector("#wifi-panel");
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
+  assertWifiVisible(radio);
+  check(!dialog.hidden, "Wi-Fi panel did not open");
   page.querySelector("#wifi-scan").click();
+  const scanDialog = page.querySelector("#wifi-scan-dialog");
+  check(scanDialog.open && scanDialog.matches(":modal") && scanDialog.contains(page.activeElement),
+    "focus did not move into the scan dialog");
   await waitFor(() => page.querySelector(".wifi-network"), "scan did not populate the network list");
   const network = page.querySelector(".wifi-network");
   network.click();
+  check(!page.querySelector("#wifi-scan-dialog").open, "selecting a network did not close the scan dialog");
   check(network.getAttribute("aria-pressed") === "true", "selected network is not announced as pressed");
   const bounds = dialog.getBoundingClientRect();
   check(bounds.left >= 0 && bounds.right <= page.documentElement.clientWidth,
-    "Wi-Fi dialog overflows the narrow viewport");
-  check(dialog.scrollWidth <= dialog.clientWidth, "Wi-Fi dialog content overflows horizontally");
+    "Wi-Fi section overflows the narrow viewport");
+  check(dialog.scrollWidth <= dialog.clientWidth, "Wi-Fi section content overflows horizontally");
+  page.querySelector("#wifi-scan").click();
+  await waitFor(() => page.querySelector("#wifi-scan-dialog").open, "scan dialog did not reopen");
   page.querySelector("#wifi-other").click();
-  check(network.getAttribute("aria-pressed") === "false", "manual entry did not clear network selection");
+  check(page.querySelector("#wifi-ssid").value === "browser-network", "manual entry discarded the selected network");
+  await waitFor(() => !page.querySelector("#wifi-connect").disabled, "scan did not release Wi-Fi controls");
   const ssid = page.querySelector("#wifi-ssid");
   ssid.value = "browser-check";
   ssid.dispatchEvent(new Event("input", { bubbles: true }));
   page.querySelector("#wifi-connect").click();
-  await waitFor(() => !dialog.open, "Wi-Fi test did not finish and close the dialog");
-  check(page.activeElement === page.querySelector("#wifi-configure"), "focus was not restored after a successful test");
+  await waitFor(() => page.querySelector("#wifi-status").textContent.includes("Connected to"),
+    "Wi-Fi test did not finish");
+  check(!dialog.hidden, "Wi-Fi settings disappeared after testing");
 
-  configureRadio(radio);
-  const cancel = new Event("cancel", { cancelable: true });
-  dialog.dispatchEvent(cancel);
-  await waitFor(() => page.querySelector("#wifi-status").textContent.includes("temporary failure"),
-    "failed cancellation was not reported");
-  check(cancel.defaultPrevented && dialog.open, "failed keyboard cancellation closed the dialog");
-  check(page.querySelector("#wifi-cancel").textContent === "Retry clearing test", "retry is not offered");
-  page.querySelector("#wifi-cancel").click();
-  await waitFor(() => !dialog.open, "cancellation retry did not close the dialog");
-  check(page.activeElement === page.querySelector("#wifi-configure"), "focus was not restored after cancellation retry");
+  assertWifiVisible(radio);
+  const state = dashboardWindow.sharedBrowserState;
+  const requests = state.wifiCancelRequests;
+  state.wifiCancelFailures = 1;
+  try {
+    page.querySelector("#wifi-cancel").click();
+    await waitFor(() => page.querySelector("#wifi-status").textContent.includes("temporary failure"),
+      "failed cancellation was not reported");
+    check(state.wifiCancelRequests === requests + 1, "failed cleanup was automatically retried");
+    check(!dialog.hidden, "failed cleanup hid Wi-Fi settings");
+    check(page.querySelector("#wifi-cancel").textContent === "Retry clearing test", "retry is not offered");
+    page.querySelector("#wifi-cancel").click();
+    await waitFor(() => page.querySelector("#wifi-status").textContent.includes("Wi-Fi test cleared"),
+      "cancellation retry did not clear the test");
+    check(state.wifiCancelRequests === requests + 2, "cleanup was not retried exactly once");
+    check(dialog.hidden, "cleanup did not collapse a Wi-Fi draft without saved credentials");
+  } finally {
+    state.wifiCancelFailures = 0;
+  }
 });
 
-await run("browser-only uncertainty is recoverable inside the Wi-Fi dialog without replay", async () => {
+await run("browser-only uncertainty is recoverable in the Wi-Fi section without replay", async () => {
   const state = dashboardWindow.sharedBrowserState;
   const el = id => page.querySelector(`#${id}`);
   const radio = el("settings-wifi");
-  configureRadio(radio);
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change", { bubbles: true }));
+  assertWifiVisible(radio);
   state.scanInvalid = true;
   const scans = state.wirelessScans;
+  const resyncs = state.resyncs;
   el("wifi-scan").click();
   await waitFor(() => !el("wifi-resync").hidden && !el("wifi-resync").disabled, "modal Re-sync was not offered");
-  check(el("wifi-dialog").open, "uncertain scan unexpectedly closed the dialog");
+  el("wifi-scan-close").click();
+  check(!el("wifi-panel").hidden, "uncertain scan unexpectedly closed the panel");
   check(el("reboot-control").disabled, "local uncertainty permits unrelated writes");
   check(!state.connected.command_outcome_uncertain, "scenario must have browser-only uncertainty");
   page.dispatchEvent(new Event("visibilitychange"));
@@ -340,11 +367,11 @@ await run("browser-only uncertainty is recoverable inside the Wi-Fi dialog witho
   check(el("status-message").textContent.includes("Re-sync"), "polling erased the recovery explanation");
   el("wifi-resync").click();
   await waitFor(() => !el("reboot-control").disabled, "explicit host confirmation did not clear local uncertainty");
-  check(state.resyncs === 1 && state.wirelessScans === scans + 1, "recovery replayed the scan");
-  check(el("wifi-dialog").open && el("wifi-resync").hidden, "recovery lost modal ownership");
+  check(state.resyncs === resyncs + 1 && state.wirelessScans === scans + 1, "recovery replayed the scan");
+  check(!el("wifi-panel").hidden && el("wifi-resync").hidden, "recovery lost configuration ownership");
   state.scanInvalid = false;
   el("wifi-cancel").click();
-  await waitFor(() => !el("wifi-dialog").open, "recovered dialog could not close");
+  await waitFor(() => el("wifi-status").textContent.includes("Wi-Fi test cleared"), "recovered test could not clear");
 });
 
 await run("failed terminal reboot result releases the reboot gate without automatic retry", async () => {
@@ -400,11 +427,11 @@ await run("testing another Wi-Fi network survives candidate polls and saves once
   let previousCandidate;
   for (const ssid of ["different-browser-network", "replacement-browser-network"]) {
     const radio = el("settings-wifi");
-    configureRadio(radio);
+    assertWifiVisible(radio);
     el("wifi-ssid").value = ssid;
     el("wifi-ssid").dispatchEvent(new Event("input", { bubbles: true }));
     el("wifi-connect").click();
-    await waitFor(() => !el("wifi-dialog").open && el("wireless-summary").textContent.includes(ssid),
+    await waitFor(() => el("wireless-summary").textContent.includes(ssid),
       "network testing did not complete");
     if (!previousCandidate) {
       const summary = el("wireless-summary");
@@ -468,7 +495,7 @@ await run("malformed status preserves a radio draft and cannot manufacture unkno
   refresh();
   await waitFor(() => !el("reboot-control").disabled, "connected status did not restore commands");
   const radio = el("settings-ble");
-  radio.value = "1";
+  radio.checked = true;
   radio.dispatchEvent(new Event("change", { bubbles: true }));
   state.rebootUncertain = true;
   el("reboot-control").click();
@@ -478,11 +505,11 @@ await run("malformed status preserves a radio draft and cannot manufacture unkno
   refresh();
   await waitFor(() => el("status-message").textContent.includes("Status unavailable: Invalid status"),
     "malformed status was silently rendered as disconnected");
-  check(radio.value === "1", "invalid status erased the radio draft");
+  check(radio.checked, "invalid status erased the radio draft");
   state.malformedStatus = null;
   refresh();
   await waitFor(() => !el("status-message").textContent.includes("Invalid status"), "valid status did not recover");
-  check(el("reboot-control").disabled && !el("command-resync").hidden && radio.value === "1",
+  check(el("reboot-control").disabled && !el("command-resync").hidden && radio.checked,
     "invalid status manufactured a disconnect or discarded uncertainty");
   state.rebootUncertain = false;
   state.connected.connected = false;
@@ -509,17 +536,17 @@ await run("wireless polls refresh clean settings and preserve conflicting drafts
   state.connected.board_configuration.radios = 0;
   state.connected.wireless.wifi_enabled = false;
   refresh();
-  await waitFor(() => el("settings-wifi").value === "0", "clean form kept an obsolete Wi-Fi setting");
+  await waitFor(() => el("settings-wifi").checked === false, "clean form kept an obsolete Wi-Fi setting");
   check(el("settings-save").disabled, "baseline synchronization created a spurious draft");
   const radio = el("settings-ble");
-  radio.value = "1";
+  radio.checked = true;
   radio.dispatchEvent(new Event("change", { bubbles: true }));
   state.connected.wireless.ssid = "changed";
   state.connected.wireless.ssid_hex = "6368616e676564";
   refresh();
   await waitFor(() => el("wireless-summary").textContent.includes("configuration changed"),
     "changed authoritative settings did not expose a draft conflict");
-  check(radio.value === "1", "polling overwrote the local radio draft");
+  check(radio.checked, "polling overwrote the local radio draft");
   check(el("settings-save").disabled && el("wireless-summary").textContent.includes("Discard wireless edits"),
     "conflicting draft can be saved without explicit recovery");
 });
@@ -539,11 +566,11 @@ await run("another client's same-SSID test cannot replace the pair acknowledged 
   refresh();
   await waitFor(() => !el("settings-wifi").disabled, "wireless baseline did not initialize");
   const radio = el("settings-wifi");
-  configureRadio(radio);
+  assertWifiVisible(radio);
   el("wifi-ssid").value = "shared";
   el("wifi-ssid").dispatchEvent(new Event("input", { bubbles: true }));
   el("wifi-connect").click();
-  await waitFor(() => !el("wifi-dialog").open && !el("settings-save").disabled, "test did not finish");
+  await waitFor(() => !el("settings-save").disabled, "test did not finish");
   const original = dashboardWindow.fetch;
   const cached = structuredClone(state.connected);
   const acknowledgedId = state.testId;
@@ -566,9 +593,11 @@ await run("another client's same-SSID test cannot replace the pair acknowledged 
     "replacement observation did not produce recoverable feedback");
   check(el("settings-save").disabled && !el("wireless-summary").textContent.includes("Reload"),
     "replacement caused a permanent conflict or allowed Save");
-  configureRadio(radio);
+  assertWifiVisible(radio);
+  const cancellations = state.wifiCancelRequests;
   el("wifi-cancel").click();
-  await waitFor(() => !el("wifi-dialog").open, "replacement cleanup did not complete");
+  await waitFor(() => el("wifi-status").textContent.includes("Wi-Fi test cleared"), "replacement cleanup did not complete");
+  check(state.wifiCancelRequests === cancellations + 1, "replacement cleanup was retried unexpectedly");
 });
 
 await run("foreign staged credentials require cleanup and never join an unrelated Bluetooth save", async () => {
@@ -587,27 +616,28 @@ await run("foreign staged credentials require cleanup and never join an unrelate
   refresh();
   await waitFor(() => !el("settings-wifi").disabled, "wireless baseline did not initialize");
   const ble = el("settings-ble");
-  ble.value = "1";
+  ble.checked = true;
   ble.dispatchEvent(new Event("change", { bubbles: true }));
+  el("ble-generate").click();
   Object.assign(state.connected.wireless, { ssid: "foreign", ssid_hex: "666f726569676e",
     ssid_staged: true, password_staged: true, pair_tested: true, test_generation: 9 });
   refresh();
   await waitFor(() => el("wireless-summary").textContent.includes("another client staged"),
     "foreign staging was not distinguished from saved configuration");
-  check(el("settings-save").disabled && ble.value === "1",
+  check(el("settings-save").disabled && ble.checked,
     "foreign staging enabled Save or discarded the local radio draft");
   const wifi = el("settings-wifi");
-  configureRadio(wifi);
+  assertWifiVisible(wifi);
   check(el("wifi-ssid").value !== "foreign", "foreign SSID became the saved baseline");
   el("wifi-cancel").click();
-  await waitFor(() => !el("wifi-dialog").open, "foreign staging cleanup did not complete");
+  await waitFor(() => el("wifi-status").textContent.includes("Wi-Fi test cleared"), "foreign staging cleanup did not complete");
   refresh();
   await waitFor(() => !el("settings-save").disabled, "cleanup did not release the unrelated radio save");
-  const saves = state.settingsRequests.length;
+  const saves = state.wirelessRequests.length;
   el("settings-save").click();
   el("confirm-configuration").click();
   await waitFor(() => el("settings-note").textContent.includes("Settings saved"), "radio-only save failed");
-  check(state.settingsRequests.length === saves + 1 && (state.settingsRequests.at(-1).radios & 2),
+  check(state.wirelessRequests.length === saves + 1 && (state.wirelessRequests.at(-1).board.radios & 2),
     "cleanup discarded the Bluetooth radio change");
 });
 
@@ -638,7 +668,7 @@ await run("remote radio updates do not manufacture a credential edit", async () 
     state.connected.board_configuration.radios = 3;
     Object.assign(state.connected.wireless, { ble_enabled: true, ble_key_configured: true });
     refresh();
-    await waitFor(() => el("settings-ble").value === "1", "untouched Bluetooth control stayed frozen");
+    await waitFor(() => el("settings-ble").checked === true, "untouched Bluetooth control stayed frozen");
     const reads = state.statusReads;
     refresh();
     await waitFor(() => state.statusReads > reads, "second baseline observation was not accepted");
@@ -663,7 +693,7 @@ await run("forced radio-disable events cannot bypass readiness; recovery explici
   const { state, el, refresh } = await radioBaseline(true);
   const saves = state.settingsRequests.length;
   const credentials = state.wirelessRequests.length;
-  el("settings-wifi").value = "0";
+  el("settings-wifi").checked = false;
   for (const type of ["input", "change"])
     el("settings-wifi").dispatchEvent(new Event(type, { bubbles: true }));
   el("configuration-dialog").showModal();
@@ -675,7 +705,7 @@ await run("forced radio-disable events cannot bypass readiness; recovery explici
   state.connected.wireless_error = null;
   refresh();
   await waitFor(() => !el("settings-save").disabled, "fresh wireless status did not release explicit radio intent");
-  check(el("settings-wifi").value === "0", "baseline recovery overwrote the explicit disable");
+  check(el("settings-wifi").checked === false, "baseline recovery overwrote the explicit disable");
   el("settings-save").click();
   check(el("configuration-dialog-wireless").textContent.includes("Wi-Fi credentials: erase saved credentials"),
     "confirmation did not explain erasure");

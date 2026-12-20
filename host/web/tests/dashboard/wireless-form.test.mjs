@@ -11,8 +11,9 @@ function formFixture(context, overrides = {}) {
   const previous = globalThis.document;
   const fixture = domFixture();
   const el = id => fixture.el(`#${id}`);
-  el("settings-wifi").value = "1";
-  el("settings-ble").value = "0";
+  el("wifi-panel").hidden = true;
+  el("settings-wifi").checked = true;
+  el("settings-ble").checked = false;
   globalThis.document = fixture.document;
   const form = bindWirelessForm({
     ready: () => true, supported: () => true,
@@ -38,29 +39,89 @@ test("Wi-Fi-only boards retain temporary scans while hiding Bluetooth provisioni
   assert.equal(el("wifi-settings").hidden, false);
   assert.equal(el("ble-settings").hidden, true);
   assert.match(el("wireless-summary").textContent, /temporary/);
-  await el("wifi-configure").fire("click");
   await el("wifi-scan").fire("click");
   assert.equal(scans, 1);
 });
 
-test("Configure opens radio dialogs without changing saved or drafted radio choices", async context => {
+test("radio sections follow checkboxes without losing untested drafts", async context => {
+  let scans = 0, tests = 0;
+  const { form, el } = formFixture(context, {
+    scan: async () => { scans++; return []; },
+    test: async () => { tests++; return {}; },
+  });
+  form.initialize({ ssid: "", wifi_enabled: false, ble_enabled: false, ble_key_configured: false });
+  assert.equal(el("wifi-panel").hidden, true);
+  assert.equal(el("wifi-scan").hidden, true);
+  assert.equal(el("wifi-connect").hidden, true);
+  assert.equal(el("wifi-cancel").hidden, true);
+  assert.equal(el("ble-key-panel").hidden, true);
+  await el("wifi-scan").fire("click");
+  await el("wifi-connect").fire("click");
+  assert.equal(scans, 0);
+  assert.equal(tests, 0);
+
+  el("settings-wifi").checked = true;
+  await el("settings-wifi").fire("change");
+  el("wifi-ssid").value = "draft";
+  await el("wifi-ssid").fire("input");
+  el("wifi-password").value = "draft-password";
+  await el("wifi-password").fire("input");
+  el("settings-wifi").checked = false;
+  await el("settings-wifi").fire("change");
+  assert.equal(el("wifi-panel").hidden, true);
+  el("settings-wifi").checked = true;
+  await el("settings-wifi").fire("change");
+  assert.equal(el("wifi-panel").hidden, false);
+  assert.equal(el("wifi-ssid").value, "draft");
+  assert.equal(el("wifi-password").value, "draft-password");
+
+  el("settings-ble").checked = true;
+  await el("settings-ble").fire("change");
+  await el("ble-generate").fire("click");
+  const key = el("ble-key").value;
+  el("settings-ble").checked = false;
+  await el("settings-ble").fire("change");
+  assert.equal(el("ble-key-panel").hidden, true);
+  el("settings-ble").checked = true;
+  await el("settings-ble").fire("change");
+  assert.equal(el("ble-key-panel").hidden, false);
+  assert.equal(el("ble-key").value, key);
+});
+
+test("disabling a tested Wi-Fi draft keeps cleanup visible until a failed cancellation is retried", async context => {
+  const pending = deferred();
+  const { el } = formFixture(context, { cancelTest: () => pending.promise });
+  await el("wifi-connect").fire("click");
+  el("settings-wifi").checked = false;
+  await el("settings-wifi").fire("change");
+  assert.equal(el("wifi-panel").hidden, true);
+  assert.equal(el("wifi-scan").hidden, true);
+  assert.equal(el("wifi-cancel").hidden, false);
+  assert.equal(el("wifi-cancel").disabled, true);
+  pending.reject(new Error("cleanup failed"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(el("settings-wifi").checked, true);
+  assert.equal(el("wifi-cancel").hidden, false);
+  assert.equal(el("wifi-cancel").disabled, false);
+  assert.match(el("wireless-summary").textContent, /cleanup failed/);
+});
+
+test("inline Wi-Fi settings preserve saved and drafted radio choices", async context => {
   let changes = 0;
   const { form, el } = formFixture(context, { changed: () => { changes++; } });
   form.initialize({ ssid: "saved", wifi_enabled: true, ble_enabled: false, ble_key_configured: true });
-  for (const [radio, saved, drafted] of [["wifi", "1", "0"]]) {
+  for (const [radio, saved, drafted] of [["wifi", true, false]]) {
     const select = el(`settings-${radio}`);
-    await el(`${radio}-configure`).fire("click");
-    assert.equal(el(`${radio}-dialog`).open, true);
-    assert.equal(select.value, saved);
+    assert.equal(el("wifi-panel").hidden, false);
+    assert.equal(select.checked, saved);
     assert.equal(form.dirty(), false);
     assert.equal(changes, 0);
-    el(`${radio}-dialog`).close();
-    select.value = drafted;
+    select.checked = drafted;
     await select.fire("change");
     const request = form.request();
     const previousChanges = changes;
-    await el(`${radio}-configure`).fire("click");
-    assert.equal(select.value, drafted);
+    form.update();
+    assert.equal(select.checked, drafted);
     assert.deepEqual(form.request(), request);
     assert.equal(changes, previousChanges);
     form.reset();
@@ -69,32 +130,30 @@ test("Configure opens radio dialogs without changing saved or drafted radio choi
   }
 });
 
-test("Configure respects readiness and disabled radio controls while restoring their value", async context => {
+test("inline Wi-Fi controls respect readiness and support without changing radio choices", async context => {
   let ready = true, supported = true;
   const { form, el } = formFixture(context, { ready: () => ready, supported: () => supported });
-  for (const gate of ["ready", "supported", "disabled"]) {
+  for (const gate of ["ready", "supported"]) {
     ready = gate !== "ready";
     supported = gate !== "supported";
     form.update();
     for (const radio of ["wifi"]) {
       const select = el(`settings-${radio}`);
-      el(`${radio}-configure`).disabled = gate === "disabled";
-      await el(`${radio}-configure`).fire("click");
-      assert.equal(el(`${radio}-dialog`).open, false);
-      assert.equal(select.value, radio === "wifi" ? "1" : "0");
+      assert.equal(el("wifi-panel").hidden, gate === "supported");
+      assert.equal(el("wifi-scan").disabled, true);
+      assert.equal(select.checked, radio === "wifi");
       assert.equal(form.dirty(), false);
     }
   }
 });
 
-test("open Wi-Fi dialog reports readiness failures without replacing its current status", async context => {
+test("inline Wi-Fi settings report readiness failures without replacing their current status", async context => {
   let ready = true;
   const { form, el } = formFixture(context, {
     ready: () => ready,
     readinessMessage: () => ready ? null : "Board status unavailable; Wi-Fi tests are disabled.",
   });
-  await el("wifi-configure").fire("click");
-  assert.equal(el("wifi-dialog").open, true);
+  assert.equal(el("wifi-panel").hidden, false);
   el("wifi-status").textContent = "Scanning for nearby networks…";
   ready = false;
   form.update();
@@ -108,24 +167,80 @@ test("open Wi-Fi dialog reports readiness failures without replacing its current
   assert.equal(el("wifi-readiness").textContent, "");
 });
 
-test("Wi-Fi needs a tested network; Bluetooth needs no key", async context => {
+test("inline Wi-Fi status follows edits and resets between boards", async context => {
+  const { form, el } = formFixture(context);
+  await el("wifi-connect").fire("click");
+  assert.match(el("wifi-status").textContent, /Connected to/);
+  el("wifi-password").value = "changed";
+  await el("wifi-password").fire("input");
+  assert.match(el("wifi-status").textContent, /Test the connection before saving/);
+  el("wifi-password-label").hidden = true;
+  el("wifi-progress").hidden = false;
+  form.reset();
+  form.update();
+  assert.equal(el("wifi-ssid").disabled, true, "wait for the next board's wireless baseline before accepting edits");
+  form.initialize({ ssid: "", wifi_enabled: false, ble_enabled: false, ble_key_configured: false });
+  assert.equal(el("wifi-status").textContent, "");
+  assert.equal(el("wifi-password").value, "");
+  assert.equal(el("wifi-password-label").hidden, false);
+  assert.equal(el("wifi-progress").hidden, true);
+  assert.equal(el("wifi-ssid").disabled, true);
+});
+
+test("Wi-Fi needs a tested network and Bluetooth needs a generated key", async context => {
   const { form, el } = formFixture(context);
   form.initialize({ ssid: "", wifi_enabled: false, ble_enabled: false,
     ble_key_configured: false, tcp_cli_enabled: false });
   for (const [radio, reason] of [["wifi", /test.*network/i]]) {
-    el(`settings-${radio}`).value = "1";
+    el(`settings-${radio}`).checked = true;
     await el(`settings-${radio}`).fire("change");
     assert.match(form.saveBlockReason(), reason);
     assert.throws(() => form.request(), reason);
-    el(`settings-${radio}`).value = "0";
+    el(`settings-${radio}`).checked = false;
     await el(`settings-${radio}`).fire("change");
     assert.equal(form.saveBlockReason(), null);
   }
-  el("settings-ble").value = "1";
+  el("settings-ble").checked = true;
   await el("settings-ble").fire("change");
+  assert.match(form.saveBlockReason(), /Generate a Bluetooth key/);
+  await el("ble-generate").fire("click");
+  assert.match(el("ble-key").value, /^[0-9a-f]{64}$/);
   assert.equal(form.saveBlockReason(), null);
   assert.equal(form.request().ble_enabled, true);
-  assert.equal(Object.hasOwn(form.request(), "ble_key"), false);
+  assert.equal(form.request().ble_key, el("ble-key").value);
+});
+
+test("Bluetooth key generation, copy and reset never replace a saved key implicitly", async context => {
+  const { form, el } = formFixture(context);
+  form.initialize({ ssid: "saved", wifi_enabled: true, ble_enabled: true, ble_key_configured: true });
+  assert.equal(form.credentialActions().ble, "preserve");
+  assert.equal(el("ble-key").value, "");
+  assert.equal(el("ble-copy").disabled, true);
+  await el("ble-generate").fire("click");
+  const key = el("ble-key").value;
+  assert.match(key, /^[0-9a-f]{64}$/);
+  assert.equal(form.credentialActions().ble, "replace");
+  assert.equal(form.request().ble_key, key);
+  assert.doesNotMatch(form.saveIdentity(), new RegExp(key));
+
+  const previous = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
+  let copied;
+  Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, value: {
+    writeText: async value => { copied = value; },
+  } });
+  context.after(() => {
+    if (previous) Object.defineProperty(globalThis.navigator, "clipboard", previous);
+    else delete globalThis.navigator.clipboard;
+  });
+  await el("ble-copy").fire("click");
+  assert.equal(copied, key);
+  assert.equal(el("ble-key-status").textContent, "Key copied.");
+  globalThis.navigator.clipboard.writeText = async () => { throw new Error("denied"); };
+  await el("ble-copy").fire("click");
+  assert.match(el("ble-key-status").textContent, /Select and copy/);
+  form.reset();
+  assert.equal(el("ble-key").value, "");
+  assert.equal(form.credentialActions().ble, "preserve");
 });
 
 test("test/clear/observe sequences preserve only enables backed by saved credentials and explicit disables",
@@ -137,11 +252,15 @@ test("test/clear/observe sequences preserve only enables backed by saved credent
         const baseline = { ssid: saved ? "saved" : "", wifi_enabled: saved, ble_enabled: false,
           ble_key_configured: false, tcp_cli_enabled: false };
         form.initialize(baseline);
+        if (!saved) {
+          el("settings-wifi").checked = true;
+          await el("settings-wifi").fire("change");
+        }
         el("wifi-ssid").value = "candidate";
         await el("wifi-ssid").fire("input");
         await el("wifi-connect").fire("click");
         if (disable) {
-          el("settings-wifi").value = "0";
+          el("settings-wifi").checked = false;
           await el("settings-wifi").fire("input");
           await el("settings-wifi").fire("change");
           await new Promise(resolve => setImmediate(resolve));
@@ -187,7 +306,7 @@ test("failed conflict cleanup preserves drafts and requires explicit retry befor
       assert.equal(form.conflicted(), true);
       assert.equal(await form.discardEdits(), false);
       assert.equal(form.conflicted(), true);
-      assert.equal(el("wifi-dialog").open, true);
+      assert.equal(el("wifi-panel").hidden, false);
       assert.throws(() => form.request(), /configuration changed/);
       refusing = false;
       if (uncertain) {
@@ -204,8 +323,8 @@ test("only explicit radio edits can erase credentials; DOM synchronization never
   const { form, el } = formFixture(context);
   form.initialize({ ssid: "saved", wifi_enabled: true, ble_enabled: true, ble_key_configured: true,
     tcp_cli_enabled: false });
-  el("settings-wifi").value = "0";
-  el("settings-ble").value = "0";
+  el("settings-wifi").checked = false;
+  el("settings-ble").checked = false;
   assert.deepEqual(form.credentialActions(), { wifi: "preserve", ble: "preserve" });
   assert.equal(form.dirty(), false);
   assert.equal(form.request().wifi_enabled, true);
@@ -213,12 +332,12 @@ test("only explicit radio edits can erase credentials; DOM synchronization never
   for (const radio of ["wifi", "ble"]) {
     await el(`settings-${radio}`).fire("change");
     assert.equal(form.radioEdited(radio), true);
-    assert.equal(form.credentialActions()[radio], radio === "wifi" ? "erase" : "preserve");
+    assert.equal(form.credentialActions()[radio], "erase");
   }
   assert.deepEqual(form.request(), { wifi_enabled: false, ble_enabled: false,
-    ssid: "", password: "", confirm_reboot: true });
+    ssid: "", password: "", ble_key: "", confirm_reboot: true });
   for (const radio of ["wifi", "ble"]) {
-    el(`settings-${radio}`).value = "1";
+    el(`settings-${radio}`).checked = true;
     await el(`settings-${radio}`).fire("change");
     assert.equal(form.radioEdited(radio), false);
   }
@@ -245,14 +364,14 @@ test("native input then change disables a tested pair with one cleanup and prese
     cancelTest: () => { cancels++; return pending.promise; },
   });
   await el("wifi-connect").fire("click");
-  el("settings-wifi").value = "0";
+  el("settings-wifi").checked = false;
   await el("settings-wifi").fire("input");
   await el("settings-wifi").fire("change");
   assert.equal(cancels, 1);
   assert.equal(form.inFlight(), true);
   pending.resolve();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(el("settings-wifi").value, "0");
+  assert.equal(el("settings-wifi").checked, false);
   assert.equal(form.inFlight(), false);
   assert.equal(form.request().ssid, "");
   assert.equal(form.request().password, "");
@@ -293,14 +412,14 @@ test("reset fences wireless continuations, including errors", async context => {
         form.reset();
         form.initialize({ ssid: "saved", tcp_cli_enabled: false });
         el("wifi-status").textContent = "Current board";
-        el("wifi-dialog").showModal();
+        el("wifi-panel").hidden = false;
         if (succeeds) pending.resolve(operation === "scan" ? [{ ssid: "old", ssid_hex: "6f6c64" }]
           : { ipv4: "192.0.2.1", remaining_seconds: 600, test_generation: 1, test_id: "a".repeat(32) });
         else pending.reject(new Error("old board error"));
         await work;
         assert.equal(el("wifi-status").textContent, "Current board");
         assert.equal(el("wifi-networks").children.length, 0);
-        assert.equal(el("wifi-dialog").open, true);
+        assert.equal(el("wifi-panel").hidden, false);
         assert.equal(form.operationBusy(), false);
         assert.equal(form.saveBlockReason(), null);
       });
@@ -316,15 +435,15 @@ test("snapshot initialization preserves drafts and reset admits the next board",
   assert.equal(el("wifi-ssid").value, "edited network");
   assert.notEqual(form.saveBlockReason(), null);
   form.reset();
-  form.initialize({ ssid: "current board", tcp_cli_enabled: false });
+  form.initialize({ ssid: "current board", wifi_enabled: true, tcp_cli_enabled: false });
   assert.equal(el("wifi-ssid").value, "current board");
   assert.equal(form.saveBlockReason(), null);
   await el("wifi-connect").fire("click");
   const staged = form.request();
-  form.initialize({ ssid: "current board", tcp_cli_enabled: false, wifi_state: "connected" });
+  form.initialize({ ssid: "current board", wifi_enabled: true, tcp_cli_enabled: false, wifi_state: "connected" });
   assert.notEqual(form.saveBlockReason(), null, "an older saved-network observation cannot authorize a staged pair");
   assert.match(form.saveBlockReason(), /Waiting.*tested pair/);
-  form.initialize({ ssid: "current board", tcp_cli_enabled: false, test_generation: 1,
+  form.initialize({ ssid: "current board", wifi_enabled: true, tcp_cli_enabled: false, test_generation: 1,
     pair_tested: true, ssid_staged: true, password_staged: true });
   assert.deepEqual(form.request(), staged);
 });
@@ -358,7 +477,7 @@ test("configuration changes conflict with drafts without overwriting them or tre
           await el("wifi-ssid").fire("input");
         } else if (draft === "wifi-stage") await el("wifi-connect").fire("click");
         else {
-          el("settings-ble").value = "1";
+          el("settings-ble").checked = true;
           await el("settings-ble").fire("change");
         }
         const values = ["wifi-ssid", "wifi-password", "settings-ble"]
@@ -495,21 +614,23 @@ test("connection-test progress uses monotonic elapsed time despite wall-clock ch
   assert.equal(el("wifi-progress").hidden, true);
 });
 
-test("scanned network buttons expose raw-SSID selection and clear it for manual entry", async context => {
+test("scan dialog selects networks and manual entry preserves the selected draft", async context => {
   const { form, el } = formFixture(context, {
     scan: async () => [{ ssid: "one", ssid_hex: "6f6e65" }, { ssid: "two", ssid_hex: "74776f" }],
   });
   await el("wifi-scan").fire("click");
+  assert.equal(el("wifi-scan-dialog").open, true);
   const [one, two] = el("wifi-networks").children;
   await one.fire("click");
+  assert.equal(el("wifi-scan-dialog").open, false);
   assert.equal(one.attributes["aria-pressed"], "true");
   assert.equal(two.attributes["aria-pressed"], "false");
   await two.fire("click");
   assert.equal(one.attributes["aria-pressed"], "false");
   assert.equal(two.attributes["aria-pressed"], "true");
   await el("wifi-other").fire("click");
-  assert.equal(two.attributes["aria-pressed"], "false");
-  assert.equal(el("wifi-ssid").value, "");
+  assert.equal(el("wifi-ssid").value, "two");
+  assert.equal(el("wifi-password-label").hidden, false);
   assert.notEqual(form.saveBlockReason(), null);
 });
 
@@ -526,10 +647,10 @@ test("Bluetooth status is independent of legacy keys; unavailable reports stay d
   } };
   try {
     renderWirelessStatus(snapshot);
-    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (off)");
+    assert.equal(elements.get("#ble-state").textContent, "Off");
     assert.doesNotMatch(elements.get("#wifi-state").textContent, /key/);
     renderWirelessStatus({ ...snapshot, wireless: { ...snapshot.wireless, ble_key_configured: true } });
-    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (off)");
+    assert.equal(elements.get("#ble-state").textContent, "Off");
     renderWirelessStatus({ ...snapshot, connected: false });
     assert.equal(elements.get("#wifi-state").textContent, "--");
     renderWirelessStatus({ ...snapshot, wireless_error: "Read failed" });
@@ -561,8 +682,8 @@ test("radio choices follow credentials and expired test credentials block saving
     ble_key_configured: false };
   let supported = true, ready = true;
   try {
-    el("settings-wifi").value = "1";
-    el("settings-ble").value = "0";
+    el("settings-wifi").checked = true;
+    el("settings-ble").checked = false;
     const form = bindWirelessForm({ ready: () => ready, supported: () => supported,
       test: async () => ({ ipv4: "192.168.1.2", remaining_seconds: 600, test_generation: 1, test_id: "a".repeat(32) }),
       cancelTest: async () => {} });
@@ -573,7 +694,7 @@ test("radio choices follow credentials and expired test credentials block saving
     const bleOn = () => el("settings-ble").options.find(option => option.value === "1");
     assert.equal(Boolean(bleOn().disabled), false, "Bluetooth does not need a key");
     assert.equal(Object.hasOwn(form.request(), "tcp_cli_auth_required"), false);
-    el("settings-ble").value = "0";
+    el("settings-ble").checked = false;
     form.update();
     ready = false;
     form.update();
@@ -612,7 +733,7 @@ test("radio choices follow credentials and expired test credentials block saving
     assert.notEqual(form.saveBlockReason(), null);
     assert.throws(() => form.request(), /expired/);
     assert.match(el("wireless-summary").textContent, /expired/);
-    el("settings-wifi").value = "0";
+    el("settings-wifi").checked = false;
     el("settings-wifi").handlers.change();
     await new Promise(resolve => setImmediate(resolve));
     form.update();
@@ -627,7 +748,7 @@ test("radio choices follow credentials and expired test credentials block saving
     form.update();
     supported = false;
     form.update();
-    assert.equal(el("wifi-configure").disabled, true, "non-wireless boards lock wireless configuration");
+    assert.equal(el("wifi-panel").hidden, true, "non-wireless boards hide wireless configuration");
   } finally {
     globalThis.document = previous;
     if (previousCrypto) Object.defineProperty(globalThis, "crypto", previousCrypto);
@@ -645,7 +766,7 @@ test("scanned opaque SSIDs retain their bytes through testing and saving; manual
     addEventListener(event, callback) { this.handlers[event] = callback; },
     replaceChildren(...children) { this.children = children; },
     append(...children) { this.children.push(...children); },
-    showModal() { this.open = true; }, close() { this.open = false; },
+    showModal() { this.open = true; }, close() { this.open = false; }, focus() {},
   });
   const el = id => {
     if (!elements.has(id)) elements.set(id, node());
@@ -655,8 +776,8 @@ test("scanned opaque SSIDs retain their bytes through testing and saving; manual
   const requests = [];
   let form;
   try {
-    el("settings-wifi").value = "1";
-    el("settings-ble").value = "0";
+    el("settings-wifi").checked = true;
+    el("settings-ble").checked = false;
     form = bindWirelessForm({
       ready: () => true, supported: () => true,
       scan: async () => [{ ssid: "\\xFF\\x00", ssid_hex: "ff00", rssi: -30, secured: false }],
@@ -667,7 +788,7 @@ test("scanned opaque SSIDs retain their bytes through testing and saving; manual
       },
       cancelTest: async () => {},
     });
-    form.initialize({ ssid: "saved", ssid_hex: "7361766564", tcp_cli_enabled: false });
+    form.initialize({ ssid: "saved", ssid_hex: "7361766564", wifi_enabled: true, tcp_cli_enabled: false });
     await el("wifi-scan").handlers.click();
     el("wifi-networks").children[0].handlers.click();
     await el("wifi-connect").handlers.click();
@@ -728,14 +849,14 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
     el("wifi-ssid").value = "tested-network";
     el("wifi-ssid").handlers.input();
     await el("wifi-connect").handlers.click();
-    el("wifi-dialog").showModal();
+    el("wifi-panel").hidden = false;
     await el("wifi-cancel").handlers.click();
 
     assert.equal(cancelCalls, 1);
-    assert.equal(el("wifi-dialog").open, true, "keep the dialog open when cleanup fails");
+    assert.equal(el("wifi-panel").hidden, false, "keep the panel open when cleanup fails");
     assert.equal(el("wifi-cancel").textContent, "Retry clearing test");
     assert.match(el("wifi-status").textContent, /device is busy/);
-    assert.match(el("wireless-summary").textContent, /Open Wi-Fi settings to retry/);
+    assert.match(el("wireless-summary").textContent, /Retry clearing test/);
     assert.notEqual(form.saveBlockReason(), null);
     assert.equal(form.operationBusy(), true, "board selection stays locked until temporary credentials are cleared");
     assert.equal(el("wifi-connect").disabled, true, "block another wireless operation until cleanup succeeds");
@@ -744,7 +865,7 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
     cancelFailure = "";
     await el("wifi-cancel").handlers.click();
     assert.equal(cancelCalls, 2);
-    assert.equal(el("wifi-dialog").open, false);
+    assert.equal(el("wifi-panel").hidden, false);
     assert.equal(form.saveBlockReason(), null);
     assert.equal(Object.hasOwn(form.request(), "use_tested_wifi"), false);
     assert.equal(el("wireless-summary").hidden, true);
@@ -753,21 +874,21 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
     el("wifi-ssid").value = "failed-network";
     el("wifi-ssid").handlers.input();
     await el("wifi-connect").handlers.click();
-    el("wifi-dialog").showModal();
+    el("wifi-panel").hidden = false;
     await el("wifi-cancel").handlers.click();
     assert.equal(cancelCalls, 3, "failed tests still leave candidates that require explicit discard");
-    assert.equal(el("wifi-dialog").open, false);
+    assert.equal(el("wifi-panel").hidden, false);
 
     testFailure = false;
     el("wifi-ssid").value = "second-network";
     el("wifi-ssid").handlers.input();
     await el("wifi-connect").handlers.click();
-    el("wifi-dialog").showModal();
+    el("wifi-panel").hidden = false;
     cancelFailure = "timeout";
     await el("wifi-cancel").handlers.click();
     assert.equal(form.operationBusy(), true, "unknown cleanup outcomes keep board operations locked");
     assert.match(el("wireless-summary").textContent, /Use Re-sync.*reconnect the board and reload the dashboard/);
-    assert.equal(el("wifi-dialog").open, true);
+    assert.equal(el("wifi-panel").hidden, false);
     form.reset();
   } finally {
     globalThis.document = previous;

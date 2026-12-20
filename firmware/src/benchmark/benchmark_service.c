@@ -9,7 +9,7 @@ static K_MUTEX_DEFINE(benchmark_lock);
 static bool active;
 static bool cancelled;
 
-static void run(void *context)
+static void run(void *context, bool cancelled_before_start)
 {
 	uint32_t size_mib;
 
@@ -18,6 +18,19 @@ static void run(void *context)
 	k_mutex_lock(&benchmark_lock, K_FOREVER);
 	size_mib = benchmark.target_bytes / (1024u * 1024u);
 	k_mutex_unlock(&benchmark_lock);
+	if (cancelled_before_start) {
+		zf_benchmark_t status = {
+			.state = ZF_BENCHMARK_FAILED,
+			.target_bytes = size_mib * 1024u * 1024u,
+			.error = ZF_BENCHMARK_ERROR_CARD,
+		};
+
+		(void)zf_benchmark_service_publish(&status);
+		k_mutex_lock(&benchmark_lock, K_FOREVER);
+		active = false;
+		k_mutex_unlock(&benchmark_lock);
+		return;
+	}
 	zf_benchmark_media_reset();
 	zf_benchmark_engine_run(size_mib);
 	k_mutex_lock(&benchmark_lock, K_FOREVER);

@@ -176,8 +176,8 @@ export class Polling {
     this.receipts = new ReportReceipts(session.timers, () => session.now(), () => session.state.wireless);
     this.pollTimer = null;
     this.wirelessPollTimer = null;
-    /** Clock value of the last Feature 12 poll. */
-    this.wirelessLastRead = 0;
+    /** @type {number | null} Clock value of the last Feature 12 poll, or null before the first read. */
+    this.wirelessLastRead = null;
     this.wirelessReading = false;
     /** SSID hex of the last snapshot showing the saved (not staged) network; used to detect a changed SSID. */
     this.savedSsidHex = null;
@@ -291,7 +291,8 @@ export class Polling {
     if (!this.enabled || s.disposed || !s.state.connected || !hardware || !(hardware.capabilities & CAP.WIRELESS))
       return;
     if (this.wirelessReading) return;
-    const delay = this.wirelessLastRead + wirelessPollIntervalMs(s.state.wireless) - s.now();
+    const delay = this.wirelessLastRead === null ? 0
+      : this.wirelessLastRead + wirelessPollIntervalMs(s.state.wireless) - s.now();
     if (delay <= 0 && !s.state.busy && !s.state.reboot_pending && !s.state.pending_request
       && !s.state.wireless_busy) {
       void this.readWirelessNow();
@@ -363,7 +364,7 @@ export class Polling {
     timers.clearTimeout(this.wirelessPollTimer);
     this.pollTimer = null;
     this.wirelessPollTimer = null;
-    this.wirelessLastRead = 0;
+    this.wirelessLastRead = null;
     this.savedSsidHex = null;
     this.receipts.clear();
   }

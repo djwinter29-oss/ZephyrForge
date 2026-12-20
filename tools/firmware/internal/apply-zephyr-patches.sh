@@ -9,7 +9,7 @@ expected="$(python -m west list zephyr -f '{abspath}')"
 	exit 1
 }
 [[ "$(git -C "$zephyr" rev-parse HEAD)" == 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 ]] || {
-	printf 'Error: ZephyrForge SD patches require Zephyr v4.5.0.\n' >&2
+	printf 'Error: ZephyrForge patches require Zephyr v4.5.0.\n' >&2
 	exit 1
 }
 for patch in "$root"/patches/zephyr/v4.5.0/*.patch; do

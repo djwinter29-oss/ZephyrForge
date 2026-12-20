@@ -1,0 +1,33 @@
+diff --git a/drivers/wifi/infineon/airoc_wifi.c b/drivers/wifi/infineon/airoc_wifi.c
+--- a/drivers/wifi/infineon/airoc_wifi.c
++++ b/drivers/wifi/infineon/airoc_wifi.c
+@@ -337,7 +337,7 @@ static void parse_scan_result
+ {
+ 	if (p_whd_result->SSID.length != 0) {
+ 		p_zy_result->ssid_length = p_whd_result->SSID.length;
+-		strncpy(p_zy_result->ssid, p_whd_result->SSID.value, p_whd_result->SSID.length);
++		memcpy(p_zy_result->ssid, p_whd_result->SSID.value, p_whd_result->SSID.length);
+ 		p_zy_result->channel = p_whd_result->channel;
+ 		p_zy_result->band = convert_whd_band_to_zephyr(p_whd_result->band);
+ 		p_zy_result->security = convert_whd_security_to_zephyr(p_whd_result->security);
+@@ -354,7 +354,7 @@ static void scan_callback(whd_scan_result_t **result_ptr, void *user_data, whd_s
+ 	struct wifi_scan_result zephyr_scan_result = {0};
+ 
+ 	if (status == WHD_SCAN_COMPLETED_SUCCESSFULLY || status == WHD_SCAN_ABORTED) {
+-		data->scan_rslt_cb(data->iface, 0, NULL);
++		data->scan_rslt_cb(data->iface, status == WHD_SCAN_ABORTED ? -ECANCELED : 0, NULL);
+ 		data->scan_rslt_cb = NULL;
+ 		/* NOTE: It is complete of scan packet, do not need to clean result_ptr,
+ 		 * WHD will release result_ptr buffer
+diff --git a/drivers/wifi/esp32/src/esp_wifi_drv.c b/drivers/wifi/esp32/src/esp_wifi_drv.c
+--- a/drivers/wifi/esp32/src/esp_wifi_drv.c
++++ b/drivers/wifi/esp32/src/esp_wifi_drv.c
+@@ -574,7 +574,7 @@ static void scan_done_handler(const wifi_event_sta_scan_done_t *evt)
+ 	esp_wifi_clear_ap_list();
+ 
+ 	/* Report end of scan; the internal-scan case already returned above. */
+-	esp32_data.scan_cb(esp32_data.scan_iface, evt->status != 0 ? -EIO : 0, NULL);
++	esp32_data.scan_cb(esp32_data.scan_iface, evt->status != 0 || ret != ESP_FAIL ? -EIO : 0, NULL);
+ 	esp32_data.scan_cb = NULL;
+ }
+ 

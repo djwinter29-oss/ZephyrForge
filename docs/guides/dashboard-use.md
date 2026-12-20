@@ -36,15 +36,16 @@ The Python/.NET checkout wrappers check permissions before starting.
 
 | Area | What it shows |
 | --- | --- |
-| Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot radio switches, plus reset cause |
+| Device information | Product, serial, firmware, system clock, and module memory; opens next-boot radio settings |
 | Pin configuration | Management UART, storage, and card-detect allocation |
-| Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
-| Storage | Card identity, capacity, filesystem, ownership, and available actions |
+| Live diagnostics | Uptime, core load, temperature, and wireless state |
+| Storage | Card identity, bus speed, capacity, filesystem, ownership, and available actions |
 
-Hover or focus Product for board/MCU details, or Module memory for SRAM/PSRAM reservations
-and flash capacity. An invalid settings record or flash read failure means the board started with defaults;
-inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
+Hover or focus Product for board/MCU details, Module memory for SRAM/PSRAM reservations and flash capacity,
+or System clock for reset cause. Hover or focus the card Manufacturer for product
+details. An invalid settings record or flash read failure means the board
+started with defaults; inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before
+saving or rebooting.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap
 usage. Flash capacity is physical capacity, not free space.
 
@@ -57,14 +58,18 @@ shows the age of the last successful status fetch.
 
 The storage clock is the value reported by firmware, not a throughput measurement. The SD profile stays Standard;
 select SDMMC, SPI, or no storage when [building the image](../development/firmware-build.md).
+For an active ESP32-S3, the dashboards show the expected default Bluetooth name derived from its serial, or **Disabled**
+when Bluetooth is disabled. The shared dashboard's board selector and Direct's USB button use the same short ID when
+available, even when Bluetooth is disabled. The selector adds full identifiers when short IDs collide. The actual
+Bluetooth name is not reported over USB and may differ, for example if the firmware uses a custom prefix.
 
 ## Make changes
 
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** **Save&Reboot** (inside the Python/.NET **Configure Board** dialog) confirms changes, saves, and schedules a reboot. See
-  [radio settings and credential deletion](wireless.md#save-settings).
+- **Save settings:** Open **Device information**, then use **Save&Reboot** to confirm changes, save,
+  and schedule a reboot. See [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
 - **Provision wireless:** follow [wireless setup](wireless.md).
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.

@@ -3,6 +3,7 @@
 
 // @ts-check
 import { testedWireless } from "./api.mjs";
+import { defaultBoardName } from "./identity.mjs";
 import {
   editWirelessRadio, wirelessCredentialActions, wirelessDirty, wirelessPairBytes, wirelessRadioEdited,
   wirelessRadioOn, wirelessSaveBlockReason, wirelessSaveIdentity, wirelessSaveRequest, wirelessSelectedRadios,
@@ -22,11 +23,11 @@ import {
  */
 
 /**
- * Show live radio state: Wi-Fi as "SSID (IP)" when connected or "SSID (state)" otherwise; Bluetooth as
- * "ZephyrForge-<USB serial> (state)". Either shows Disabled when switched off or unconfigured.
+ * Show live radio state: Wi-Fi as "SSID (IP)" when connected or "SSID (state)" otherwise;
+ * Bluetooth as its expected default name when active. Either shows Disabled when switched off or unconfigured.
  * @param {{wireless?: WirelessStatus | null, connected?: boolean, wireless_error?: string | null,
  * wireless_cleanup_required?: boolean, hardware?: {capabilities?: number,
- * serial_number?: string} | null}} snapshot
+ * serial_number?: string, board_model?: string | number} | null}} snapshot
  */
 export function renderWirelessStatus(snapshot) {
   const wireless = snapshot.wireless;
@@ -44,16 +45,20 @@ export function renderWirelessStatus(snapshot) {
     : `${wireless.ssid} (${wireless.wifi_state === "connected" ? wireless.ipv4
       : wireless.wifi_state === "connecting" ? "connecting" : "disconnected"})`;
   render("wifi", wifiText);
-  render("ble", () => {
-    if (!wireless?.ble_enabled) return "Disabled";
-    const name = snapshot.hardware?.serial_number ? `ZephyrForge-${snapshot.hardware.serial_number}` : "ZephyrForge";
-    const state = wireless.ble_state === "connected" ? "connected"
-      : wireless.ble_state === "advertising" ? "advertising" : "off";
-    return `${name} (${state})`;
-  });
+  const serial = snapshot.hardware?.serial_number;
+  const model = snapshot.hardware?.board_model;
+  const active = wireless?.ble_state === "advertising" || wireless?.ble_state === "connected";
+  const showDefaultName = !unavailable && wireless?.ble_enabled && active
+    && (model === 1 || model === "ESP32-S3-DevKitC-1");
+  const expectedName = showDefaultName ? defaultBoardName(serial) : null;
+  render("ble", () => !wireless?.ble_enabled ? "Disabled" : !active ? "Off" : expectedName ?? "--");
+  const bleStatus = /** @type {HTMLElement} */ (document.querySelector("#ble-state"));
+  const nameDescription = "Expected default Bluetooth name; the actual name is not reported over USB.";
+  if (expectedName) bleStatus.title = nameDescription;
+  bleStatus.ariaLabel = expectedName ? `${expectedName}. ${nameDescription}` : null;
 }
 
-/** Bind the staged Wi-Fi/Bluetooth dialogs to one atomic boot configuration save.
+/** Bind staged Wi-Fi/Bluetooth edits to one boot configuration save.
  * @param {{scan: () => Promise<import("./api.mjs").WirelessNetwork[]>,
  * test: (settings: WifiPair & {password: string}, progress: (phase: string) => void) =>
  * Promise<ReturnType<typeof testedWireless>>, cancelTest: () => Promise<unknown>,
@@ -75,10 +80,9 @@ export function bindWirelessForm({
     return /** @type {HTMLInputElement} */ (el(id));
   };
   /** @param {string} id */
-  const select = id => /** @type {HTMLSelectElement} */ (el(id));
-  /** @param {string} id */
   const button = id => /** @type {HTMLButtonElement} */ (el(id));
-  const wifiDialog = /** @type {HTMLDialogElement} */ (el("wifi-dialog"));
+  const wifiPanel = el("wifi-panel");
+  const scanDialog = /** @type {HTMLDialogElement} */ (el("wifi-scan-dialog"));
   // Reset advances the form lifetime; late test and cleanup continuations must not publish into it.
   let generation = 0;
   /** @type {WirelessConfiguration | null} */
@@ -87,6 +91,9 @@ export function bindWirelessForm({
   let draft = {};
   let ssid = "";
   let password = "";
+  /** @type {string | null} */
+  let bleKey = null;
+  let keyRevision = 0;
   let configurationConflict = false;
   let foreignStage = false;
   let awaitingPair = false;
@@ -112,9 +119,6 @@ export function bindWirelessForm({
     const text = message ?? "";
     if (el(id).textContent !== text) el(id).textContent = text;
   };
-  /** @param {string} id @param {string} value */
-  const option = (id, value) => Array.from(select(id).options)
-    .find(item => item.value === value);
   /** @param {"settings-wifi" | "settings-ble"} id */
   const radioOn = id => wirelessRadioOn(policyState(), id === "settings-wifi" ? "wifi" : "ble");
   /** @param {Radio} radio */
@@ -123,18 +127,18 @@ export function bindWirelessForm({
   /** @param {Radio} radio @param {boolean} value */
   const editRadio = (radio, value) => {
     draft = editWirelessRadio(draft, status, radio, value);
-    select(`settings-${radio}`).value = value ? "1" : "0";
+    input(`settings-${radio}`).checked = value;
   };
   const synchronize = () => {
     for (const id of /** @type {const} */ (["settings-wifi", "settings-ble"]))
-      select(id).value = radioOn(id) ? "1" : "0";
+      input(id).checked = radioOn(id);
   };
   const remainingTestSeconds = () => wifiStage
     ? wifiStage.remaining_seconds === null ? 0
       : Math.max(0, wifiStage.remaining_seconds - Math.floor((performance.now() - wifiStage.tested_at) / 1000)) : 0;
   /** @returns {WirelessPolicyState} */
   const policyState = () => ({
-    status, draft, ssid, password, configurationConflict, foreignStage, awaitingPair,
+    status, draft, ssid, password, bleKey, keyRevision, configurationConflict, foreignStage, awaitingPair,
     wifiStage, wifiAttempt, selectedSsidHex, wifiEdited,
     busy, wifiCanceling, wifiCancelError, cleanupRequired: cleanupRequired(),
     remainingTestSeconds: remainingTestSeconds(),
@@ -145,23 +149,30 @@ export function bindWirelessForm({
   const refresh = () => {
     const available = supported();
     const persistent = settingsSupported();
-    const wifiBlocked = busy || wifiCanceling || wifiCancelError !== null || cleanupRequired();
-    button("wifi-configure").disabled = !available || !ready() || busy || wifiCanceling;
+    const wifiVisible = available && (!persistent || radioOn("settings-wifi"));
+    const wifiRecovery = Boolean(wifiAttempt || foreignStage || awaitingPair || wifiCanceling
+      || wifiCancelError || cleanupRequired());
+    const wifiBlocked = !available || !status || busy || wifiCanceling || wifiCancelError !== null || cleanupRequired();
     el("wifi-settings").hidden = !available;
+    wifiPanel.hidden = !wifiVisible;
     el("ble-settings").hidden = !available || !persistent;
-    // Wi-Fi needs a network before it can be enabled.
-    const wifiOn = option("settings-wifi", "1");
-    if (wifiOn) wifiOn.disabled = Boolean(status && !wifiStage && !status.ssid);
-    for (const id of ["wifi-scan", "wifi-other", "wifi-connect"]) {
-      button(id).disabled = !ready() || busy || wifiCanceling || wifiCancelError !== null;
+    el("ble-key-panel").hidden = !available || !persistent || !radioOn("settings-ble");
+    button("ble-generate").disabled = !available || !persistent || !status || !ready() || busy
+      || wifiCanceling || wifiCancelError !== null || cleanupRequired() || !radioOn("settings-ble");
+    button("ble-generate").textContent = bleKey || status?.ble_key_configured ? "Regenerate key" : "Generate key";
+    button("ble-copy").disabled = !bleKey;
+    for (const id of ["wifi-scan", "wifi-connect"]) {
+      button(id).hidden = !wifiVisible;
+      button(id).disabled = !wifiVisible || !ready() || busy || wifiCanceling || wifiCancelError !== null;
     }
-    for (const id of ["wifi-scan", "wifi-other", "wifi-connect"]) button(id).disabled ||= wifiBlocked;
+    for (const id of ["wifi-scan", "wifi-connect"]) button(id).disabled ||= wifiBlocked;
     button("wifi-connect").disabled ||= !ssid;
     button("wifi-connect").textContent = testTimer !== null ? "Testing…" : "Test connection";
     button("wifi-cancel").disabled = busy || wifiCanceling || wifiCancelRequiresReconnect;
+    button("wifi-cancel").hidden = !wifiVisible && !wifiRecovery;
     button("wifi-cancel").textContent = wifiCanceling ? "Clearing…"
-      : wifiCancelError || cleanupRequired() ? "Retry clearing test" : "Cancel";
-    for (const id of ["wifi-ssid", "wifi-password"]) input(id).disabled = wifiBlocked;
+      : wifiCancelError || cleanupRequired() ? "Retry clearing test" : "Clear Wi-Fi test";
+    for (const id of ["wifi-ssid", "wifi-password"]) input(id).disabled = !wifiVisible || wifiBlocked;
     for (const network of Array.from(
       /** @type {HTMLCollectionOf<HTMLButtonElement>} */ (el("wifi-networks").children))) {
       network.disabled = wifiBlocked;
@@ -175,7 +186,7 @@ export function bindWirelessForm({
     const summaryMessage = wifiCancelError
       ? `Could not clear temporary Wi-Fi credentials: ${wifiCancelError}. ${wifiCancelRequiresReconnect
         ? "Use Re-sync before retrying; if unavailable, reconnect the board and reload the dashboard."
-        : "Open Wi-Fi settings to retry."}`
+        : "Use Retry clearing test."}`
       : available && !persistent ? "Wi-Fi scans and tests are temporary; settings saving and Bluetooth are unavailable."
       : available ? saveBlockReason() ?? (stagedWifi
         ? expiredTest ? `Wi-Fi test for “${stagedSsid}” expired; test the network again before saving.`
@@ -186,7 +197,7 @@ export function bindWirelessForm({
         : !ready() ? readinessMessage() ?? "" : "") : "";
     setStatus("wireless-summary", summaryMessage);
     el("wireless-summary").hidden = !el("wireless-summary").textContent;
-    const readiness = wifiDialog.open && !ready()
+    const readiness = available && !ready()
       ? readinessMessage() ?? "" : "";
     setStatus("wifi-readiness", readiness);
     el("wifi-readiness").hidden = !readiness;
@@ -232,9 +243,12 @@ export function bindWirelessForm({
         input("wifi-ssid").value = ssid = network.ssid;
         selectedSsidHex = network.ssid_hex ?? null;
         wifiEdited = true;
-        el("wifi-manual-label").hidden = true;
+        el("wifi-manual-label").hidden = false;
         el("wifi-password-label").hidden = !network.secured;
         clearWifiInputs();
+        setStatus("wifi-status", "Network details changed. Test the connection before saving.");
+        scanDialog.close();
+        input(network.secured ? "wifi-password" : "wifi-ssid").focus();
         refresh();
         changed();
       });
@@ -252,8 +266,10 @@ export function bindWirelessForm({
     wifiCancelError = null;
     wifiCancelRequiresReconnect = false;
     if (draft.wifi === true && !status?.ssid) editRadio("wifi", false);
-    input("wifi-ssid").value = ssid = "";
-    selectedSsidHex = null;
+    input("wifi-ssid").value = ssid = status?.ssid ?? "";
+    selectedSsidHex = status?.ssid_hex ?? null;
+    el("wifi-manual-label").hidden = false;
+    el("wifi-password-label").hidden = false;
     clearWifiInputs();
     refresh();
     changed();
@@ -288,33 +304,17 @@ export function bindWirelessForm({
     return true;
   };
 
-  const openWifi = () => {
-    input("wifi-ssid").value = ssid = wifiStage?.ssid ?? status?.ssid ?? "";
-    selectedSsidHex = (wifiStage ? wifiStage.ssid_hex : status?.ssid_hex) ?? null;
-    el("wifi-password-label").hidden = false;
-    el("wifi-manual-label").hidden = false;
-    setStatus("wifi-status", wifiCancelError
-      ? `Could not clear the temporary Wi-Fi test: ${wifiCancelError}. ${wifiCancelRequiresReconnect
-        ? "Use Re-sync before retrying; if unavailable, reconnect the board and reload the dashboard."
-        : "Retry clearing before continuing."}`
-      : "Choose a network and test the connection. Save requires a successful, unexpired test; Cancel clears temporary credentials.");
-    wifiDialog.showModal();
-  };
-  button("wifi-configure").addEventListener("click", () => {
-    if (!button("wifi-configure").disabled && supported() && ready() && !busy && !wifiCanceling) openWifi();
-  });
   for (const id of /** @type {const} */ (["settings-wifi", "settings-ble"])) {
     const radio = id === "settings-wifi" ? "wifi" : "ble";
     const changeRadio = () => {
-      const value = select(id).value;
-      if (value !== "0" && value !== "1") throw new Error(`Invalid radio value: ${value}`);
-      editRadio(radio, value === "1");
-      if (value === "0") {
+      const value = input(id).checked;
+      editRadio(radio, value);
+      if (!value) {
         if (id === "settings-wifi" && wifiAttempt) {
           const current = generation;
           void discardWifi().then(cleared => {
             if (current !== generation) return;
-            if (!cleared) { editRadio(radio, true); openWifi(); }
+            if (!cleared) editRadio(radio, true);
             refresh();
             changed();
           });
@@ -326,53 +326,90 @@ export function bindWirelessForm({
     el(id).addEventListener("change", changeRadio);
   }
   el("wifi-scan").addEventListener("click", async () => {
-    if (!ready() || busy || wifiCanceling || wifiCancelError) return;
+    if ((settingsSupported() && !radioOn("settings-wifi")) || !ready() || busy || wifiCanceling || wifiCancelError)
+      return;
     const current = generation;
+    el("wifi-networks").replaceChildren();
+    if (!scanDialog.open) scanDialog.showModal();
     busy = true;
-    setStatus("wifi-status", "Scanning for nearby networks…");
+    setStatus("wifi-scan-status", "Scanning for nearby networks…");
     refresh();
     changed();
     try {
       const networks = await scan();
       if (current !== generation) return;
       renderNetworks(networks);
-      setStatus("wifi-status", networks.length ? `Found ${networks.length} networks.` : "No networks found.");
+      setStatus("wifi-scan-status", networks.length ? `Found ${networks.length} networks.` : "No networks found.");
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      if (current === generation) setStatus("wifi-status", error.message);
+      if (current === generation)
+        setStatus("wifi-scan-status", `${error.message} Close this dialog to return to configuration and recovery.`);
     }
     finally { if (current === generation) { busy = false; refresh(); changed(); } }
   });
   el("wifi-other").addEventListener("click", () => {
-    if (wifiCancelError) return;
-    selectedSsidHex = null;
-    input("wifi-ssid").value = ssid = "";
-    wifiEdited = true;
-    el("wifi-manual-label").hidden = false;
+    scanDialog.close();
     el("wifi-password-label").hidden = false;
     input("wifi-ssid").focus();
-    refresh();
-    changed();
+  });
+  el("wifi-scan-close").addEventListener("click", () => scanDialog.close());
+  button("ble-generate").addEventListener("click", () => {
+    if (button("ble-generate").disabled) return;
+    if (!globalThis.crypto?.getRandomValues) {
+      setStatus("ble-key-status", "Secure key generation is unavailable in this browser.");
+      return;
+    }
+    try {
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
+      bleKey = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      keyRevision++;
+      input("ble-key").value = bleKey;
+      setStatus("ble-key-status", "Copy this key before saving; the board cannot return it later.");
+      refresh();
+      changed();
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      setStatus("ble-key-status", `Could not generate a secure key: ${error.message}`);
+    }
+  });
+  button("ble-copy").addEventListener("click", async () => {
+    if (!bleKey) return;
+    if (!globalThis.navigator?.clipboard?.writeText) {
+      setStatus("ble-key-status", "Clipboard unavailable. Select and copy the key manually.");
+      return;
+    }
+    const current = generation;
+    const revision = keyRevision;
+    try {
+      await globalThis.navigator.clipboard.writeText(bleKey);
+      if (current === generation && revision === keyRevision && bleKey) setStatus("ble-key-status", "Key copied.");
+    } catch {
+      if (current === generation && revision === keyRevision && bleKey)
+        setStatus("ble-key-status", "Could not copy the key. Select and copy it manually.");
+    }
   });
   input("wifi-ssid").addEventListener("input", () => {
     ssid = input("wifi-ssid").value;
     selectedSsidHex = null;
+    el("wifi-password-label").hidden = false;
     wifiEdited = true;
+    setStatus("wifi-status", "Network details changed. Test the connection before saving.");
     refresh();
     changed();
   });
   input("wifi-password").addEventListener("input", () => {
     password = input("wifi-password").value;
     wifiEdited = true;
+    setStatus("wifi-status", "Network details changed. Test the connection before saving.");
     refresh();
     changed();
   });
   button("wifi-connect").addEventListener("click", async () => {
-    if (!ready() || busy || wifiCanceling || wifiCancelError) return;
+    if ((settingsSupported() && !radioOn("settings-wifi")) || !ready() || busy || wifiCanceling || wifiCancelError)
+      return;
     if (!ssid) return;
     const current = generation;
     const started = performance.now();
-    let tested = false;
     busy = true;
     clearInterval(stagedTimer ?? undefined);
     stagedTimer = null;
@@ -426,7 +463,6 @@ export function bindWirelessForm({
       enableRadio("settings-wifi");
       clearWifiInputs();
       setStatus("wifi-status", `Connected to “${ssid}” (${result.ipv4 || "IP assigned"}). Click Save&Reboot.`);
-      tested = true;
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       if (current === generation) setStatus("wifi-status", error.message);
@@ -439,20 +475,13 @@ export function bindWirelessForm({
         busy = false;
         refresh();
         changed();
-        if (tested) wifiDialog.close();
       }
     }
   });
   button("wifi-cancel").addEventListener("click", async () => {
     if (busy || wifiCanceling) return;
     const current = generation;
-    if (await discardWifi() && current === generation) wifiDialog.close();
-  });
-  wifiDialog.addEventListener("cancel", event => {
-    event.preventDefault();
-    if (busy) return;
-    const current = generation;
-    void discardWifi().then(cleared => { if (cleared && current === generation) wifiDialog.close(); });
+    if (await discardWifi() && current === generation) setStatus("wifi-status", "Wi-Fi test cleared.");
   });
   const reset = () => {
     generation++;
@@ -466,6 +495,11 @@ export function bindWirelessForm({
     wifiCancelRequiresReconnect = false;
     status = null;
     draft = {};
+    bleKey = null;
+    keyRevision++;
+    input("ble-key").value = "";
+    setStatus("ble-key-status", "");
+    if (scanDialog.open) scanDialog.close();
     configurationConflict = false;
     foreignStage = false;
     awaitingPair = false;
@@ -476,8 +510,14 @@ export function bindWirelessForm({
     wifiEdited = false;
     clearWifiInputs();
     input("wifi-ssid").value = ssid = "";
+    el("wifi-manual-label").hidden = false;
+    el("wifi-password-label").hidden = false;
+    setStatus("wifi-status", "");
+    setStatus("wifi-scan-status", "");
+    setStatus("wifi-progress", "");
+    el("wifi-progress").hidden = true;
+    wifiPanel.hidden = true;
     el("wifi-networks").replaceChildren();
-    if (wifiDialog.open) wifiDialog.close();
   };
 
   return {
@@ -487,7 +527,6 @@ export function bindWirelessForm({
       if (!configurationConflict || !ready() || busy || wifiCanceling) return false;
       const current = generation;
       if (!await discardWifi()) {
-        if (current === generation) openWifi();
         return false;
       }
       if (current !== generation) return false;
@@ -511,7 +550,8 @@ export function bindWirelessForm({
     testedNetworkName: () => wifiStage?.ssid ?? null,
     operationBusy: () => busy || wifiCanceling || wifiCancelError !== null,
     inFlight: () => busy || wifiCanceling,
-    hasDraftEdits: () => dirty() || wifiEdited,
+    hasDraftEdits: () => dirty() || wifiEdited || bleKey !== null,
+    hasUnappliedDraft: () => (wifiEdited && !radioOn("settings-wifi")) || (bleKey !== null && !radioOn("settings-ble")),
     saveBlockReason,
     saveIdentity: () => wirelessSaveIdentity(policyState()),
     /** @returns {WirelessSave} */
@@ -526,6 +566,9 @@ export function bindWirelessForm({
       if (saved) {
         status = saved;
         draft = {};
+        bleKey = null;
+        input("ble-key").value = "";
+        setStatus("ble-key-status", "");
         synchronize();
         clearInterval(stagedTimer ?? undefined);
         stagedTimer = null;
@@ -554,7 +597,7 @@ export function bindWirelessForm({
       const stagedPair = fresh.ssid_staged === true || fresh.password_staged === true || fresh.pair_tested === true;
       foreignStage = fresh.key_staged === true || stagedPair && !wifiAttempt;
       if (foreignStage) { refresh(); return; }
-      if (status && (dirty() || radiosDirty() || wifiEdited || wifiCancelError)) {
+      if (status && (dirty() || radiosDirty() || wifiEdited || bleKey !== null || wifiCancelError)) {
         // Feature 12 reports the temporary candidate SSID while testing, not the saved network.
         const ownCandidate = wifiStage && fresh.test_generation === wifiStage.test_generation
           && fresh.pair_tested === true && fresh.ssid_staged === true && fresh.password_staged === true

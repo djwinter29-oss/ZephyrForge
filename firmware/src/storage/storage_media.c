@@ -39,6 +39,8 @@ static struct fs_mount_t mount = {
 };
 static bool mounted;
 static bool media_started;
+static bool cleanup_pending;
+static bool fatfs_cleanup_pending;
 
 int zf_storage_media_close(void)
 {
@@ -48,22 +50,40 @@ int zf_storage_media_close(void)
 		err = fs_unmount(&mount);
 		if (err != 0) {
 			LOG_ERR("SD unmount failed: %d", err);
+			cleanup_pending = true;
 			return err;
 		}
 		mounted = false;
 	}
+	if (fatfs_cleanup_pending) {
+		FRESULT result = f_mount(NULL, DISK_NAME ":", 0);
+
+		if (result != FR_OK) {
+			LOG_ERR("SD failed-mount cleanup failed: %d", result);
+			cleanup_pending = true;
+			return -EIO;
+		}
+		fatfs_cleanup_pending = false;
+	}
 	if (media_started) {
-		/* This adapter is the sole initializer; reset all references, including a failed FatFs mount. */
+		/* This adapter owns disk initialization; force deinit after partial opens. */
 		bool force = true;
 
 		err = disk_access_ioctl(DISK_NAME, DISK_IOCTL_CTRL_DEINIT, &force);
 		if (err != 0) {
 			LOG_ERR("SD deinitialization failed: %d", err);
+			cleanup_pending = true;
 			return err;
 		}
 		media_started = false;
 	}
+	cleanup_pending = false;
 	return 0;
+}
+
+bool zf_storage_media_cleanup_pending(void)
+{
+	return cleanup_pending;
 }
 
 int64_t zf_storage_media_time(void)
@@ -84,6 +104,7 @@ int zf_storage_media_open(bool usb, zf_storage_t *storage)
 	storage->bus_clock_hz = 0;
 	storage->bus_mode = 0;
 	storage->filesystem_format = 0;
+	storage->cleanup_required = cleanup_pending;
 	if (err != 0) {
 		return err;
 	}
@@ -102,6 +123,7 @@ int zf_storage_media_open(bool usb, zf_storage_t *storage)
 		LOG_ERR("SD hardware initialization failed: %d", err);
 		storage->block_count = 0;
 		(void)zf_storage_media_close();
+		storage->cleanup_required = zf_storage_media_cleanup_pending();
 		return err;
 	}
 	storage->initialized = true;
@@ -124,14 +146,19 @@ int zf_storage_media_open(bool usb, zf_storage_t *storage)
 
 			if (result != FR_OK) {
 				LOG_ERR("SD failed-mount cleanup failed: %d", result);
+				fatfs_cleanup_pending = true;
+				cleanup_pending = true;
 			}
+			storage->cleanup_required = cleanup_pending;
 			return err;
 		}
 		mounted = true;
 		storage->filesystem_format = fatfs.fs_type <= 4 ? fatfs.fs_type : 0;
 	} else if (!IS_ENABLED(CONFIG_ZF_USB_MSC)) {
+		(void)zf_storage_media_close();
 		return -ENOTSUP;
 	}
+	storage->cleanup_required = zf_storage_media_cleanup_pending();
 	LOG_INF("SD %s: %u sectors", usb ? "export ready" : "mounted", storage->block_count);
 	return 0;
 }

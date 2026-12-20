@@ -6,7 +6,7 @@ import test from "node:test";
 import { hasUnknownOutcome } from "../../src/js/dashboard/command-lifecycle.mjs";
 import { createSettingsWorkflow } from "../../src/js/dashboard/settings-workflow.mjs";
 
-function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } = {}) {
+function setup(context, { wirelessDirty = false, wirelessDraft = false, bleAction = "preserve", reply } = {}) {
   const closeListeners = [];
   const attributes = {};
   const dialog = { open: false, attributes, showModal() { this.open = true; },
@@ -37,10 +37,11 @@ function setup(context, { wirelessDirty = false, wirelessDraft = false, reply } 
     getCurrentSnapshot: () => snapshot,
     getSelectedBoardLabel: () => "ZephyrForge / test-board",
     wireless: {
-      credentialActions: () => ({ wifi: "preserve", ble: "preserve" }),
+      credentialActions: () => ({ wifi: "preserve", ble: bleAction }),
       testedNetworkName: () => null,
       dirty: () => wirelessDirty,
       hasDraftEdits: () => wirelessDirty || wirelessDraft,
+      hasUnappliedDraft: () => wirelessDraft,
       finish: (saved, error) => finished.push({ saved, error }),
       request: () => ({ ssid: "lab" }),
       saveIdentity: () => "wireless",
@@ -81,6 +82,17 @@ test("save confirmation only describes warnings that are visible and applicable"
   draft.workflow.confirm();
   assert.ok(draft.dialog.attributes["aria-describedby"].includes("configuration-draft-warning"));
   assert.equal(draft.elements.get("#configuration-draft-warning").hidden, false);
+});
+
+test("Bluetooth save confirmation describes replacement and irreversible erasure without key material", context => {
+  for (const action of ["replace", "erase"]) {
+    const { workflow, elements } = setup(context, { wirelessDirty: true, bleAction: action });
+    workflow.confirm();
+    assert.match(elements.get("#configuration-dialog-wireless").textContent,
+      action === "replace" ? /replace with generated key/ : /erase saved key/);
+    assert.match(elements.get("#configuration-wireless-warning").textContent,
+      action === "replace" ? /not encrypted/ : /permanently erases.*cannot be recovered/);
+  }
 });
 
 test("a confirmed plain save sends the draft, acknowledges reboot and clears the draft", async context => {

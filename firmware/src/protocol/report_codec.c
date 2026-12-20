@@ -7,13 +7,14 @@
 #define HWINFO_RESET_POR 0x08u
 #define HWINFO_RESET_WATCHDOG 0x10u
 
-/* Report 2 board_flags bits; bit 5, the reserved TCP CLI switch, stays clear. */
+/* Report 2 board_flags bits; bit 5 remains the reserved TCP CLI switch. */
 #define BOARD_FLAG_CARD_DETECT 0x01u
 #define BOARD_FLAG_LED 0x02u
 #define BOARD_FLAG_MONITOR_UART 0x04u
 #define BOARD_FLAG_WIFI 0x08u
 #define BOARD_FLAG_BLE 0x10u
 #define BOARD_FLAG_MSC 0x40u
+#define BOARD_FLAG_LED_RGB 0x80u
 
 static void put16(uint8_t *out, uint16_t value)
 {
@@ -62,6 +63,9 @@ void zf_report_encode_config(const zf_config_t *config, uint8_t out[ZF_CONFIG_SI
 
 	if (config->led_available) {
 		flags |= BOARD_FLAG_LED;
+		if (config->led_rgb) {
+			flags |= BOARD_FLAG_LED_RGB;
+		}
 	}
 	if (config->card_detect_available) {
 		flags |= BOARD_FLAG_CARD_DETECT;
@@ -122,6 +126,9 @@ void zf_report_encode_storage(const zf_storage_t *storage, uint8_t out[ZF_STORAG
 		if (storage->present) {
 			sd_flags |= 0x04u;
 		}
+	}
+	if (storage->configured && storage->cleanup_required) {
+		sd_flags |= 0x80u;
 	}
 	if (valid && storage->initialized) {
 		sd_flags |= 0x08u;
@@ -229,5 +236,40 @@ uint16_t zf_report_load_basis_points(uint64_t busy_cycles, uint64_t total_cycles
 	if (busy_cycles >= total_cycles) {
 		return 10000u;
 	}
-	return (uint16_t)((busy_cycles * 10000u) / total_cycles);
+#if defined(__SIZEOF_INT128__)
+	return (uint16_t)(((unsigned __int128)busy_cycles * 10000u) / total_cycles);
+#else
+	if (busy_cycles <= UINT64_MAX / 10000u) {
+		return (uint16_t)((busy_cycles * 10000u) / total_cycles);
+	}
+	uint64_t multiplier = 10000u;
+	uint64_t term_quotient = 0;
+	uint64_t term_remainder = busy_cycles;
+	uint64_t result = 0;
+	uint64_t result_remainder = 0;
+
+	while (multiplier != 0) {
+		if ((multiplier & 1u) != 0) {
+			result += term_quotient;
+			if (result_remainder >= total_cycles - term_remainder) {
+				result_remainder -= total_cycles - term_remainder;
+				++result;
+			} else {
+				result_remainder += term_remainder;
+			}
+		}
+		multiplier >>= 1;
+		if (multiplier == 0) {
+			break;
+		}
+		term_quotient *= 2u;
+		if (term_remainder >= total_cycles - term_remainder) {
+			term_remainder -= total_cycles - term_remainder;
+			++term_quotient;
+		} else {
+			term_remainder += term_remainder;
+		}
+	}
+	return (uint16_t)result;
+#endif
 }

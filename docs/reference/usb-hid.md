@@ -152,7 +152,7 @@ Each nonzero board model requires the MCU listed under [board models](#board-mod
 
 | Capability bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
 | ---: | --- | --- | --- |
-| 0 | RGB LED control | Set | Clear |
+| 0 | Onboard LED control | Set when selected | Clear |
 | 1 | Confirmed standalone reboot | Set | Set |
 | 2 | Persistent boot-settings save | Set | Set |
 | 3 | SPI storage transport | SD-over-SPI only | SD-over-SPI only |
@@ -241,26 +241,31 @@ reconnect after reboot to see what boot loaded.
 | 7 | 6 | `storage_gpios` | Native: CLK, CMD, DAT0-DAT3; SPI: SCK, MOSI, MISO, CS, `255`, `255` |
 | 13 | 1 | `board_flags` | Flags below |
 | 14 | 1 | `reset_cause` | Reset enum below |
-| 15 | 1 | `led_gpio` | Configured RGB data GPIO; `255` if unallocated |
+| 15 | 1 | `led_gpio` | Configured LED GPIO; `255` if unallocated |
 | 16 | 1 | `card_detect_gpio` | Card-detect input in the board's GPIO encoding; `255` when unallocated or not reported by older firmware |
 | **Total** | **17** | | **18 bytes including report ID** |
 
 | Board flag bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
 | ---: | --- | --- | --- |
 | 0 | Card detect configured | Set with storage | Set with storage |
-| 1 | RGB LED data GPIO allocated | Set | Clear |
+| 1 | LED GPIO allocated | Set when present | Set when present |
 | 2 | Monitor UART enabled | Set | Set |
 | 3 | Wi-Fi configured for next boot | SSID present | SSID present on W boards; clear on non-W |
 | 4 | BLE configured for next boot | Bluetooth credential present | Clear |
 | 5 | Reserved | Clear | Clear |
 | 6 | Native USB MSC with explicit ownership handoff | Set when MSC is available | Set when MSC is available |
-| 7 | Reserved | Zero | Zero |
+| 7 | LED uses RGB bitmask commands | Set for addressable RGB; clear for binary GPIO | Clear |
 
-The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44. Pico boards
-report UART0 TX GPIO0 / RX GPIO1 and LED GPIO `255`. Card detect is active-low on Espressif boards and active-high
-on the Pico boards.
-STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO, with LED `255` and active-low card detect.
-For STM32, bit 0 follows storage, bit 2 is set, and bit 6 follows storage/MSC availability; bits 1, 3-5 and 7 are clear.
+Older firmware cleared bit 7. Current hosts infer RGB only for the legacy ESP32-S3 board model, which was the
+only older image with LED capability. New GPIO-capable boards report an allocated LED but leave bit 7 clear.
+
+The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44 and an RGB LED on GPIO48. Pico and Pico 2 report UART0
+TX GPIO0 / RX GPIO1 and a binary LED on GPIO25; W variants have no onboard GPIO LED allocation. Card detect is
+active-low on Espressif boards and active-high on the Pico boards.
+STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO. Blackpill's binary LED uses PC13 (45);
+NUCLEO's selected binary LED uses PB0 (16). Card detect remains active-low.
+For STM32, bit 0 follows storage, bit 2 is set, and bit 6 follows storage/MSC availability. Bits 3-5 and 7 reflect
+saved radios and LED type: GPIO LEDs clear bit 7, while only addressable RGB LEDs set it.
 GPIO values are signal numbers, not physical header positions. The
 [SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
 Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
@@ -304,7 +309,7 @@ acceptance nor completion proves that a host application consumed the report.
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |
-| 1 | 1 | `led_flags` | Last transmitted RGB mask: red bit 0, green bit 1, blue bit 2; bits 3-7 zero |
+| 1 | 1 | `led_flags` | RGB mask or binary on/off state: bit 0 is On for a GPIO LED |
 | 2 | 2 | `temperature_centidegrees_celsius` | Signed die-temperature estimate, hundredths of a degree Celsius |
 | 4 | 8 | `uptime_ms` | Monotonic milliseconds since boot |
 | 12 | 2 | `core0_service_load_basis_points` | Core 0 load; 10000 = 100%; `65535` unavailable |
@@ -316,8 +321,9 @@ acceptance nor completion proves that a host application consumed the report.
 
 `zephyrforge_flags`: bit 0 USB configured; bit 1 reserved CDC-open indication, always clear; bit 2 temperature valid;
 bit 3 LED driver available; bits 4-7 zero. Unavailable LEDs transmit a zero color mask.
-Masks 0-7 mean Off, Red, Green, Yellow, Blue, Purple, Cyan and White. Driver availability and successful transmission
-do not prove an LED is fitted, the selected data GPIO is correct, or the physical color.
+For an RGB LED, masks 0-7 mean Off, Red, Green, Yellow, Blue, Purple, Cyan and White. A GPIO LED accepts only 0
+(`Off`) or 1 (`On`). Read the Report 2 RGB flag before interpreting the value as a color. Driver availability and
+successful transmission do not prove an LED is fitted or the selected GPIO is correct.
 USB configured means the host configured the device, not storage ownership.
 When temperature-valid is clear, the temperature field MUST be zero and MUST NOT be displayed as a measurement.
 
@@ -363,13 +369,15 @@ state; it performs no disk I/O in the HID callback.
 | 4 | CID valid |
 | 5 | Capacity valid |
 | 6 | Storage sample valid |
-| 7 | Reserved, zero |
+| 7 | Cleanup recovery required after failed unmount, failed-mount FatFs deregistration, or disk deinitialization |
+
+The cleanup-recovery flag requires the configured-storage flag. Hosts must reject the flag on an unconfigured image.
 
 An idle absent card and an inserted card whose hardware initialization failed both have zero
 component/bus/clock/speed/capacity/CID fields and unknown filesystem. A hardware-initialized card with valid CID and
 capacity can be reported even if mounting fails; its filesystem remains unknown. Detection errors invalidate
 presence rather than claiming absence. Mount errors are logged to UART.
-During USB ownership or worker activity, sample-valid is clear and only the configured SD flag may remain set.
+During USB ownership or worker activity, sample-valid is clear. Configured and cleanup-recovery flags remain valid.
 Component/bus/clock/speed/capacity/CID fields MUST be zero when sample-valid is clear.
 
 A successful hardware initialization sets bits 0-3 and 6, component type `1`, the bus mode of the advertised storage
@@ -535,7 +543,7 @@ Argument offsets in the following table are relative to the 64-byte `arguments` 
 
 | Opcode | Operation | Flags | Arguments / support |
 | ---: | --- | --- | --- |
-| `1` | RGB LED color | `0` | Byte 0 RGB mask `0`-`7`; bytes 1-63 zero |
+| `1` | Onboard LED state | `0` | Byte 0 RGB mask `0`-`7`, or binary `0`/`1`; bytes 1-63 zero |
 | `2` | Reboot | Bit 0 confirmation required; other bits zero | All zero |
 | `3` | USB MSC ownership | Enable: `0`; return: bit 0 eject confirmation required | Byte 0: `1` USB, `0` firmware; bytes 1-63 zero |
 | `4` | Optional storage benchmark | `0` | Byte 0 action: `1` start, `0` cancel; bytes 1-4 LE32 size MiB; bytes 5-63 zero |
@@ -617,18 +625,23 @@ Reload runs asynchronously and may return Pending. A read or validation failure 
 hosts MUST report the failure rather than claiming the previous credentials were restored.
 During connection cleanup, new tests and scans are Busy until disconnect is confirmed. Cleanup waits for an unfinished
 connection request before issuing disconnect. This applies to automatic and explicit connections.
-A successful disconnect result, including a known
-disconnect reason, or a driver-status check confirms disconnect; ambiguous results are reconciled before admission
-resumes. Driver-status confirmation requires a successful query reporting a disconnected, inactive or
-disabled interface with no preferred IPv4 address. A delayed connection event is accepted only when the interface
-is connected and has a current IPv4 address.
+Link notifications trigger verification rather than deciding the outcome of a newer connection. Periodic checks
+cover missing notifications. ESP32-S3 cleanup requires a disconnected, inactive or disabled interface with no
+preferred IPv4 address. On AIROC, a synchronous leave also requires the radio to report no association; a cached
+disconnected state alone is insufficient. Connection success requires association and a preferred IPv4 address.
+If an established connection loses its preferred IPv4 address, the station allows bounded recovery before cleanup.
 During a scan it leaves the scan running.
 Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the
-18 strongest unique SSIDs. The scan timeout starts at admission and includes time waiting for the radio.
-A failed scan publishes zero results. A timeout before dispatch releases the scan immediately. After dispatch,
-another scan remains Busy until the driver reports completion, so a delayed result cannot complete a newer scan.
+18 strongest unique SSIDs. Results are strongest-first; equal-strength entries follow the order in which they
+reached that strength. Equal-strength duplicates retain the existing result. The scan timeout starts at admission
+and includes time waiting for the radio.
+A failed scan, including one with a malformed driver result, publishes zero results. A timeout before
+dispatch releases the scan immediately. After dispatch, another scan remains Busy until the driver reports completion,
+so a delayed result cannot complete a newer scan.
 If the driver never reports completion, reboot is required to recover scan admission.
+On ESP32-S3, the radio's scan records do not supply an SSID length, so names containing NUL bytes may be truncated
+or omitted. Scan results cannot reliably identify those names; a truncated result can refer to a different SSID.
 Scan during a test or another scan, test during scan, and save with edits during test/scan return Busy
 with detail `25` or `26` as applicable.
 
@@ -637,6 +650,8 @@ It returns Busy/detail `26` during scanning, Invalid/detail `22` unless the requ
 and Invalid/detail `23` for an out-of-range entry.
 Scan security bits are privacy bit 0, WPA bit 1 and RSN bit 2.
 RSN identifies a WPA2/WPA3-family advertisement, not verified WPA3 support; enterprise modes are not distinguished.
+Privacy without WPA or RSN means protected or unknown security, not necessarily WEP. Unknown driver security is
+conservatively reported this way and does not establish that the network is protected.
 Scan results contain no credentials.
 
 Scans and tests may run without a saved SSID; an SSID controls the automatic saved-network join.

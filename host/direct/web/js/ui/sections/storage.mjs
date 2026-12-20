@@ -41,6 +41,7 @@ export function deriveStorageViewModel(state, previous = {}) {
   const note = !memory ? details ? "Showing last-known card details; waiting for fresh storage status."
     : "Waiting for fresh storage status."
     : !memory.sample_valid ? "" : !memory.configured ? "No SD-card transport configured"
+      : memory.cleanup_required ? "Storage cleanup failed; power-cycle the board or recover the card before retrying."
       : memory.presence_known && !memory.present
         ? "No card detected. Check card insertion and SD-card wiring."
         : memory.present && !memory.initialized
@@ -85,17 +86,35 @@ export function createStorageSection() {
     setText(model.text);
     queryElement("#memory-note").hidden = !model.text["memory-note"];
     queryElement('[aria-labelledby="memory-title"]').hidden = model.hidden;
-    const status = state.freshness?.[REPORT.BENCHMARK] === "fresh" ? state.self_test : null;
+    const status = state.connected && state.freshness?.[REPORT.BENCHMARK] === "fresh" ? state.self_test : null;
     queryElement("#benchmark-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.SELF_TEST);
-    const rate = value => value == null ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;
+    const rate = value => value == null || !Number.isFinite(value) || value < 0
+      ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;
+    const amount = (value, target) => value == null || target == null || !Number.isFinite(value)
+      || !Number.isFinite(target) || target <= 0 || value < 0 || value > target ? "--"
+      : `${(value / 1024 ** 2).toFixed(1)} / ${(target / 1024 ** 2).toFixed(1)} MiB`;
+    const states = { idle: "Ready", queued: "Queued", preparing: "Preparing", writing: "Writing",
+      reading: "Reading and verifying", cleanup: "Cleaning up", passed: "Completed", failed: "Failed",
+      cancelled: "Cancelled" };
+    const percent = status?.progress_percent;
+    const progress = queryElement("progress#benchmark-progress");
+    const hasProgress = status && status.target_bytes > 0 && Number.isFinite(percent) && percent >= 0 && percent <= 100;
+    if (hasProgress) progress.value = percent;
+    else progress.removeAttribute("value");
     setText({
-      "benchmark-state": status ? `${status.state} (${status.progress_percent.toFixed(1)}%)`
-        : "Waiting for fresh status",
+      "benchmark-state": status ? states[status.state] ?? "Unknown state" : "Waiting for fresh status",
+      "benchmark-percent": hasProgress ? `${(Math.floor(percent * 10) / 10).toFixed(1)}%` : "--",
       "benchmark-write": rate(status?.write_bytes_per_second),
       "benchmark-read": rate(status?.read_bytes_per_second),
-      "benchmark-result": status?.error ? `Error ${status.error}; filesystem ${status.filesystem_result}`
+      "benchmark-written": amount(status?.written_bytes, status?.target_bytes),
+      "benchmark-read-bytes": amount(status?.read_bytes, status?.target_bytes),
+      "benchmark-result": !status ? "Waiting for fresh status"
+        : status.error ? `Error ${status.error}; filesystem ${status.filesystem_result}`
         + (status.file_remains ? "; EFTEST.BIN may remain" : "")
-        : status ? `${status.mismatch_count} mismatched bytes` : "--",
+        : status.active ? "Test in progress"
+          : status.state === "idle" || status.state === "queued" ? "No result yet"
+            : status.state === "failed" ? "Failed; error details unavailable"
+              : `${status.mismatch_count} mismatched bytes` + (status.file_remains ? "; EFTEST.BIN may remain" : ""),
     });
   };
 }

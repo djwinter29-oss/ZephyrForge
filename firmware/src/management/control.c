@@ -1,8 +1,8 @@
 #include "management/control.h"
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "app/capabilities.h"
-#include "platform/led.h"
-#include "platform/settings.h"
+#include "led/led.h"
+#include "settings/settings.h"
 #include "benchmark/benchmark.h"
 #include "storage/storage.h"
 #include "wifi/wifi.h"
@@ -61,6 +61,7 @@ typedef enum {
 } pending_t;
 
 static pending_t pending;
+static uint16_t pending_settings_generation;
 static bool usb_save_result_unread;
 static uint8_t save_commit_mask;
 static struct k_work_q save_work_queue;
@@ -247,7 +248,7 @@ static void save_worker(struct k_work *work)
 	}
 	zf_app_lock();
 	pending = PENDING_NONE;
-	zf_wifi_settings_complete(err);
+	zf_wifi_settings_complete(pending_settings_generation, err);
 	if (err != -EBUSY) {
 		edits = 0;
 		password_required = false;
@@ -311,9 +312,11 @@ static void save(const request_t *request, result_t *result, int64_t now_ms)
 	finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 	pending = PENDING_SAVE_USB;
 	save_commit_mask = commit_mask;
+	pending_settings_generation = zf_wifi_settings_begin();
 	err = submit_settings_work();
 	if (err < 0) {
 		pending = PENDING_NONE;
+		zf_wifi_settings_complete(pending_settings_generation, err);
 		save_complete(result, err, commit_mask, 0);
 		usb_save_result_unread = true;
 	}
@@ -409,7 +412,7 @@ static void test_wifi(const request_t *request, result_t *result, int64_t now_ms
 	if (password_required) {
 		finish(result, ZF_STATUS_INVALID, ZF_ERROR_ARGUMENT, ZF_DETAIL_PAIR_INCOMPLETE);
 	} else {
-		int err = zf_wifi_connect();
+		int err = zf_wifi_test_start();
 
 		if (err == -EAGAIN) {
 			finish(result, ZF_STATUS_BUSY, ZF_ERROR_BUSY, 0);
@@ -461,9 +464,11 @@ static void cancel_wifi_test(const request_t *request, result_t *result, int64_t
 		pair_state = PAIR_UNTESTED;
 		finish(result, ZF_STATUS_PENDING, ZF_ERROR_NONE, 0);
 		pending = PENDING_DISCARD_USB;
+		pending_settings_generation = zf_wifi_settings_begin();
 		err = submit_settings_work();
 		if (err < 0) {
 			pending = PENDING_NONE;
+			zf_wifi_settings_complete(pending_settings_generation, err);
 			finish(result, ZF_STATUS_FAILED, ZF_ERROR_FAILED, 0);
 			usb_save_result_unread = true;
 		}

@@ -113,7 +113,7 @@ class WirelessReportCodecTests(unittest.TestCase):
                 validate_wireless_configuration(settings(**overrides))
 
     def test_scan_entry_layout_and_security(self):
-        for security, label in enumerate(("Open", "WEP", "WPA", "WPA", "RSN (WPA2/WPA3)",
+        for security, label in enumerate(("Open", "Protected or unknown", "WPA", "WPA", "RSN (WPA2/WPA3)",
                                           "RSN (WPA2/WPA3)", "WPA/RSN", "WPA/RSN")):
             data = bytearray(63)
             data[:6] = bytes((0x34, 0x12, 2, 2, 0, 255))

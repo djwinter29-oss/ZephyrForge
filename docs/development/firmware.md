@@ -23,21 +23,31 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
 | `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
-| `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
-| `src/management/`, `src/protocol/`, `src/transport/` | Control, wire encoding and transport integration |
-| `src/wifi/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
-| `src/drivers/` | Zephyr API implementations |
-| `ztests/` | Portable, feature-gate and Zephyr `native_sim` suites |
+| `src/app/`, `src/platform/` | Lifecycle, board integration and SoC/board facts |
+| `src/platform/board/` | Shared board API plus build-selected board pin implementations |
+| `src/platform/soc/` | Shared SoC API plus build-selected family identity, memory and clock implementations |
+| `src/led/` | LED feature service and build-selected RGB/GPIO backends |
+| `src/settings/` | Shared boot-settings cache, record persistence and recovery |
+| `src/management/`, `src/protocol/` | Control and wire encoding |
+| `src/shell/` | Authenticated SSH shell backend and future shell transports |
+| `src/usb/` | Native USB device, HID and mass-storage integration |
+| `src/wifi/`, `src/bluetooth/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
+| `src/drivers/` | Zephyr API implementations, grouped by hardware family when target-specific |
+| `src/crypto/` | Portable cryptographic primitives |
+| `tests/ztest/` | Portable, feature-gate and Zephyr `native_sim` suites |
+| `tests/hardware/` | Target-side hardware tests with no Python, .NET, dashboard or host-codec dependency |
 
-Firmware LED tests live at `tests/firmware/`; opt-in firmware hardware checks live at `tests/hardware/`.
+Firmware LED source checks live at the repository-level `tests/firmware/`. The repository-level `tests/hardware/`
+runner is host-driven USB qualification, not firmware HIL coverage, and depends on the Python host package.
 
-Add a unit test under the matching `ztests/portable/` folder. Mock narrow service interfaces rather than recreating
-Zephyr internals with fake headers. Changes to reports or commands also need matching host and specification updates.
+Mirror the production `src/` path in the [portable test tree](../../firmware/tests/ztest/portable/README.md).
+Mock narrow service interfaces rather than recreating Zephyr internals with fake headers. Changes to reports or
+commands also need matching host and specification updates.
 Disabled-service stubs belong in their service header unless the service is always compiled; in that case, keep
 the disabled implementations in the service source and leave declarations in the header.
 Select each module through its `CONFIG_ZF_*` symbol; see [optional modules](firmware-build.md#optional-modules).
-The Pico W random source is suitable for noncryptographic network identifiers only; authentication challenges
-must use a cryptographically secure source.
+The RP2040 Pico W fallback random source is suitable for noncryptographic network identifiers only; authentication
+challenges must use a cryptographically secure source. Pico 2 W uses Zephyr's RP2350 entropy driver instead.
 
 ## Host-native unit tests
 
@@ -55,8 +65,7 @@ In an initialized Zephyr workspace with the host toolchain, run:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/portable -T firmware/ztests/boards \
-  -T firmware/ztests/report -T firmware/ztests/control \
+  -T firmware/tests/ztest/portable \
   -p native_sim/native/64 --inline-logs -O build/twister-portable
 ```
 
@@ -67,6 +76,7 @@ The suites cover control admission and results, report layouts, storage ownershi
 credential staging, settings records, board facts, Wi-Fi policy, and SDIO encoding. They compile
 production portable modules as C11 with warnings treated as errors. Flash and media operations use test doubles;
 the tests do not mount, format, or write a real card.
+Portable suites using fake flash disable the simulator, so they do not create a flash backing file.
 
 ### Storage feature gates
 
@@ -75,7 +85,8 @@ Run all their configurations with:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/control -T firmware/ztests/report -p native_sim/native/64
+  -T firmware/tests/ztest/portable/management/control \
+  -T firmware/tests/ztest/portable/management/report_builder -p native_sim/native/64
 ```
 
 The no-MSC configuration retains storage while checking that card-export commands are unsupported.
@@ -87,11 +98,11 @@ Check SPI alignment and non-divisor, non-power-of-two buffer lengths as well as 
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
+  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_spi
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
+  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_12000
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_32764
+  -T firmware/tests/ztest/portable -p native_sim/native/64 -s zephyrforge.portable.benchmark_32764
 ```
 
 These checks enforce exact byte counts and phase timing through final close/sync, including cancellation and failures.
@@ -102,21 +113,23 @@ In an initialized workspace, apply the maintained Zephyr patches before testing 
 
 ```sh
 bash tools/firmware/internal/apply-zephyr-patches.sh "$ZEPHYR_BASE"
-west build -b native_sim/native/64 firmware/ztests/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/runtime -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-runtime/zephyr/zephyr.exe --flash_in_ram
-west build -b native_sim/native/64 firmware/ztests/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/usb-publication -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-usb-publication/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/ble-gatt -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/ble-gatt -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-ble-gatt/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/filesystem-benchmark -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/filesystem-benchmark -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-filesystem-benchmark/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/usb-msc -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/usb-msc -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-usb-msc/zephyr/zephyr.exe
 ```
 
 The runtime suite exercises current CPU-clock reporting when the clock driver is unavailable, real application
 synchronization, asynchronous settings with simulated flash, storage ownership with controlled media,
 recursive-lock timing, and the production SD stack's no-write-replay policy.
+Keep `--flash_in_ram` when running flash-backed native tests directly; otherwise Zephyr creates `flash.bin` in
+the current directory.
 USB tests exercise publication, descriptors, Feature callbacks and delayed completion with controlled stack boundaries.
 BLE tests exercise public services, advertising and connection handling; they require no radio adapter.
 The filesystem suite runs the actual benchmark engine and FatFs adapter on a RAM disk, including short I/O and cleanup
@@ -128,17 +141,17 @@ Run both USB publication configurations, including the no-storage image, with:
 
 ```sh
 ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-  -T firmware/ztests/native/usb-publication -p native_sim/native/64
+  -T firmware/tests/ztest/native/usb-publication -p native_sim/native/64
 ```
 
 STM32 boundary tests compile the production board/clock/flash hooks and the patched native disk driver:
 
 ```sh
-west build -b native_sim/native/64 firmware/ztests/native/stm32-board -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/platform/stm32 -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-stm32-board-spi/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/stm32-board -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
+west build -b native_sim/native/64 firmware/tests/ztest/native/platform/stm32 -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
 build/native-stm32-board-sdmmc/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
+west build -b native_sim/native/64 firmware/tests/ztest/native/stm32-disk -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
 build/native-stm32-disk/zephyr/zephyr.exe
 ```
 
@@ -149,34 +162,49 @@ behavior or physical interrupt timing.
 ## Zephyr native Wi-Fi tests
 
 These suites use the real application and Zephyr scheduling with a dummy interface and controlled driver responses.
+The driver adapter selects a registered Zephyr Wi-Fi network manager when present and otherwise uses the vendor
+offload operation table. Scan results still use the selected operation's typed callback, avoiding the network-event
+queue while remaining compatible with a future manager backend.
+The current pinned CYW43439 WIFI5 HAL lacks the association interface required by Zephyr's WPA supplicant manager;
+the build rejects that unsupported combination. ESP32 station-only mode currently falls back to its vendor operation
+table. Enabling a real manager backend remains a target-specific configuration change, not an application API change.
 From the repository root in an initialized workspace with the native toolchain available:
 
 ```sh
-west build -b native_sim/native/64 firmware/ztests/native/wifi -d build/native-wifi
+west build -b native_sim/native/64 firmware/tests/ztest/native/wifi -d build/native-wifi
 build/native-wifi/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-esp32
+west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-esp32 -d build/native-wifi-esp32
 build/native-wifi-esp32/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-driver-esp32 -- -DZF_TEST_WIFI_DRIVER=ON
+west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-esp32 -d build/native-wifi-driver-esp32 -- -DZF_TEST_WIFI_DRIVER=ON
 build/native-wifi-driver-esp32/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/wifi-esp32 -d build/native-wifi-driver-airoc -- -DZF_TEST_WIFI_DRIVER=ON -DZF_TEST_WIFI_AIROC=ON
+west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-esp32 -d build/native-wifi-driver-airoc -- -DZF_TEST_WIFI_DRIVER=ON -DZF_TEST_WIFI_AIROC=ON
 build/native-wifi-driver-airoc/zephyr/zephyr.exe
-west build -b native_sim/native/64 firmware/ztests/native/wifi-recovery -d build/native-wifi-recovery
+west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-recovery -d build/native-wifi-recovery
 build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 
 - The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
   delayed interface loss from a previous connection, queued versus dispatched scan timeouts, scan completion
-  during queue overflow, and wakeup-driven dispatch after a request becomes idle.
+  during link-event bursts, and wakeup-driven dispatch after a request becomes idle.
 - The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
-  query-failure guards, scan progress during verification retries, and prompt connect-failure and link-loss reports.
-- The driver-event suites check that AIROC uses synchronous join and leave results, ignores delayed duplicates
+  query-failure guards, scan progress during verification retries, and delayed or missing link notifications.
+- The driver-event suites register a Wi-Fi network manager and prove that direct scans use its operation table.
+  They also check that AIROC uses synchronous join and leave results, ignores delayed duplicates
   and waits for DHCP before verifying a join. ESP32 checks cover asynchronous join failures, known disconnect
-  reasons, and conservative handling of errors, unknown reasons and incomplete status data.
-- The recovery suite checks AIROC cleanup after interface loss, including queue overflow, join failures with
+  reasons, and conservative handling of errors, unknown reasons and incomplete status data. Both suites check
+  that scan bursts go directly to the station without using the network event queue.
+- The recovery suite checks AIROC cleanup after interface loss, including link-event bursts, join failures with
   concurrent or delayed interface-down notifications, and late disconnect errors. Cleanup excludes joins and scans
   without advancing either generation. A dispatched scan blocks saved-network joins until the driver releases it.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
+With `ZEPHYR_BASE` pointing to patched Zephyr, run the radio boundary tests with:
+
+```sh
+python -m unittest discover -s tests/firmware -p test_wifi_scan_drivers.py -v
+```
+
+These compile the scan callbacks and AIROC disconnect check with controlled radio doubles, not complete target drivers.
 
 ## Build and tooling checks
 

@@ -13,6 +13,7 @@ function withDocument(run) {
   const element = selector => {
     if (!elements.has(selector)) elements.set(selector, { dataset: {}, textContent: "", value: "0", open: false,
       valueAsNumber: 32, setAttribute(name, value) { this[name] = value; },
+      removeAttribute(name) { delete this[name]; },
       replaceChildren(...children) { this.children = children; } });
     return elements.get(selector);
   };
@@ -96,9 +97,10 @@ test("presentation uses the supplied operation projection consistently without r
 test("unsupported hidden controls do not leave their blocker guidance visible", () => withDocument(el => {
   const state = snapshot();
   renderServerStatus(state);
-  for (const id of ["#led-control", "#msc-controls", "#benchmark-controls",
+  for (const id of ["#led-control", "#msc-controls",
     "#led-help", "#msc-help", "#benchmark-help"])
     assert.equal(el(id).hidden, true, `${id} should be hidden when its feature is unsupported`);
+  assert.equal(el("#storage-open").disabled, true, "storage should not open an unavailable benchmark");
 }));
 
 test("missing-card guidance uses reported board wiring, not a fixed GPIO", () => withDocument(el => {
@@ -114,7 +116,7 @@ test("missing-card guidance uses reported board wiring, not a fixed GPIO", () =>
 test("server dashboard shows live Wi-Fi and Bluetooth state without treating unavailable reports as disabled", () => withDocument(el => {
   for (const render of [renderServerStatus]) {
     const state = { ...snapshot(), hardware: { ...snapshot().hardware, capabilities: 128,
-      serial_number: "892BA313F9BB56E1" } };
+      serial_number: "50787D173E8C0000" } };
     for (const [wireless, expected] of [
       [{ wifi_enabled: false, ssid: "saved", wifi_state: "connected" }, "Disabled"],
       [{ wifi_enabled: true, ssid: "", wifi_state: "failed" }, "Disabled"],
@@ -131,16 +133,12 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     for (const [wireless, expected] of [
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "Off"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "ZF-73E8C"],
       [null, "--"],
     ]) {
       render({ ...state, wireless });
@@ -149,7 +147,7 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     render({ ...state, hardware: { capabilities: 128 },
       wireless: { ble_enabled: true, ble_state: "connected" } });
-    assert.equal(el("#ble-state").textContent, "ZephyrForge (connected)");
+    assert.equal(el("#ble-state").textContent, "--");
     render({ ...state, wireless_error: "Wi-Fi status read failed: disconnected" });
     assert.equal(el("#ble-state").textContent, "Unavailable");
     assert.equal(el("#wifi-state").textContent, "Unavailable");
@@ -159,6 +157,27 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     render({ ...state, hardware: { capabilities: 0x0e } });
     assert.equal(el("#wifi-diagnostics").hidden, true);
     assert.equal(el("#ble-diagnostics").hidden, true);
+  }
+}));
+
+test("Bluetooth diagnostics show the expected ESP32-S3 default name without claiming it was reported", () => withDocument(el => {
+  const state = { ...snapshot(), hardware: { ...snapshot().hardware, serial_number: "50787D173E8C0000" },
+    wireless: { ble_enabled: true, ble_state: "advertising" } };
+  renderServerStatus(state);
+  assert.equal(el("#ble-state").textContent, "ZF-73E8C");
+  assert.match(el("#ble-state").title, /actual name is not reported/);
+  assert.match(el("#ble-state").ariaLabel, /actual name is not reported/);
+  for (const [change, expected] of [
+    [{ connected: false }, "--"], [{ wireless_error: "Unavailable" }, "Unavailable"],
+    [{ wireless: { ble_enabled: false, ble_state: "advertising" } }, "Disabled"],
+    [{ wireless: { ble_enabled: true, ble_state: "off" } }, "Off"],
+    [{ hardware: { ...state.hardware, serial_number: "50787D173E8C0001" } }, "--"],
+    [{ hardware: { ...state.hardware, serial_number: "invalid" } }, "--"],
+    [{ hardware: { ...state.hardware, board_model: 3 } }, "--"],
+  ]) {
+    renderServerStatus({ ...state, ...change });
+    assert.equal(el("#ble-state").textContent, expected);
+    assert.equal(el("#ble-state").ariaLabel, null);
   }
 }));
 
@@ -204,7 +223,8 @@ test("card details survive stale benchmark admission without enabling storage op
       manufacture_year: 2026, manufacture_month: 11, serial_number: 0x12345678 } };
   renderServerStatus(state);
   assert.equal(el("#benchmark-start").disabled, false);
-  assert.equal(el("#msc-enable").disabled, false);
+  assert.equal(el("#benchmark-help").hidden, true);
+  assert.equal(el("#msc-toggle").disabled, false);
   const ids = ["#memory-speed", "#memory-size", "#memory-filesystem",
     "#memory-manufacturer", "#memory-product", "#memory-serial"];
   const details = ids.map(id => el(id).textContent);
@@ -214,14 +234,21 @@ test("card details survive stale benchmark admission without enabling storage op
   assert.notEqual(el("#memory-state").textContent, "Ready");
   assert.match(el("#memory-note").textContent, /last-known.*fresh storage status/);
   assert.equal(el("#benchmark-start").disabled, true);
-  assert.equal(el("#msc-enable").disabled, true);
+  assert.match(el("#benchmark-help").textContent, /fresh storage status/);
+  assert.equal(el("#msc-toggle").disabled, true);
   const busy = { ...state, memory: { configured: true, sample_valid: false },
     self_test: { active: true, state: "writing" } };
   renderServerStatus(busy);
   assert.deepEqual(ids.map(id => el(id).textContent), details);
   assert.equal(el("#memory-state").textContent, "Busy (benchmarking)");
   assert.equal(el("#benchmark-start").disabled, true);
-  assert.equal(el("#msc-enable").disabled, true);
+  assert.match(el("#benchmark-help").textContent, /already running/);
+  assert.equal(el("#msc-toggle").disabled, true);
+  const blockedCancel = { ...operationState(busy), canCancelBenchmark: false,
+    benchmarkCancelBlockReason: "Finish recovery before canceling." };
+  renderServerStatus(busy, blockedCancel);
+  assert.equal(el("#benchmark-cancel").disabled, true);
+  assert.equal(el("#benchmark-help").textContent, "Finish recovery before canceling.");
   for (const invalidation of [
     { connected: false },
     { ...state, memory: { configured: true, sample_valid: true, presence_known: true, present: false } },
@@ -237,6 +264,99 @@ test("card details survive stale benchmark admission without enabling storage op
     manufacturer: { ...state.memory.manufacturer, product_name: "NEWSD" } } });
   assert.equal(el("#memory-size").textContent, "2.00 GiB");
   assert.match(el("#memory-product").textContent, /NEWSD/);
+}));
+
+test("USB drive button follows confirmed ownership and disables for stale or changing status", () => withDocument(el => {
+  const state = snapshot();
+  state.hardware.capabilities |= 64;
+  state.storage_stale = false;
+  renderServerStatus(state);
+  assert.equal(el("#msc-toggle").textContent, "Enable USB drive");
+  assert.equal(el("#msc-toggle").disabled, false);
+  assert.equal(el("#msc-help").hidden, true);
+
+  state.msc = { enabled: true, transition_pending: false };
+  state.memory = { ...state.memory, initialized: false, sample_valid: false };
+  renderServerStatus(state);
+  assert.equal(el("#msc-toggle").textContent, "Return to firmware");
+  assert.equal(el("#msc-toggle").disabled, false);
+  assert.equal(el("#msc-help").hidden, true);
+
+  for (const changes of [
+    { storage_stale: true },
+    { msc: { enabled: true, transition_pending: true } },
+    { msc: null },
+  ]) {
+    renderServerStatus({ ...state, ...changes });
+    assert.equal(el("#msc-toggle").textContent, "USB drive");
+    assert.equal(el("#msc-toggle").disabled, true);
+    assert.equal(el("#msc-help").hidden, false);
+  }
+}));
+
+test("benchmark displays fresh progress, cumulative rates, terminal results and unavailable data", () => withDocument(el => {
+  const state = snapshot();
+  state.self_test_stale = false;
+  state.self_test = { active: true, state: "writing", target_bytes: 32 * 1024 ** 2,
+    written_bytes: 16 * 1024 ** 2, read_bytes: 0, progress_percent: 25,
+    write_bytes_per_second: 2 * 1024 ** 2, read_bytes_per_second: null, mismatch_count: 0 };
+  renderServerStatus(state);
+  assert.equal(el("#benchmark-state").textContent, "Writing");
+  assert.equal(el("#benchmark-progress").value, 25);
+  assert.equal(el("#benchmark-percent").textContent, "25.0%");
+  assert.equal(el("#benchmark-write").textContent, "2.00 MiB/s");
+  assert.equal(el("#benchmark-read").textContent, "--");
+  assert.equal(el("#benchmark-written").textContent, "16.0 / 32.0 MiB");
+  assert.equal(el("#benchmark-result").textContent, "Test in progress");
+
+  state.self_test = { ...state.self_test, state: "reading", written_bytes: 32 * 1024 ** 2,
+    read_bytes: 16 * 1024 ** 2, progress_percent: 75, read_bytes_per_second: 1024 ** 2 };
+  renderServerStatus(state);
+  assert.equal(el("#benchmark-state").textContent, "Reading and verifying");
+  assert.equal(el("#benchmark-progress").value, 75);
+  assert.equal(el("#benchmark-read").textContent, "1.00 MiB/s");
+  assert.equal(el("#benchmark-read-bytes").textContent, "16.0 / 32.0 MiB");
+
+  renderServerStatus({ ...state, self_test: { ...state.self_test, progress_percent: 99.99 } });
+  assert.equal(el("#benchmark-percent").textContent, "99.9%");
+  state.self_test = { ...state.self_test, active: false, state: "passed", progress_percent: 100,
+    read_bytes: 32 * 1024 ** 2 };
+  renderServerStatus(state);
+  assert.equal(el("#benchmark-state").textContent, "Completed");
+  assert.equal(el("#benchmark-progress").value, 100);
+  assert.equal(el("#benchmark-result").textContent, "0 mismatched bytes");
+
+  state.self_test = { ...state.self_test, state: "failed", error: 3, filesystem_result: 4, file_remains: true };
+  renderServerStatus(state);
+  assert.equal(el("#benchmark-state").textContent, "Failed");
+  assert.equal(el("#benchmark-result").textContent, "Error 3; filesystem 4; EFTEST.BIN may remain");
+
+  for (const unavailable of [
+    { ...state, self_test_stale: true },
+    { ...state, self_test: null },
+    { ...state, connected: false },
+  ]) {
+    renderServerStatus(unavailable);
+    assert.equal(el("#benchmark-state").textContent, "Waiting for fresh status");
+    assert.equal(el("#benchmark-progress").value, undefined);
+    assert.equal(el("#benchmark-percent").textContent, "--");
+    assert.equal(el("#benchmark-write").textContent, "--");
+    assert.equal(el("#benchmark-read-bytes").textContent, "--");
+    assert.equal(el("#benchmark-result").textContent, "Waiting for fresh status");
+  }
+  renderServerStatus({ ...state, self_test: { active: false, state: "idle", target_bytes: 0, progress_percent: 0 } });
+  assert.equal(el("#benchmark-state").textContent, "Ready");
+  assert.equal(el("#benchmark-progress").value, undefined);
+  assert.equal(el("#benchmark-result").textContent, "No result yet");
+  renderServerStatus({ ...state, self_test: { active: true, state: "writing", target_bytes: 1024,
+    progress_percent: 101, write_bytes_per_second: -1, written_bytes: 1025 } });
+  assert.equal(el("#benchmark-progress").value, undefined);
+  assert.equal(el("#benchmark-write").textContent, "--");
+  assert.equal(el("#benchmark-written").textContent, "--");
+  renderServerStatus({ ...state, self_test: { active: false, state: "failed" } });
+  assert.equal(el("#benchmark-result").textContent, "Failed; error details unavailable");
+  renderServerStatus({ ...state, self_test: { active: false, state: "__proto__" } });
+  assert.equal(el("#benchmark-state").textContent, "Unknown state");
 }));
 
 test("storage stays hidden until detected but keeps detected initialization failures visible", () => withDocument(el => {

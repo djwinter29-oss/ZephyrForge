@@ -79,6 +79,7 @@ class BoardConfiguration(TypedDict):
     board_flags: int
     reset_cause: int
     led_gpio: int
+    led_rgb: bool
     card_detect_gpio: int
     storage_transport: str | None
 
@@ -147,6 +148,7 @@ class MemoryStatus(TypedDict):
     msc_enabled: bool
     msc_transition_pending: bool
     msc_request_rejected: bool
+    cleanup_required: bool
     msc: MscStatus
 
 

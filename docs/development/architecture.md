@@ -61,6 +61,12 @@ users.
 
 ## Platform integration
 
+Board overlays own wiring and peripheral selection. The build selects one SoC family for identity, memory and clock
+information, plus one board implementation for board facts. The board implementation uses the selected SoC family's
+decoders to interpret pinctrl. Common board code owns startup, reset handling, serial formatting and snapshots.
+Reuse the family implementation for new boards with the same hardware conventions, but add a board implementation
+that selects the required decoder.
+
 Board integration connects services to Zephyr drivers and board-specific hardware. The
 [board guide](../hardware/README.md) defines supported hardware and the
 [SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration) describes controller choices.
@@ -83,7 +89,10 @@ consult the [module table](firmware-build.md#optional-modules) rather than assum
 Load [boot settings](../reference/boot-settings.md#boot-sequence) before consumers start, then apply the clock policy
 and initialize the services included in the image. When storage is built, its worker starts after the management
 transports and handles card detection and mounting. A mount failure is logged without stopping management or radios.
-USB initialization failures are logged; an included transport is not necessarily operational.
+Settings-load failure is recoverable with defaults. Storage, Wi-Fi and Bluetooth retain their own service error/retry
+state without blocking the remaining image. USB initialization failure is logged and the service loop continues with
+other available paths; it is not treated as a successful management transport. SSH failure leaves SSH unavailable
+without disabling USB management.
 
 ### Threads and locking
 

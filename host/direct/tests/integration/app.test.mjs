@@ -170,8 +170,9 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     await fire("#confirm-benchmark-start", "click");
     assert.deepEqual(commands[2], ["benchmark", true, 8, true]);
     client.setMsc = async (...args) => { commands.push(["msc", ...args]); };
-    el("#msc-enable").disabled = false;
-    await fire("#msc-enable", "click");
+    await sync({ memory: { ...client.state.memory, msc: { enabled: false, transition_pending: false } } });
+    el("#msc-toggle").disabled = false;
+    await fire("#msc-toggle", "click");
     const storageDialog = el("#msc-dialog");
     assert.equal(storageDialog.open, true);
     await sync({ hardware: { ...hardware, serial_number: "0000000000000000" } });
@@ -179,8 +180,8 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     await null;
     assert.equal(commands.length, 3, "a replaced board must not inherit USB storage confirmation");
     await sync({ hardware });
-    el("#msc-enable").disabled = false;
-    await fire("#msc-enable", "click");
+    el("#msc-toggle").disabled = false;
+    await fire("#msc-toggle", "click");
     await fire("#confirm-msc", "click");
     assert.deepEqual(commands[3], ["msc", true, false]);
     await sync({ outcome_uncertain: true });

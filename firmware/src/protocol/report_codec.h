@@ -1,8 +1,9 @@
 /**
  * @file report_codec.h
- * @brief Transport-independent encoders for the ZephyrForge HID/GATT report payloads.
+ * @brief Transport-independent encoders for ZephyrForge management report payloads.
  *
- * Payloads exclude the USB report ID. Portable: the Zephyr glue samples the board and fills these structs.
+ * Payloads exclude the USB report ID when transported over HID. Portable: platform glue samples the board and fills
+ * these structs.
  */
 #ifndef ZEPHYRFORGE_REPORT_CODEC_H
 #define ZEPHYRFORGE_REPORT_CODEC_H
@@ -11,7 +12,6 @@
 #include <stdint.h>
 
 #include "protocol/management_protocol.h"
-#include "platform/settings.h"
 
 /** Feature 1 identity payload source. */
 typedef struct {
@@ -43,8 +43,9 @@ typedef struct {
 	bool card_detect_available; /**< A physical card-present GPIO is allocated. */
 	uint8_t card_detect_gpio; /**< Board card-present input, valid when allocated. */
 	bool msc_supported; /**< USB mass-storage ownership control is available. */
-	bool led_available; /**< Addressable RGB LED is allocated in hardware configuration. */
-	uint8_t led_gpio; /**< LED data pin, valid when allocated. */
+	bool led_available; /**< An onboard LED is allocated in hardware configuration. */
+	uint8_t led_gpio; /**< LED control pin, valid when allocated. */
+	bool led_rgb; /**< Allocated LED accepts the RGB bitmask rather than binary on/off. */
 	uint8_t storage_gpios[6]; /**< Native CLK/CMD/DAT0-DAT3 or SPI SCK/MOSI/MISO/CS/255/255. */
 } zf_config_t;
 
@@ -63,18 +64,18 @@ typedef struct {
 
 /** Feature 12 wireless payload source; states and details share the management wire enum. */
 typedef struct {
-	uint8_t wifi_state; /**< Wi-Fi state enum as documented for Report 12. */
-	uint8_t detail; /**< Failure detail paired with the state; zero when the state needs none. */
-	uint8_t ble_state; /**< ZF_BLE_OFF / ZF_BLE_ADVERTISING / ZF_BLE_CONNECTED. */
-	uint8_t flags; /**< Feature 12 flag bits; reserved bits 2-3 are cleared on the wire. */
-	uint8_t ipv4[4]; /**< Assigned address, all zero when unbound. */
+	uint8_t wifi_state; /**< Station-owned Wi-Fi state enum as documented for Report 12. */
+	uint8_t detail; /**< Station-owned failure detail when terminal; caller fallback otherwise. */
+	uint8_t ble_state; /**< Caller-owned ZF_BLE_OFF / ZF_BLE_ADVERTISING / ZF_BLE_CONNECTED. */
+	uint8_t flags; /**< Caller-owned Feature 12 flags; reserved bits 2-3 are cleared on the wire. */
+	uint8_t ipv4[4]; /**< Station-owned assigned address, all zero when unbound. */
 	uint8_t ssid_length; /**< Length of ssid, clamped to ZF_SSID_MAX_BYTES on the wire. */
-	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Active or retained test SSID, otherwise the saved SSID. */
-	uint8_t scan_state; /**< ZF_SCAN_* value of the scan table. */
-	uint16_t scan_generation; /**< Identifies the scan result set entries belong to. */
-	uint8_t scan_count; /**< Entries in the completed scan table. */
-	uint8_t test_generation; /**< Candidate test generation counter, incremented on every test start. */
-	uint8_t staged_state; /**< Feature 12 staged_state bits (staging-owned values). */
+	uint8_t ssid[ZF_SSID_MAX_BYTES]; /**< Station-owned active or retained test SSID, otherwise the saved SSID. */
+	uint8_t scan_state; /**< Station-owned ZF_SCAN_* value of the scan table. */
+	uint16_t scan_generation; /**< Station-owned scan result set generation. */
+	uint8_t scan_count; /**< Station-owned entries in the completed scan table. */
+	uint8_t test_generation; /**< Station-owned candidate test generation counter. */
+	uint8_t staged_state; /**< Caller-owned Feature 12 staged_state bits. */
 } zf_wireless_t;
 
 /** Coherent storage snapshot; invalid samples carry no live SD fields on the wire. */
@@ -95,6 +96,7 @@ typedef struct {
 	bool msc_enabled; /**< USB exclusively owns the raw medium. */
 	bool msc_transition_pending; /**< An admitted ownership handoff is pending. */
 	bool msc_request_rejected; /**< Last admitted handoff failed or was cancelled. */
+	bool cleanup_required; /**< Unmount, failed-mount FatFs deregistration, or disk deinitialization needs recovery. */
 } zf_storage_t;
 
 /** Coherent progress, retained until a subsequent admitted run or reboot. */

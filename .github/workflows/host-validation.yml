@@ -173,53 +173,52 @@ jobs:
           export ZEPHYR_BASE="$PWD/zephyr"
           bash zephyrforge/tools/firmware/internal/apply-zephyr-patches.sh "$ZEPHYR_BASE"
           ZEPHYR_TOOLCHAIN_VARIANT=host python "$ZEPHYR_BASE/scripts/twister" \
-            -T zephyrforge/firmware/ztests/portable -T zephyrforge/firmware/ztests/boards \
-            -T zephyrforge/firmware/ztests/report -T zephyrforge/firmware/ztests/control \
+            -T zephyrforge/firmware/tests/ztest/portable \
             -p native_sim/native/64 --inline-logs \
             -O build/twister-portable
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/runtime \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/runtime \
             -d build/native-runtime -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-runtime/zephyr/zephyr.exe --flash_in_ram
           python -m unittest discover -s zephyrforge/tests/firmware -p test_settings_layout.py -v
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-publication \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/usb-publication \
             -d build/native-usb-publication -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-publication/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/ble-gatt \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/ble-gatt \
             -d build/native-ble-gatt -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ble-gatt/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/ssh-shell \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/ssh-shell \
             -d build/native-ssh-shell -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ssh-shell/zephyr/zephyr.exe --flash_in_ram
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/filesystem-benchmark \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/filesystem-benchmark \
             -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-filesystem-benchmark/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/usb-msc \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/usb-msc \
             -d build/native-usb-msc -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-usb-msc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi \
             -d build/native-wifi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-esp32 \
             -d build/native-wifi-esp32 -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-esp32/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-esp32 \
             -d build/native-wifi-driver-esp32 -- -DZEPHYR_TOOLCHAIN_VARIANT=host -DZF_TEST_WIFI_DRIVER=ON
           build/native-wifi-driver-esp32/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-esp32 \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-esp32 \
             -d build/native-wifi-driver-airoc -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
             -DZF_TEST_WIFI_DRIVER=ON -DZF_TEST_WIFI_AIROC=ON
           build/native-wifi-driver-airoc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/wifi-recovery \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/wifi-recovery \
             -d build/native-wifi-recovery -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-wifi-recovery/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/platform/stm32 \
             -d build/native-stm32-board-spi -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-board-spi/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-board \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/platform/stm32 \
             -d build/native-stm32-board-sdmmc -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
             -DZF_TEST_NATIVE_SD=ON "-DDTC_OVERLAY_FILE=app.overlay;native.overlay"
           build/native-stm32-board-sdmmc/zephyr/zephyr.exe
-          west build -b native_sim/native/64 zephyrforge/firmware/ztests/native/stm32-disk \
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/stm32-disk \
             -d build/native-stm32-disk -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-stm32-disk/zephyr/zephyr.exe
 
@@ -240,7 +239,7 @@ jobs:
              title: "ESP32-S3 without LED and telemetry sensors"}
           - {args: "--board esp32s3 --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
           - {args: "--board esp32s3 --with ssh-shell --with uart-shell
-                    --ssh-authorized-key zephyrforge/firmware/ztests/native/ssh-shell/authorized.pem",
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
              title: "ESP32-S3 with SSH and UART diagnostics (test public key)"}
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led
                     --without cpu-load --without temperature",

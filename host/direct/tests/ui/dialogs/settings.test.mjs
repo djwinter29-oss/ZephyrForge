@@ -40,6 +40,10 @@ test("configuration dialog confirms a settings save and reboot dialog dispatches
     isDisposed: () => false,
   });
   try {
+    await dom.fire("#settings-open", "click");
+    assert.equal(dom.element("dialog#settings-dialog").open, true);
+    await dom.fire("#settings-close", "click");
+    assert.equal(dom.element("dialog#settings-dialog").open, false);
     dom.element("select#direct-settings-ble").value = "1";
     await dom.fire("#settings-save", "click");
     assert.equal(dom.element("dialog#configuration-dialog").open, true);

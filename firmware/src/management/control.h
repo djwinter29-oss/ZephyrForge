@@ -23,7 +23,10 @@ void zf_control_init(void);
 bool zf_control_usb_set(const uint8_t *payload, size_t size, int64_t now_ms);
 void zf_control_usb_get(uint8_t out[ZF_CONTROL_SIZE]);
 
-/** Mark a finished Wi-Fi test that joined. */
+/**
+ * @brief Reconcile an admitted Wi-Fi candidate test after its terminal state becomes visible.
+ * @note Caller holds the recursive application lock.
+ */
 void zf_control_tick(int64_t now_ms);
 /** Feature 12 edit flags and empty-field state; return -EBUSY with outputs unchanged if settings are busy. */
 int zf_control_staging_status(uint8_t *flags, uint8_t *staged_state);

@@ -13,7 +13,7 @@ export function domFixture() {
     const classes = new Set();
     let textContent = "";
     const element = {
-      value: "", valueAsNumber: 32, dataset: {}, style: {}, children: [], attributes,
+      value: "", checked: false, valueAsNumber: 32, dataset: {}, style: {}, children: [], attributes,
       get textContent() {
         return this.children.length ? this.children.map(child => child.textContent).join("") : textContent;
       },
@@ -23,6 +23,7 @@ export function domFixture() {
       options: ["0", "1"].map(value => ({ value })),
       setAttribute(name, value) { attributes[name] = String(value); },
       getAttribute(name) { return attributes[name] ?? null; },
+      removeAttribute(name) { delete attributes[name]; },
       toggleAttribute(name, force) {
         const enabled = force ?? !Object.hasOwn(attributes, name);
         if (enabled) attributes[name] = "";

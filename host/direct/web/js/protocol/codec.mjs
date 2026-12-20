@@ -124,6 +124,7 @@ export function decodeConfigReport(report, identity) {
   const tx = view.getUint8(5);
   const rx = view.getUint8(6);
   const led = view.getUint8(15);
+  const ledRgb = Boolean(flags & CONFIG_FLAGS.LED_RGB);
   const detect = view.getUint8(16);
   const assignedCount = identity.capabilities & CAP.SPI ? 4 : identity.capabilities & CAP.SDMMC ? 6 : 0;
   const settings = { system_clock_mhz: view.getUint16(1, true), sdcard_profile: view.getUint8(3),
@@ -138,13 +139,15 @@ export function decodeConfigReport(report, identity) {
     && tx !== 255 && rx !== 255
     && Boolean(flags & CONFIG_FLAGS.LED) === (led !== 255)
     && (led === 255 || Boolean(identity.capabilities & CAP.LED))
+    && (!ledRgb || led !== 255)
     && Boolean(flags & CONFIG_FLAGS.CARD_DETECT) === (detect !== 255)
     && [led, tx, rx, detect, ...gpios].every(pin => pin === 255 || validGpio(identity, pin))
     && gpios.slice(0, assignedCount).every(pin => pin !== 255)
     && gpios.slice(assignedCount).every(pin => pin === 255),
   "board-configuration");
   return { ...settings, monitor_uart_index: uart, monitor_uart_tx_gpio: tx, monitor_uart_rx_gpio: rx,
-    storage_gpios: gpios, board_flags: flags, reset_cause: view.getUint8(14), card_detect_gpio: detect, led_gpio: led };
+    storage_gpios: gpios, board_flags: flags, reset_cause: view.getUint8(14), card_detect_gpio: detect,
+    led_gpio: led, led_rgb: ledRgb || identity.board_model === 1 && Boolean(identity.capabilities & CAP.LED) };
 }
 
 /** @brief Decode and validate Input 3 telemetry; `identity` additionally checks the LED capability. */
@@ -191,11 +194,13 @@ export function decodeStorageReport(report, identity = null) {
   const cid = bytesAt(view, 14, 16);
   const format = view.getUint8(30);
   const configured = Boolean(flags & 1);
+  const cleanupRequired = Boolean(flags & 128);
   const sampleValid = Boolean(flags & 64);
   const initialized = Boolean(flags & 8);
   const msc = { enabled: view.getUint8(31) === 1, transition_pending: view.getUint8(32) === 1,
     request_rejected: view.getUint8(33) === 1 };
-  requireValid(!(flags & 128) && format <= 4 && [...bytesAt(view, 31, 3)].every(value => value <= 1)
+  requireValid((!cleanupRequired || configured) && format <= 4
+    && [...bytesAt(view, 31, 3)].every(value => value <= 1)
     && (!(msc.enabled || msc.transition_pending) || configured && !sampleValid)
     && (!sampleValid || configured) && (configured || !(flags & 126))
     && (sampleValid || (!(flags & 62) && zero(bytesAt(view, 3, 27))))
@@ -212,7 +217,8 @@ export function decodeStorageReport(report, identity = null) {
       presence_known: sampleValid && Boolean(flags & 2), present: sampleValid && Boolean(flags & 4),
       initialized, mode: mode === 2 ? "spi" : mode === 3 ? "sdmmc" : null, speed_mode: speed,
       bus_clock_hz: clock, capacity_bytes: flags & 32 ? blocks * 512 : null,
-      cid: [...cid], manufacturer: flags & 16 ? decodeCid(cid) : null, msc },
+      cid: [...cid], manufacturer: flags & 16 ? decodeCid(cid) : null,
+      cleanup_required: cleanupRequired, msc },
     filesystem_format: ["unknown", "fat12", "fat16", "fat32", "exfat"][format],
   };
 }
@@ -386,5 +392,5 @@ export function decodeScanEntry(result) {
   return { generation: data[0] | data[1] << 8, index: data[2], ssid: displaySsid(raw), ssid_hex: bytesToHex(raw),
     rssi: new DataView(data.buffer, data.byteOffset, data.byteLength).getInt8(36), secured: Boolean(security),
     security: security & 4 ? security & 2 ? "WPA/RSN" : "RSN (WPA2/WPA3)"
-      : security & 2 ? "WPA" : security & 1 ? "WEP" : "Open" };
+      : security & 2 ? "WPA" : security & 1 ? "Protected or unknown" : "Open" };
 }

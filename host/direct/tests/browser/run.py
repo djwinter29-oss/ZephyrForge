@@ -7,6 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from math import ceil
 from pathlib import Path
+import re
 from statistics import median
 from threading import Thread
 
@@ -35,7 +36,7 @@ def monitored_context(browser: Browser, errors: list[str], **options) -> Browser
 
 def check_accessibility(browser: Browser, origin: str, errors: list[str]) -> None:
     """Run pinned axe-core rules on both pages in light and dark modes."""
-    dialogs = (None, "usb-connection-dialog", "msc-dialog",
+    dialogs = (None, "usb-connection-dialog", "settings-dialog", "benchmark-dialog", "msc-dialog",
                "benchmark-start-dialog", "configuration-dialog", "reboot-dialog", "direct-wifi-dialog",
                "recovery-abandon-dialog", "disconnect-dialog")
     for scheme in ("light", "dark"):
@@ -226,7 +227,7 @@ def check_identity_details(browser: Browser, origin: str, errors: list[str]) -> 
         tops = page.locator(".identity strong").evaluate_all(
             "(nodes) => nodes.map(node => node.getBoundingClientRect().top)")
         assert max(tops) - min(tops) <= 1, tops
-        for identity in ("product-information", "module-memory"):
+        for identity in ("product-information", "system-clock-information", "module-memory"):
             page.set_viewport_size({"width": 1440, "height": 900})
             summary = page.locator(f"#{identity} > summary")
             details = page.locator(f"#{identity} .identity-popover")
@@ -275,7 +276,7 @@ def check_identity_details(browser: Browser, origin: str, errors: list[str]) -> 
     with monitored_context(browser, errors, has_touch=True, viewport={"width": 320, "height": 800}) as context:
         page = context.new_page()
         page.goto(f"{origin}/web/index.html")
-        for identity in ("product-information", "module-memory"):
+        for identity in ("product-information", "system-clock-information", "module-memory"):
             page.locator(f"#{identity} > summary").tap()
             expect(page.locator(f"#{identity} .identity-popover")).to_be_visible()
             page.locator(f"#{identity} > summary").tap()
@@ -309,6 +310,20 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
         """))
         page.goto(f"{origin}/web/index.html")
         expect(page.locator("#direct-wifi-state")).to_have_text("Home (192.168.1.9)")
+        page.evaluate("""async () => {
+            const {renderWirelessStatus} = await import('/web/js/ui/sections/wireless.mjs');
+            const state = {connected: true, hardware: {capabilities: 128, board_model: 1,
+                serial_number: '50787D173E8C0000'},
+                wireless: {ble_enabled: true, ble_state: 'advertising'}};
+            renderWirelessStatus(state);
+            window.renderBluetoothDisabled = () => renderWirelessStatus({...state,
+                wireless: {ble_enabled: false, ble_state: 'off'}});
+        }""")
+        expect(page.locator("#direct-ble-state")).to_have_text("ZF-73E8C")
+        expect(page.locator("#direct-ble-state")).to_have_attribute("title", re.compile("actual name is not reported"))
+        page.evaluate("window.renderBluetoothDisabled()")
+        expect(page.locator("#direct-ble-state")).to_have_text("Disabled")
+        page.locator("#settings-dialog").evaluate("(dialog) => dialog.showModal()")
         wifi = page.locator("#direct-settings-wifi")
         expect(wifi).to_be_visible()
         expect(wifi).to_have_value("1")
@@ -408,8 +423,8 @@ def main() -> None:
                               f"{page.locator('#results').get_attribute('data-dashboard-median-ms')}ms median, "
                               f"{page.locator('#results').get_attribute('data-dashboard-p95-ms')}ms p95")
                         failures = page.locator('#results li[data-result="fail"]').count()
-                        if len(results) != 7 or failures:
-                            raise AssertionError(f"Expected 7 checks, got {len(results)}; "
+                        if len(results) != 8 or failures:
+                            raise AssertionError(f"Expected 8 checks, got {len(results)}; "
                                                  f"failed assertions: {failures}")
                     check_module_loading(browser, origin, errors)
                     check_history(browser, origin, errors)

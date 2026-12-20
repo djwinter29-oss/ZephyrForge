@@ -61,8 +61,9 @@ def parse_memory_report(
     filesystem_id, msc_enabled, msc_pending, msc_rejected = payload[30:34]
     if version != REPORT_VERSION:
         raise ValueError(f"unsupported HID storage report version {version}")
-    if flags & ~0x7F:
-        raise ValueError("unknown HID storage flags")
+    cleanup_required = bool(flags & 0x80)
+    if cleanup_required and not flags & 1:
+        raise ValueError("cleanup recovery requires configured storage")
     if component_type not in (0, 1) or bus_mode not in (0, 2, 3) or speed_mode not in (0, 1, 2):
         raise ValueError("unknown HID storage type, bus mode, or speed mode")
     if filesystem_id not in range(5) or any(value not in (0, 1) for value in (msc_enabled, msc_pending, msc_rejected)):
@@ -143,6 +144,7 @@ def parse_memory_report(
         "msc_enabled": bool(msc_enabled),
         "msc_transition_pending": bool(msc_pending),
         "msc_request_rejected": bool(msc_rejected),
+        "cleanup_required": cleanup_required,
         "msc": {
             "enabled": bool(msc_enabled),
             "transition_pending": bool(msc_pending),
