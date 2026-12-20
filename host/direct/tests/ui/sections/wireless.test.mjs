@@ -11,7 +11,7 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
   withDocument((el, renderStatus) => {
   for (const render of [renderStatus]) {
     const state = { ...snapshot(), hardware: { ...snapshot().hardware, capabilities: 128,
-      serial_number: "892BA313F9BB56E1" } };
+      board_model: 1, serial_number: "50787D173E8C0000" } };
     for (const [wireless, expected] of [
       [{ wifi_enabled: false, ssid: "saved", wifi_state: "connected" }, "Disabled"],
       [{ wifi_enabled: true, ssid: "", wifi_state: "failed" }, "Disabled"],
@@ -41,10 +41,10 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
       [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off"],
       [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "Off"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "Advertising"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "Connected"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "Connected"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "Advertising"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "ZF-73E8C"],
       [null, "--"],
     ]) {
       render({ ...state, wireless });
@@ -53,7 +53,7 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     render({ ...state, hardware: { capabilities: 128 },
       wireless: { ble_enabled: true, ble_state: "connected" } });
-    assert.equal(el("#direct-ble-state").textContent, "Connected");
+    assert.equal(el("#direct-ble-state").textContent, "--");
     render({ ...state, wireless_error: "Wi-Fi status read failed: disconnected" });
     assert.equal(el("#direct-ble-state").textContent, "Unavailable");
     assert.equal(el("#direct-wifi-state").textContent, "Unavailable");
@@ -65,6 +65,28 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
     assert.equal(el("#direct-ble-diagnostics").hidden, true);
   }
 }));
+
+test("Bluetooth name is an unverified default and clears on disabled, unavailable, or unsupported identity", () =>
+  withDocument((el, render) => {
+    const state = { ...snapshot(), hardware: { ...snapshot().hardware, capabilities: 128,
+      board_model: 1, serial_number: "50787D173E8C0000" },
+    wireless: { ble_enabled: true, ble_state: "advertising" } };
+    render(state);
+    assert.equal(el("#direct-ble-state").textContent, "ZF-73E8C");
+    assert.match(el("#direct-ble-state").title, /actual name is not reported/);
+    assert.match(el("#direct-ble-state").ariaLabel, /actual name is not reported/);
+    for (const [change, expected] of [
+      [{ connected: false }, "--"], [{ wireless_error: "Read failed" }, "Unavailable"],
+      [{ wireless: { ble_enabled: false, ble_state: "advertising" } }, "Disabled"],
+      [{ wireless: { ble_enabled: true, ble_state: "off" } }, "Off"],
+      [{ hardware: { ...state.hardware, serial_number: "invalid" } }, "--"],
+      [{ hardware: { ...state.hardware, board_model: 3 } }, "--"],
+    ]) {
+      render({ ...state, ...change });
+      assert.equal(el("#direct-ble-state").textContent, expected);
+      assert.equal(el("#direct-ble-state").ariaLabel, null);
+    }
+  }));
 
 test("Bluetooth status is independent of legacy keys; unavailable reports stay distinct", () => {
   const previous = globalThis.document;

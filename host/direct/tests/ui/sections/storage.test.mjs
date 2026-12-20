@@ -182,3 +182,25 @@ test("storage view models retain only their explicitly supplied display history"
     "a separate view cannot inherit another view's retained card details");
   assert.equal(deriveStorageViewModel({ connected: false }).retained.details, null);
 });
+
+test("benchmark progress and averages use fresh reports and clear when stale", () =>
+  withDocument((el, render) => {
+    const state = snapshot();
+    state.freshness[11] = "fresh";
+    state.self_test = { active: true, state: "reading", progress_percent: 75, target_bytes: 1048576,
+      written_bytes: 1048576, read_bytes: 524288, write_bytes_per_second: 1048576,
+      read_bytes_per_second: 524288, mismatch_count: 0 };
+    render(state);
+    assert.equal(el("#benchmark-state").textContent, "Reading and verifying");
+    assert.equal(el("#benchmark-percent").textContent, "75.0%");
+    assert.equal(el("#benchmark-progress").value, 75);
+    assert.equal(el("#benchmark-written").textContent, "1.0 / 1.0 MiB");
+    assert.equal(el("#benchmark-read-bytes").textContent, "0.5 / 1.0 MiB");
+    assert.equal(el("#benchmark-read").textContent, "0.50 MiB/s");
+    assert.equal(el("#benchmark-result").textContent, "Test in progress");
+    render({ ...state, freshness: { ...state.freshness, 11: "stale" } });
+    assert.equal(el("#benchmark-state").textContent, "Waiting for fresh status");
+    assert.equal(el("#benchmark-percent").textContent, "--");
+    assert.equal(el("#benchmark-progress").value, undefined);
+    assert.equal(el("#benchmark-read").textContent, "--");
+  }));

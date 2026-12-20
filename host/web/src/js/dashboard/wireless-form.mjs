@@ -23,7 +23,7 @@ import {
 
 /**
  * Show live radio state: Wi-Fi as "SSID (IP)" when connected or "SSID (state)" otherwise;
- * Bluetooth as its reported state. Either shows Disabled when switched off or unconfigured.
+ * Bluetooth as its expected default name when active. Either shows Disabled when switched off or unconfigured.
  * @param {{wireless?: WirelessStatus | null, connected?: boolean, wireless_error?: string | null,
  * wireless_cleanup_required?: boolean, hardware?: {capabilities?: number,
  * serial_number?: string, board_model?: string | number} | null}} snapshot
@@ -44,20 +44,18 @@ export function renderWirelessStatus(snapshot) {
     : `${wireless.ssid} (${wireless.wifi_state === "connected" ? wireless.ipv4
       : wireless.wifi_state === "connecting" ? "connecting" : "disconnected"})`;
   render("wifi", wifiText);
-  render("ble", () => {
-    if (!wireless?.ble_enabled) return "Disabled";
-    return wireless.ble_state === "connected" ? "Connected"
-      : wireless.ble_state === "advertising" ? "Advertising" : "Off";
-  });
   const serial = snapshot.hardware?.serial_number;
   const model = snapshot.hardware?.board_model;
-  const defaultName = /** @type {HTMLElement} */ (document.querySelector("#ble-default-name"));
-  const showDefaultName = !unavailable && wireless?.ble_enabled && wireless.ble_state === "advertising"
+  const active = wireless?.ble_state === "advertising" || wireless?.ble_state === "connected";
+  const showDefaultName = !unavailable && wireless?.ble_enabled && active
     && (model === 1 || model === "ESP32-S3-DevKitC-1")
     && typeof serial === "string" && /^[0-9a-f]{12}0000$/i.test(serial);
-  defaultName.hidden = !showDefaultName;
-  const expectedName = showDefaultName ? `Default: ZF-${serial.slice(7, 12).toUpperCase()} (unverified)` : "";
-  if (defaultName.textContent !== expectedName) defaultName.textContent = expectedName;
+  const expectedName = showDefaultName ? `ZF-${serial.slice(7, 12).toUpperCase()}` : null;
+  render("ble", () => !wireless?.ble_enabled ? "Disabled" : !active ? "Off" : expectedName ?? "--");
+  const bleStatus = /** @type {HTMLElement} */ (document.querySelector("#ble-state"));
+  const nameDescription = "Expected default Bluetooth name; the actual name is not reported over USB.";
+  if (expectedName) bleStatus.title = nameDescription;
+  bleStatus.ariaLabel = expectedName ? `${expectedName}. ${nameDescription}` : null;
 }
 
 /** Bind staged Wi-Fi/Bluetooth edits to one boot configuration save.

@@ -17,10 +17,21 @@ test("a local wireless workflow locks MSC controls as well as save and reboot", 
   state.settings.board_flags = 0x45;
   state.memory = { ...state.memory, initialized: false, sample_valid: false,
     msc: { enabled: true, transition_pending: false } };
-  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-return"], false);
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-toggle"], false);
   const busy = deriveControlsViewModel(state, ui(state, { formBusy: true }), environment);
-  assert.equal(busy.disabled["msc-return"], true);
-  assert.equal(busy.disabled["msc-enable"], true);
+  assert.equal(busy.disabled["msc-toggle"], true);
+  assert.equal(busy.text["msc-toggle"], "Return to firmware");
+});
+
+test("USB drive control follows confirmed ownership and refuses unknown status", () => {
+  const state = { ...snapshot(), link: "usb" };
+  state.settings.board_flags = 0x45;
+  state.memory = { ...state.memory, msc: { enabled: false, transition_pending: false } };
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["msc-toggle"], "Enable USB drive");
+  state.memory.msc.enabled = true;
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["msc-toggle"], "Return to firmware");
+  state.memory.msc.enabled = undefined;
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).disabled["msc-toggle"], true);
 });
 
 test("save and reboot wait for fresh storage and name the same reason the session would", () => {

@@ -116,7 +116,7 @@ test("missing-card guidance uses reported board wiring, not a fixed GPIO", () =>
 test("server dashboard shows live Wi-Fi and Bluetooth state without treating unavailable reports as disabled", () => withDocument(el => {
   for (const render of [renderServerStatus]) {
     const state = { ...snapshot(), hardware: { ...snapshot().hardware, capabilities: 128,
-      serial_number: "892BA313F9BB56E1" } };
+      serial_number: "50787D173E8C0000" } };
     for (const [wireless, expected] of [
       [{ wifi_enabled: false, ssid: "saved", wifi_state: "connected" }, "Disabled"],
       [{ wifi_enabled: true, ssid: "", wifi_state: "failed" }, "Disabled"],
@@ -135,10 +135,10 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
       [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off"],
       [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "Off"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "Advertising"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "Connected"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "Connected"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "Advertising"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "ZF-73E8C"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "ZF-73E8C"],
       [null, "--"],
     ]) {
       render({ ...state, wireless });
@@ -147,7 +147,7 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     render({ ...state, hardware: { capabilities: 128 },
       wireless: { ble_enabled: true, ble_state: "connected" } });
-    assert.equal(el("#ble-state").textContent, "Connected");
+    assert.equal(el("#ble-state").textContent, "--");
     render({ ...state, wireless_error: "Wi-Fi status read failed: disconnected" });
     assert.equal(el("#ble-state").textContent, "Unavailable");
     assert.equal(el("#wifi-state").textContent, "Unavailable");
@@ -160,24 +160,24 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
   }
 }));
 
-test("Bluetooth diagnostics show only an explicitly unverified ESP32-S3 default name", () => withDocument(el => {
+test("Bluetooth diagnostics show the expected ESP32-S3 default name without claiming it was reported", () => withDocument(el => {
   const state = { ...snapshot(), hardware: { ...snapshot().hardware, serial_number: "50787D173E8C0000" },
     wireless: { ble_enabled: true, ble_state: "advertising" } };
   renderServerStatus(state);
-  assert.equal(el("#ble-state").textContent, "Advertising");
-  assert.equal(el("#ble-default-name").hidden, false);
-  assert.equal(el("#ble-default-name").textContent, "Default: ZF-73E8C (unverified)");
-  for (const change of [
-    { connected: false }, { wireless_error: "Unavailable" },
-    { wireless: { ble_enabled: false, ble_state: "advertising" } },
-    { wireless: { ble_enabled: true, ble_state: "connected" } },
-    { hardware: { ...state.hardware, serial_number: "50787D173E8C0001" } },
-    { hardware: { ...state.hardware, serial_number: "invalid" } },
-    { hardware: { ...state.hardware, board_model: 3 } },
+  assert.equal(el("#ble-state").textContent, "ZF-73E8C");
+  assert.match(el("#ble-state").title, /actual name is not reported/);
+  assert.match(el("#ble-state").ariaLabel, /actual name is not reported/);
+  for (const [change, expected] of [
+    [{ connected: false }, "--"], [{ wireless_error: "Unavailable" }, "Unavailable"],
+    [{ wireless: { ble_enabled: false, ble_state: "advertising" } }, "Disabled"],
+    [{ wireless: { ble_enabled: true, ble_state: "off" } }, "Off"],
+    [{ hardware: { ...state.hardware, serial_number: "50787D173E8C0001" } }, "--"],
+    [{ hardware: { ...state.hardware, serial_number: "invalid" } }, "--"],
+    [{ hardware: { ...state.hardware, board_model: 3 } }, "--"],
   ]) {
     renderServerStatus({ ...state, ...change });
-    assert.equal(el("#ble-default-name").hidden, true);
-    assert.equal(el("#ble-default-name").textContent, "");
+    assert.equal(el("#ble-state").textContent, expected);
+    assert.equal(el("#ble-state").ariaLabel, null);
   }
 }));
 

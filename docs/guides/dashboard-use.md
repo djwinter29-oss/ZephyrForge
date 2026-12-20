@@ -36,14 +36,13 @@ The Python/.NET checkout wrappers check permissions before starting.
 
 | Area | What it shows |
 | --- | --- |
-| Device information | Product, serial, firmware, system clock, and module memory; Python/.NET also show reset cause |
-| Board configuration in Direct; **Device information** in Python/.NET | Opens next-boot radio settings; Direct also shows reset cause |
+| Device information | Product, serial, firmware, system clock, and module memory; opens next-boot radio settings |
 | Pin configuration | Management UART, storage, and card-detect allocation |
-| Live diagnostics | Uptime, core load, temperature, and wireless state; Direct also shows storage clock |
-| Storage | Card identity, capacity, filesystem, ownership, and available actions; Python/.NET also show bus speed |
+| Live diagnostics | Uptime, core load, temperature, and wireless state |
+| Storage | Card identity, bus speed, capacity, filesystem, ownership, and available actions |
 
 Hover or focus Product for board/MCU details, Module memory for SRAM/PSRAM reservations and flash capacity,
-or System clock for reset cause in Python/.NET. In Python/.NET, hover or focus the card Manufacturer for product
+or System clock for reset cause. Hover or focus the card Manufacturer for product
 details. An invalid settings record or flash read failure means the board
 started with defaults; inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before
 saving or rebooting.
@@ -59,15 +58,15 @@ shows the age of the last successful status fetch.
 
 The storage clock is the value reported by firmware, not a throughput measurement. The SD profile stays Standard;
 select SDMMC, SPI, or no storage when [building the image](../development/firmware-build.md).
-Bluetooth diagnostics show its reported state. For an advertising ESP32-S3, Python/.NET also show the expected default
-name derived from its serial; the actual advertised name is not reported over USB and may differ.
+For an active ESP32-S3, the dashboards show the expected default Bluetooth name derived from its serial, or **Disabled**
+when Bluetooth is disabled. The actual name is not reported over USB and may differ.
 
 ## Make changes
 
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** In Python/.NET, open **Device information**, then use **Save&Reboot** to confirm changes, save,
+- **Save settings:** Open **Device information**, then use **Save&Reboot** to confirm changes, save,
   and schedule a reboot. See [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
 - **Provision wireless:** follow [wireless setup](wireless.md).

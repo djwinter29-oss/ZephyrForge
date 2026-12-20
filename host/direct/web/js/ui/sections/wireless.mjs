@@ -15,14 +15,20 @@ export function deriveWirelessViewModel(state) {
   const wifi = unavailable ?? (!wireless.wifi_enabled || !wireless.ssid ? "Disabled"
     : wireless.wifi_state === "connected" ? `${wireless.ssid} (${wireless.ipv4})`
       : `${wireless.ssid} (${wireless.wifi_state === "connecting" ? "connecting" : "disconnected"})`);
-  const ble = unavailable ?? (!wireless.ble_enabled ? "Disabled"
-    : wireless.ble_state === "connected" ? "Connected"
-      : wireless.ble_state === "advertising" ? "Advertising" : "Off");
+  const serial = state.hardware?.serial_number;
+  const active = wireless?.ble_state === "connected" || wireless?.ble_state === "advertising";
+  const expectedName = !unavailable && wireless?.ble_enabled && active && state.hardware?.board_model === 1
+    && typeof serial === "string" && /^[0-9a-f]{12}0000$/i.test(serial)
+    ? `ZF-${serial.slice(7, 12).toUpperCase()}` : null;
+  const ble = unavailable ?? (!wireless.ble_enabled ? "Disabled" : !active ? "Off" : expectedName ?? "--");
+  const nameDescription = "Expected default Bluetooth name; the actual name is not reported over USB.";
+  const error = state.wireless_error ?? state.wireless_poll_error ?? "";
   return {
     hidden: !(state.hardware?.capabilities & CAP.WIRELESS),
     wifi, ble,
-    wifiTitle: state.wireless_error ?? state.wireless_poll_error ?? "",
-    bleTitle: state.wireless_error ?? state.wireless_poll_error ?? "",
+    wifiTitle: error,
+    bleTitle: [error, expectedName ? nameDescription : ""].filter(Boolean).join(" "),
+    bleLabel: expectedName ? `${expectedName}. ${nameDescription}` : null,
   };
 }
 
@@ -37,5 +43,6 @@ export function renderWirelessStatus(state) {
     const status = queryElement(`#direct-${name}-state`);
     status.title = model[`${name}Title`];
     status.textContent = model[name];
+    if (name === "ble") status.ariaLabel = model.bleLabel;
   }
 }

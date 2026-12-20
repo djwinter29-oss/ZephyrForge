@@ -30,6 +30,7 @@ export function deriveControlsViewModel(state, ui, environment) {
   const reasons = { "settings-reboot": reason("reboot"),
     "settings-save": ui.wirelessSaveBlockReason || reason("settings") };
   const usbUnsupported = !environment.secure || !environment.hid;
+  const mscEnabled = state.memory?.msc?.enabled;
   const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the device settings."
     : !state.settings_supported ? "Persistent settings save is unavailable."
       : !storageReady ? "Waiting for fresh storage status." : "");
@@ -40,12 +41,13 @@ export function deriveControlsViewModel(state, ui, environment) {
       "benchmark-start": ui.formBusy || !eligibility.benchmarkReady,
       "benchmark-cancel": ui.formBusy || !eligibility.benchmarkCancelReady,
       "benchmark-size": ui.formBusy || !eligibility.benchmarkReady,
-      "msc-enable": ui.formBusy || !eligibility.mscReady || state.memory?.msc?.enabled === true
-        || !state.memory?.initialized,
-      "msc-return": ui.formBusy || !eligibility.mscReady || state.memory?.msc?.enabled !== true,
+      "msc-toggle": ui.formBusy || !eligibility.mscReady || typeof mscEnabled !== "boolean"
+        || !mscEnabled && !state.memory?.initialized,
+      "storage-open": !state.connected || !eligibility.benchmarkSupported,
       "usb-open": Boolean(state.busy),
       "usb-connect": Boolean(state.busy || usbUnsupported),
       "usb-connection-close": Boolean(state.busy),
+      "settings-open": !state.connected,
       "settings-save": Boolean(reasons["settings-save"]) || !ui.settingsDirty && !ui.wirelessDirty,
       "settings-reboot": Boolean(reasons["settings-reboot"]),
     },
@@ -57,6 +59,7 @@ export function deriveControlsViewModel(state, ui, environment) {
           : state.reconnecting ? "Reconnecting to the USB board…"
             : state.connected ? "Connected through USB." : "Select a ZephyrForge board to connect.",
       "settings-note": settingsNote,
+      "msc-toggle": mscEnabled === true ? "Return to firmware" : "Enable USB drive",
     },
     hideStatus: !state.error && !state.action_error && Boolean(settingsNote),
   };

@@ -43,7 +43,8 @@ export function mountDashboard({ session, timers, environment }) {
   const setUi = changes => ui.dispatch({ type: "patch", changes });
   const renderStatus = createDashboardView();
   const recoveryDialog = queryElement("dialog#recovery-abandon-dialog");
-  bindIdentityDetails(["product-information", "module-memory"].map(id => queryElement(`details#${id}`)));
+  bindIdentityDetails(["product-information", "system-clock-information", "module-memory",
+    "storage-manufacturer-information"].map(id => queryElement(`details#${id}`)));
   let wasConnected = client.state.connected;
   let refreshQueued = false;
   /** Coalesce bursts of client state changes into one render and side-effect pass per microtask. */

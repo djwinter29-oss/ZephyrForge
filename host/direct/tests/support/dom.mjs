@@ -25,6 +25,7 @@ export function createDocument() {
       return !event.defaultPrevented;
     },
     setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
     querySelector(selector) { return this.children.find(child => child.localName === selector) ?? null; },
     querySelectorAll(selector) { return this.children.filter(child => child.localName === selector); },
     append(...children) { this.children.push(...children); },

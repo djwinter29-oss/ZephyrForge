@@ -26,7 +26,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /id="settings-reboot"[^>]*>Reboot/);
   for (const path of ["../../web/index.html"]) {
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
-    const settings = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
+    const settings = dashboard.split('id="settings-dialog"')[1].split("</dialog>")[0];
     const footer = dashboard.split('<footer class="status-line"')[1].split("</footer>")[0];
     assert.doesNotMatch(settings, /id="settings-note"/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
@@ -62,6 +62,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.doesNotMatch(html, /id="mcu"|id="memory-timing"|id="board-config"/);
   assert.doesNotMatch(html, /metric-product/);
   assert.match(html, /id="settings-title">Board configuration/);
+  assert.match(html, /id="settings-open"[^>]*aria-label="Device information: open board configuration"/);
   const identity = html.split('aria-label="Hardware identity"')[1].split("</section>")[0];
   assert.deepEqual([...identity.matchAll(/<strong id="([^"]+)"/g)].map(match => match[1]),
     ["product-name", "serial", "identity-clock", "firmware-version", "memory-capacity"]);
@@ -70,15 +71,18 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]),
     ["board-model", "board-mcu"]);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
+  assert.match(identity, /<details[^>]*id="system-clock-information"[\s\S]*?id="board-reset-cause"/);
+  assert.match(identity, /<details class="pin-map-disclosure">/);
   assert.doesNotMatch(html, /memory-inventory-title/);
   const runtime = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];
   assert.deepEqual([...runtime.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Uptime", "Reset cause", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed",
-      "Wi-Fi", "Bluetooth"]);
+    ["Uptime", "Service load (Core 0 / Core 1)", "Board temperature", "Wi-Fi", "Bluetooth"]);
   const storage = html.split('aria-labelledby="memory-title"')[1].split("</section>")[0];
   assert.deepEqual([...storage.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Memory state", "Capacity", "Filesystem", "Manufacturer", "Product", "Serial",
-      "Benchmark state", "Write throughput", "Read/verify throughput", "Result"]);
+    ["Memory state", "Product", "Bus speed", "Capacity", "Filesystem", "Serial"]);
+  assert.match(storage, /id="storage-manufacturer-information"[\s\S]*?id="memory-product"/);
+  assert.match(storage, /id="storage-open"[^>]*aria-haspopup="dialog"/);
+  assert.match(html, /id="benchmark-dialog"[\s\S]*id="benchmark-progress"/);
   assert.doesNotMatch(html, /id="memory-mode"/);
   assert.match(html, /<details class="pin-map-disclosure">/);
   assert.match(html, /id="board-uart"[\s\S]*id="board-storage-pins"/);

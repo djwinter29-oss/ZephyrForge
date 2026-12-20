@@ -26,6 +26,7 @@ export function mountBoardOperationDialogs({ getSession, run, reportError }) {
   /** @param {string} id */
   const button = id => queryElement(`button#${id}`);
   const benchmarkDialog = queryElement("dialog#benchmark-start-dialog");
+  const benchmarkPanel = queryElement("dialog#benchmark-dialog");
   const mscDialog = queryElement("dialog#msc-dialog");
   /** @type {ReturnType<typeof captureBoardTarget> | null} */
   let benchmarkTarget = null;
@@ -34,6 +35,10 @@ export function mountBoardOperationDialogs({ getSession, run, reportError }) {
   let benchmarkSize = 0;
   let storageEnabled = false;
 
+  button("storage-open").addEventListener("click", () => {
+    if (!button("storage-open").disabled) benchmarkPanel.showModal();
+  });
+  button("benchmark-close").addEventListener("click", () => benchmarkPanel.close());
   element("benchmark-start").addEventListener("click", () => {
     if (button("benchmark-start").disabled) return;
     benchmarkSize = Number(/** @type {HTMLInputElement} */ (element("benchmark-size")).value);
@@ -58,18 +63,16 @@ export function mountBoardOperationDialogs({ getSession, run, reportError }) {
     if (!button("benchmark-cancel").disabled) await session.benchmark(false, 0, false);
   }));
 
-  for (const [id, enabled] of /** @type {[string, boolean][]} */ (
-    [["msc-enable", true], ["msc-return", false]])) {
-    button(id).addEventListener("click", () => {
-      if (button(id).disabled) return;
-      storageEnabled = enabled;
-      storageTarget = captureBoardTarget(getSession());
-      element("msc-dialog-title").textContent = UI_TEXT.storageTitle(enabled);
-      element("msc-warning").textContent = UI_TEXT.storageWarning(enabled);
-      element("confirm-msc").textContent = UI_TEXT.storageConfirm(enabled);
-      mscDialog.showModal();
-    });
-  }
+  button("msc-toggle").addEventListener("click", () => {
+    const enabled = getSession().state.memory?.msc?.enabled;
+    if (button("msc-toggle").disabled || typeof enabled !== "boolean") return;
+    storageEnabled = !enabled;
+    storageTarget = captureBoardTarget(getSession());
+    element("msc-dialog-title").textContent = UI_TEXT.storageTitle(storageEnabled);
+    element("msc-warning").textContent = UI_TEXT.storageWarning(storageEnabled);
+    element("confirm-msc").textContent = UI_TEXT.storageConfirm(storageEnabled);
+    mscDialog.showModal();
+  });
   element("cancel-msc").addEventListener("click", () => {
     storageTarget = null;
     mscDialog.close();
@@ -80,8 +83,13 @@ export function mountBoardOperationDialogs({ getSession, run, reportError }) {
     const enabled = storageEnabled;
     storageTarget = null;
     mscDialog.close();
-    await runBoardConfirmation(target, getSession, reportError, UI_TEXT.storageBoardChanged,
-      session => session.setMsc(enabled, !enabled));
+    await runBoardConfirmation(target, getSession, reportError, UI_TEXT.storageBoardChanged, async session => {
+      if (button("msc-toggle").disabled || session.state.memory?.msc?.enabled !== !enabled) {
+        reportError("Storage ownership changed or is unavailable; review it before trying again.");
+        return;
+      }
+      await session.setMsc(enabled, !enabled);
+    });
   }));
 
   return {
@@ -90,9 +98,10 @@ export function mountBoardOperationDialogs({ getSession, run, reportError }) {
       benchmarkTarget = null;
       storageTarget = null;
       benchmarkDialog.close();
+      benchmarkPanel.close();
       mscDialog.close();
     },
     /** @brief Register keyboard dismissal for both operation dialogs. */
-    dialogs: [benchmarkDialog, mscDialog],
+    dialogs: [benchmarkPanel, benchmarkDialog, mscDialog],
   };
 }

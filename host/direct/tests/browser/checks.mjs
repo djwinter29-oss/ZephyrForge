@@ -210,6 +210,18 @@ await run("fake WebHID board connects, reports and saves through the production 
       "storage input report was not shown");
     await waitFor(() => page.querySelector("#direct-wifi-state").textContent.includes("browser-check"),
       "cached Wi-Fi credentials were not shown");
+    const opener = page.querySelector("#settings-open");
+    check(!opener.disabled, "connected board did not enable the Device information control");
+    opener.focus();
+    opener.click();
+    check(page.querySelector("#settings-dialog").open, "Device information did not open settings");
+    page.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    check(!page.querySelector("#settings-dialog").open && page.activeElement === opener,
+      "closing settings did not restore focus");
+    opener.click();
+    check(page.querySelector(".identity + .pin-map-disclosure"), "pin configuration is not below device information");
+    check(page.querySelector('[aria-labelledby="runtime-title"] .section-heading #settings-reboot'),
+      "reboot is not beside live diagnostics");
     hid.reports();
     const bluetooth = page.querySelector("#direct-settings-ble");
     bluetooth.value = "1";
@@ -240,6 +252,32 @@ await run("fake WebHID board connects, reports and saves through the production 
       "save did not send a version-2 zero-argument request");
     check(page.querySelector("#settings-reboot").disabled, "save did not block writes while rebooting");
   } finally { frame.remove(); }
+});
+
+await run("storage controls and benchmark dialog follow fresh board status", async () => {
+  await withDashboardFixture(async (fixture, page) => {
+    const state = fixture.client.state;
+    fixture.patch({ hardware: { ...state.hardware, capabilities: state.hardware.capabilities | 32 },
+      freshness: { ...state.freshness, 11: "fresh" },
+      self_test: { active: true, state: "reading", progress_percent: 75, target_bytes: 1048576,
+        written_bytes: 1048576, read_bytes: 524288, write_bytes_per_second: 1048576,
+        read_bytes_per_second: 524288, mismatch_count: 0 } });
+    const opener = page.querySelector("#storage-open");
+    await waitFor(() => !opener.disabled, "storage diagnostics did not become available");
+    opener.focus();
+    opener.click();
+    const dialog = page.querySelector("#benchmark-dialog");
+    check(dialog.open, "storage did not open benchmark dialog");
+    check(page.querySelector("#benchmark-percent").textContent === "75.0%", "benchmark progress is incorrect");
+    check(page.querySelector("#benchmark-read-bytes").textContent === "0.5 / 1.0 MiB",
+      "benchmark read progress is incorrect");
+    page.defaultView.frameElement.style.width = "320px";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    check(dialog.scrollWidth <= dialog.clientWidth, "benchmark dialog overflows a narrow viewport");
+    page.querySelector("#benchmark-close").click();
+    check(!dialog.open, "benchmark dialog did not close");
+    check(page.activeElement === opener, "benchmark focus did not return to Storage");
+  });
 });
 
 await run("save completion preserves newer drafts", async () => {
