@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "app/runtime.h"
 #include "protocol/report_codec.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "bluetooth/ble_gatt.h"
 #include "wifi/wifi.h"
 

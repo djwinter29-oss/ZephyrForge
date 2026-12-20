@@ -6,7 +6,7 @@
 #include <errno.h>
 #include <string.h>
 
-#include "platform/settings.h"
+#include "settings/settings.h"
 
 K_MUTEX_DEFINE(wifi_lock);
 bool retry_blocked;

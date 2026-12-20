@@ -8,7 +8,7 @@
 #include "benchmark/benchmark.h"
 #include "platform/board.h"
 #include "led/led.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "storage/storage.h"
 #include "management/telemetry.h"
 #include "usb/usb_device.h"

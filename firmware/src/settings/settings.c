@@ -1,4 +1,4 @@
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>

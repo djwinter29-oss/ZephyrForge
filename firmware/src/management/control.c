@@ -2,7 +2,7 @@
 #include "platform/board.h"
 #include "app/capabilities.h"
 #include "led/led.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "benchmark/benchmark.h"
 #include "storage/storage.h"
 #include "wifi/wifi.h"

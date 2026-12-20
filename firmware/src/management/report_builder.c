@@ -12,7 +12,7 @@
 #include "benchmark/benchmark.h"
 #include "app/runtime.h"
 #include "app/version.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "wifi/wifi.h"
 
 #include <stddef.h>

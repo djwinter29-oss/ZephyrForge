@@ -4,7 +4,7 @@
 #include "wifi/wifi_station_internal.h"
 #include "wifi/wifi_scan_table.h"
 #include "app/runtime.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 
 #include <errno.h>
 #include <string.h>

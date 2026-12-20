@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "app/runtime.h"
 #include "management/control.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "storage/storage.h"
 #include "storage/storage_export.h"
 #include "storage/storage_policy.h"

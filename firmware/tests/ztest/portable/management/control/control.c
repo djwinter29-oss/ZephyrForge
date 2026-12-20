@@ -1,7 +1,7 @@
 #include <zephyr/ztest.h>
 #include "management/control.h"
 #include <zephyr/sys/util.h>
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "protocol/report_codec.h"
 #include <zephyr/storage/flash_map.h>
 #include "control_fakes.h"

@@ -2,7 +2,7 @@
 #include "app/capabilities.h"
 #include "led/led.h"
 #include "management/control.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 #include "storage/storage.h"
 #include "management/telemetry.h"
 #include "usb/usb_device.h"

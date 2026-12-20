@@ -10,7 +10,7 @@
 
 #define DT_DRV_COMPAT zephyrforge_rpi_pico_pio_sdhc
 
-#include "drivers/rpi_pico/sdio_codec.h"
+#include "drivers/sdhc/rpi_pico_pio/sdio_codec.h"
 #include "sdio_pio.pio.h"
 
 #include <string.h>

@@ -70,8 +70,9 @@ if(CONFIG_SOC_FAMILY_RPI_PICO)
       COMPILE_OPTIONS "-D__uninitialized_ram(name)=__attribute__((section(\".noinit\"))) name;-Dsleep_until=busy_wait_until")
     zephyr_syscall_header(${ZEPHYR_BASE}/include/zephyr/random/random.h)
   endif()
-  target_sources_ifdef(CONFIG_ZF_SDHC_RPI_PICO_PIO app PRIVATE src/drivers/rpi_pico/sdhc_pio.c
-    src/drivers/rpi_pico/sdio_codec.c)
+  target_sources_ifdef(CONFIG_ZF_SDHC_RPI_PICO_PIO app PRIVATE
+    src/drivers/sdhc/rpi_pico_pio/sdhc_rpi_pico_pio.c
+    src/drivers/sdhc/rpi_pico_pio/sdio_codec.c)
 endif()
 
 target_sources(app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_station_settings.c

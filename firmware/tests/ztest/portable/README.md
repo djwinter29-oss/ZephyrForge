@@ -1,7 +1,7 @@
 # Portable tests
 
 To find a unit test, replace `firmware/src/` with `firmware/tests/ztest/portable/` and keep the relative path.
-For example, [platform/settings.c](platform/settings.c) tests [the settings implementation](../../../src/platform/settings.c).
+For example, [settings/settings.c](settings/settings.c) tests [the settings implementation](../../../src/settings/settings.c).
 
 The portable root builds the common unit tests. Management tests need separate Zephyr images because their
 feature flags and test doubles differ. Look under `management/` for the module name:

@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #include "protocol/management_protocol.h"
-#include "platform/settings.h"
+#include "settings/settings.h"
 
 /** Feature 1 identity payload source. */
 typedef struct {

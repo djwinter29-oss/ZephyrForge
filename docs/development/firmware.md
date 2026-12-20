@@ -23,10 +23,11 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
 | `Kconfig`, `boards/` | Module selection, pin assignments and hardware overlays |
-| `src/app/`, `src/platform/` | Lifecycle, board integration and boot-settings persistence |
+| `src/app/`, `src/platform/` | Lifecycle, board integration and SoC/board facts |
 | `src/platform/soc/` | Build-selected SoC-family identity, memory, clock and pin decoders |
 | `src/platform/boards/` | Build-selected board implementations for reported pin facts |
 | `src/led/` | LED feature service and build-selected RGB/GPIO backends |
+| `src/settings/` | Shared boot-settings cache, record persistence and recovery |
 | `src/management/`, `src/protocol/` | Control and wire encoding |
 | `src/shell/` | Authenticated SSH shell backend and future shell transports |
 | `src/usb/` | Native USB device, HID and mass-storage integration |

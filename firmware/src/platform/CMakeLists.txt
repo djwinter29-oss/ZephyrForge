@@ -1,4 +1,4 @@
-target_sources(app PRIVATE board.c settings.c)
+target_sources(app PRIVATE board.c ../settings/settings.c)
 
 if(CONFIG_SOC_FAMILY_RPI_PICO)
   if(CONFIG_BOARD_RPI_PICO_RP2040_W)
