@@ -111,6 +111,29 @@ test("board identity warnings stay visible across status polls and clear on a cl
   assert.doesNotMatch(elements.get("#status-message").textContent, /Duplicate ZephyrForge/);
 });
 
+test("board selector uses the Bluetooth short ID without losing full identity or collision safety", async context => {
+  const { state, handlers, elements } = await appFixture(context);
+  const boards = [
+    { id: "board-a", serial_number: "50787d173e8c0000", device_path: "/hid/a" },
+    { id: "board-b", serial_number: null, device_path: "/hid/b" },
+  ];
+  state.responses.set("/api/boards", () => ({ ok: true, json: async () => ({ boards }) }));
+  await handlers.get("#rescan-boards:click")();
+  const option = id => elements.get("#board-select").children.find(item => item.value === id);
+  assert.equal(option("board-a").textContent, "ZF-73E8C");
+  assert.equal(option("board-a").title, "ZephyrForge / 50787d173e8c0000");
+  assert.equal(option("board-b").textContent, "ZephyrForge / HID /hid/b");
+  await handlers.get("#reboot-control:click")();
+  assert.match(elements.get("#reboot-board-target").textContent, /50787d173e8c0000/);
+  handlers.get("#cancel-reboot:click")();
+
+  boards.push({ id: "board-c", serial_number: "111111173E8C0000", device_path: "/hid/c" });
+  await handlers.get("#rescan-boards:click")();
+  assert.equal(option("board-a").textContent, "ZF-73E8C / 50787d173e8c0000 / HID /hid/a");
+  assert.equal(option("board-c").textContent, "ZF-73E8C / 111111173E8C0000 / HID /hid/c");
+  assert.equal(elements.get("#board-select").value, "board-a");
+});
+
 test("settings presentation waits for fresh storage status", async context => {
   const { connected, elements } = await appFixture(context);
   for (const storageState of [{ storage_stale: true }, { msc: null }]) {

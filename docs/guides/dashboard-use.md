@@ -59,7 +59,9 @@ shows the age of the last successful status fetch.
 The storage clock is the value reported by firmware, not a throughput measurement. The SD profile stays Standard;
 select SDMMC, SPI, or no storage when [building the image](../development/firmware-build.md).
 For an active ESP32-S3, the dashboards show the expected default Bluetooth name derived from its serial, or **Disabled**
-when Bluetooth is disabled. The actual name is not reported over USB and may differ.
+when Bluetooth is disabled. The shared dashboard's board selector and Direct's USB button use the same short ID when
+available, even when Bluetooth is disabled. The selector adds full identifiers when short IDs collide. The actual
+Bluetooth name is not reported over USB and may differ, for example if the firmware uses a custom prefix.
 
 ## Make changes
 

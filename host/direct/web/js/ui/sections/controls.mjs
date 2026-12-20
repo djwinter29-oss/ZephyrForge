@@ -5,6 +5,7 @@
 import { CAP, REPORT } from "../../protocol/constants.mjs";
 import { canRun } from "../../state/selectors.mjs";
 import { queryElement, setText } from "../dom.mjs";
+import { defaultBoardName } from "../identity.mjs";
 import { describe } from "../messages.mjs";
 
 const element = id => queryElement(`#${id}`);
@@ -30,6 +31,8 @@ export function deriveControlsViewModel(state, ui, environment) {
   const reasons = { "settings-reboot": reason("reboot"),
     "settings-save": ui.wirelessSaveBlockReason || reason("settings") };
   const usbUnsupported = !environment.secure || !environment.hid;
+  const usbName = state.connected && state.hardware?.board_model === 1
+    ? defaultBoardName(state.hardware.serial_number) : null;
   const mscEnabled = state.memory?.msc?.enabled;
   const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the device settings."
     : !state.settings_supported ? "Persistent settings save is unavailable."
@@ -52,6 +55,7 @@ export function deriveControlsViewModel(state, ui, environment) {
       "settings-reboot": Boolean(reasons["settings-reboot"]),
     },
     text: {
+      "usb-open": usbName ?? "USB",
       "usb-connect": state.connected || state.reconnecting ? "Disconnect" : "Select board",
       "usb-connection-status": usbUnsupported ? "USB HID requires a supported browser on HTTPS or localhost."
         : state.error || state.action_error ? state.error ?? state.action_error
@@ -92,6 +96,8 @@ export function renderControls(state, ui, environment) {
     });
   }
   setText(model.text);
+  element("usb-open").ariaLabel = model.text["usb-open"] === "USB" ? "USB connection"
+    : `USB connection: ${model.text["usb-open"]}`;
   for (const [id, disabled] of Object.entries(model.disabled)) {
     if (id === "benchmark-size") queryElement(`input#${id}`).disabled = disabled;
     else queryElement(`button#${id}`).disabled = disabled;

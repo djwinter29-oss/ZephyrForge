@@ -3,6 +3,7 @@
 
 // @ts-check
 import { testedWireless } from "./api.mjs";
+import { defaultBoardName } from "./identity.mjs";
 import {
   editWirelessRadio, wirelessCredentialActions, wirelessDirty, wirelessPairBytes, wirelessRadioEdited,
   wirelessRadioOn, wirelessSaveBlockReason, wirelessSaveIdentity, wirelessSaveRequest, wirelessSelectedRadios,
@@ -48,9 +49,8 @@ export function renderWirelessStatus(snapshot) {
   const model = snapshot.hardware?.board_model;
   const active = wireless?.ble_state === "advertising" || wireless?.ble_state === "connected";
   const showDefaultName = !unavailable && wireless?.ble_enabled && active
-    && (model === 1 || model === "ESP32-S3-DevKitC-1")
-    && typeof serial === "string" && /^[0-9a-f]{12}0000$/i.test(serial);
-  const expectedName = showDefaultName ? `ZF-${serial.slice(7, 12).toUpperCase()}` : null;
+    && (model === 1 || model === "ESP32-S3-DevKitC-1");
+  const expectedName = showDefaultName ? defaultBoardName(serial) : null;
   render("ble", () => !wireless?.ble_enabled ? "Disabled" : !active ? "Off" : expectedName ?? "--");
   const bleStatus = /** @type {HTMLElement} */ (document.querySelector("#ble-state"));
   const nameDescription = "Expected default Bluetooth name; the actual name is not reported over USB.";

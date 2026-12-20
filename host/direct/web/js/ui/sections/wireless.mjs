@@ -4,6 +4,7 @@
 /** @file Device-information Wi-Fi and Bluetooth status rows */
 import { CAP } from "../../protocol/constants.mjs";
 import { queryElement } from "../dom.mjs";
+import { defaultBoardName } from "../identity.mjs";
 
 /**
  * @brief Display text for the wireless status rows. Unavailable reports stay distinct from disabled radios.
@@ -18,8 +19,7 @@ export function deriveWirelessViewModel(state) {
   const serial = state.hardware?.serial_number;
   const active = wireless?.ble_state === "connected" || wireless?.ble_state === "advertising";
   const expectedName = !unavailable && wireless?.ble_enabled && active && state.hardware?.board_model === 1
-    && typeof serial === "string" && /^[0-9a-f]{12}0000$/i.test(serial)
-    ? `ZF-${serial.slice(7, 12).toUpperCase()}` : null;
+    ? defaultBoardName(serial) : null;
   const ble = unavailable ?? (!wireless.ble_enabled ? "Disabled" : !active ? "Off" : expectedName ?? "--");
   const nameDescription = "Expected default Bluetooth name; the actual name is not reported over USB.";
   const error = state.wireless_error ?? state.wireless_poll_error ?? "";

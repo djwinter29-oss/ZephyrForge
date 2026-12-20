@@ -3,14 +3,35 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveControlsViewModel } from "../../../web/js/ui/sections/controls.mjs";
+import { deriveControlsViewModel, renderControls } from "../../../web/js/ui/sections/controls.mjs";
 import { deriveOperationEligibility } from "../../../web/js/state/selectors.mjs";
-import { snapshot } from "../../support/view.mjs";
+import { snapshot, withDocument } from "../../support/view.mjs";
 
 const ui = (state, changes = {}) => ({ eligibility: deriveOperationEligibility(state), formBusy: false,
   settingsMessage: null, settingsDirty: true, wirelessDirty: false, wirelessSaveBlockReason: null,
   ...changes });
 const environment = { secure: true, hid: true };
+
+test("USB button shows the default Bluetooth ID with an accessible connection label", () => {
+  const state = { ...snapshot(), link: "usb",
+    hardware: { ...snapshot().hardware, board_model: 1, serial_number: "50787d173e8c0000" } };
+  assert.equal(deriveControlsViewModel(state, ui(state), environment).text["usb-open"], "ZF-73E8C");
+  withDocument(element => {
+    renderControls(state, ui(state), environment);
+    assert.equal(element("#usb-open").textContent, "ZF-73E8C");
+    assert.equal(element("#usb-open").ariaLabel, "USB connection: ZF-73E8C");
+    const disconnected = { ...state, connected: false };
+    renderControls(disconnected, ui(disconnected), environment);
+    assert.equal(element("#usb-open").textContent, "USB");
+    assert.equal(element("#usb-open").ariaLabel, "USB connection");
+  });
+  for (const hardware of [
+    { ...state.hardware, serial_number: "invalid" },
+    { ...state.hardware, board_model: 3 },
+  ]) {
+    assert.equal(deriveControlsViewModel({ ...state, hardware }, ui(state), environment).text["usb-open"], "USB");
+  }
+});
 
 test("a local wireless workflow locks MSC controls as well as save and reboot", () => {
   const state = { ...snapshot(), link: "usb" };
