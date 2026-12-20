@@ -141,7 +141,6 @@ Copyright (c) 2026 Ji Dong
           <dd id="cpu-usage-core0">-- / --</dd>
         </div>
         <div><dt>Board temperature</dt><dd id="temperature">--</dd></div>
-        <div><dt>Storage bus speed</dt><dd id="memory-speed">--</dd></div>
         <div id="wifi-diagnostics" hidden>
           <dt>Wi-Fi</dt><dd id="wifi-state">--</dd>
         </div>
@@ -164,10 +163,18 @@ Copyright (c) 2026 Ji Dong
       <p class="sample-time" id="memory-note">Waiting for card status</p>
       <dl class="runtime-grid">
         <div><dt>Memory state</dt><dd id="memory-state">--</dd></div>
+        <div class="storage-manufacturer">
+          <dt><details class="identity-details" id="storage-manufacturer-information">
+            <summary><span>Manufacturer <span aria-hidden="true">i</span></span></summary>
+            <div class="identity-popover">
+              <dl><div><dt>Product</dt><dd id="memory-product">--</dd></div></dl>
+            </div>
+          </details></dt>
+          <dd id="memory-manufacturer">--</dd>
+        </div>
+        <div><dt>Bus speed</dt><dd id="memory-speed">--</dd></div>
         <div><dt>Capacity</dt><dd id="memory-size">--</dd></div>
         <div><dt>Filesystem</dt><dd id="memory-filesystem">Unknown</dd></div>
-        <div><dt>Manufacturer</dt><dd id="memory-manufacturer">--</dd></div>
-        <div><dt>Product</dt><dd id="memory-product">--</dd></div>
         <div><dt>Serial</dt><dd id="memory-serial">--</dd></div>
       </dl>
     </section>

@@ -161,6 +161,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   box-shadow: 0 6px 20px #17332e26;
 }
 .identity-details:first-child .identity-popover { left: 0; right: auto; }
+#system-clock-information .identity-popover { width: min(240px, calc(100vw - 64px)); }
 .identity-popover dl { display: grid; gap: 12px; margin: 0; }
 .identity-popover dd { margin-top: 4px; }
 .identity-popover .sample-time { margin: 12px 0 0; }
@@ -212,11 +213,19 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .runtime-grid dd[data-active="false"] { color: var(--muted); }
 .runtime[aria-labelledby="runtime-title"] .runtime-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .runtime[aria-labelledby="runtime-title"] .runtime-summary { display: flex; flex-wrap: wrap; }
-.runtime-summary > div { flex: 1 1 calc((100% - 5px) / 6); }
+.runtime-summary > div { flex: 1 1 calc((100% - 4px) / 5); }
 #wifi-diagnostics[hidden], #ble-diagnostics[hidden] { display: none; }
 .settings-dialog .settings-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.runtime[aria-labelledby="memory-title"] .runtime-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.runtime[aria-labelledby="memory-title"] .runtime-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  overflow: visible;
+}
+.storage-manufacturer { position: relative; }
+#storage-manufacturer-information { position: static; }
+#storage-manufacturer-information .identity-popover { left: auto; right: 0; width: min(320px, calc(100vw - 64px)); }
+.runtime[aria-labelledby="memory-title"] .runtime-grid > :first-child { border-radius: 7px 0 0 7px; }
+.runtime[aria-labelledby="memory-title"] .runtime-grid > :last-child { border-radius: 0 7px 7px 0; }
 
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -399,6 +408,10 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   .identity-popover { width: 100%; }
   .runtime-summary > div { flex-basis: calc(33.333% - 1px); }
   .runtime[aria-labelledby="memory-title"] .runtime-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :first-child { border-radius: 7px 0 0 0; }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(3) { border-radius: 0 7px 0 0; }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(4) { border-radius: 0 0 0 7px; }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :last-child { border-radius: 0 0 7px 0; }
   .settings-controls, .settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
 }
 
@@ -410,6 +423,10 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   .runtime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .runtime-summary > div { flex-basis: calc(50% - 1px); }
   .runtime[aria-labelledby="memory-title"] .runtime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(2) { border-radius: 0 7px 0 0; }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(3),
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(4) { border-radius: 0; }
+  .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(5) { border-radius: 0 0 0 7px; }
   .section-heading { align-items: start; flex-direction: column; gap: 8px; }
   .actions { width: 100%; }
   .actions select { flex: 1 1 180px; width: 0; }

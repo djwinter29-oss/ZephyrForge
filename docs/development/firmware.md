@@ -46,8 +46,8 @@ commands also need matching host and specification updates.
 Disabled-service stubs belong in their service header unless the service is always compiled; in that case, keep
 the disabled implementations in the service source and leave declarations in the header.
 Select each module through its `CONFIG_ZF_*` symbol; see [optional modules](firmware-build.md#optional-modules).
-The Pico W random source is suitable for noncryptographic network identifiers only; authentication challenges
-must use a cryptographically secure source.
+The RP2040 Pico W fallback random source is suitable for noncryptographic network identifiers only; authentication
+challenges must use a cryptographically secure source. Pico 2 W uses Zephyr's RP2350 entropy driver instead.
 
 ## Host-native unit tests
 

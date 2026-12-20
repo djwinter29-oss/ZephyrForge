@@ -7,9 +7,11 @@ Bluetooth does not expose reports, commands, Wi-Fi credentials, or a ZephyrForge
 
 ## Discovery and services
 
-When enabled for boot, the device advertises as `<name-prefix>-<serial>`, where the default prefix is
-`ZephyrForge` and the serial is the 16 uppercase hexadecimal digits reported over USB. The complete name is in
-the scan response. Advertising uses general discoverability and starts with a 60 ms interval; after 30 seconds it
+When enabled for boot, the ESP32-S3 advertises as `ZF-<five digits>` by default. The digits are characters 8-12 of
+the 16-digit uppercase USB serial: the last five hexadecimal digits of the base MAC, before four padding zeros.
+For example, serial `50787D173E8C0000` produces `ZF-73E8C`. Short names can collide between boards; use the full USB
+serial to distinguish them. The complete name is in the scan response. Advertising uses general discoverability and
+starts with a 60 ms interval; after 30 seconds it
 changes to 500 ms. Advertising restarts after a connection is released. Runtime state is available through USB
 Feature report 12.
 
@@ -25,10 +27,10 @@ it does not authorize or provide management operations.
 ## Project identity
 
 Project builds can set `CONFIG_ZF_BLE_DEVICE_NAME_PREFIX`, `CONFIG_ZF_BLE_MANUFACTURER_NAME`, and
-`CONFIG_ZF_BLE_MODEL_NUMBER` in their Kconfig configuration. All default to `ZephyrForge`; the firmware revision
-uses the build's `ZEPHYRFORGE_VERSION`. The board serial remains appended to the advertised name. The name prefix
-must leave room for the hyphen and serial within both the configured Bluetooth device-name limit and the 31-byte
-advertising-data limit; an oversized name fails the build.
+`CONFIG_ZF_BLE_MODEL_NUMBER` in their Kconfig configuration. The prefix defaults to `ZF`; manufacturer and model
+default to `ZephyrForge`. The firmware revision uses the build's `ZEPHYRFORGE_VERSION`. The name prefix must leave
+room for the hyphen and five serial characters within both the configured Bluetooth device-name limit and the
+31-byte advertising-data limit; an oversized name fails the build.
 
 ## Security properties
 

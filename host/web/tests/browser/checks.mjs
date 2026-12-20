@@ -44,7 +44,6 @@ const mock = `<script>
     status,
     json: async () => structuredClone(body)
   });
-  let cancelAttempts = 0;
   const connected = {
     connected: true,
     command_outcome_uncertain: false, reboot_pending: false, telemetry_stale: false,
@@ -65,7 +64,7 @@ const mock = `<script>
   };
   window.sharedBrowserState = {connected, unknown: false, scans: 0, reboots: 0,
     savedWireless: structuredClone(connected.wireless), testId: null,
-    mismatch: false, cleanupFailure: false, cleanups: 0,
+    mismatch: false, cleanupFailure: false, cleanups: 0, wifiCancelFailures: 0, wifiCancelRequests: 0,
     scanInvalid: false, wirelessScans: 0, resyncs: 0, failedCommand: null, noResultCommand: null,
     statusReads: 0, statusFails: false, malformedStatus: null, rebootUncertain: false,
     wirelessRequests: [], settingsRequests: [],
@@ -154,18 +153,16 @@ const mock = `<script>
       return response({networks: state.scanInvalid ? [null]
         : [{ ssid: "browser-network", ssid_hex: "62726f777365722d6e6574776f726b", secured: true, rssi: -40 }]});
     }
-    if (url.pathname === "/api/wireless/cancel" && connected.wireless_cleanup_required) {
-      state.cleanups++;
-      if (state.cleanupFailure) return response({error: "Cleanup failed", uncertain: false}, 409);
-      connected.wireless_cleanup_required = false;
-      connected.wireless = structuredClone(state.savedWireless);
-      state.testId = null;
-      return response({cancelled: true});
-    }
-    if (url.pathname === "/api/wireless/cancel" && ++cancelAttempts === 1) {
-      return response({ error: "temporary failure" }, 409);
-    }
     if (url.pathname === "/api/wireless/cancel") {
+      state.wifiCancelRequests++;
+      if (connected.wireless_cleanup_required) {
+        state.cleanups++;
+        if (state.cleanupFailure) return response({error: "Cleanup failed", uncertain: false}, 409);
+        connected.wireless_cleanup_required = false;
+      } else if (state.wifiCancelFailures > 0) {
+        state.wifiCancelFailures--;
+        return response({error: "temporary failure"}, 409);
+      }
       connected.wireless = structuredClone(state.savedWireless);
       state.testId = null;
       return response({cancelled: true});
@@ -303,6 +300,9 @@ await run("inline Wi-Fi cleanup failure remains visible and retry succeeds", asy
   assertWifiVisible(radio);
   check(!dialog.hidden, "Wi-Fi panel did not open");
   page.querySelector("#wifi-scan").click();
+  const scanDialog = page.querySelector("#wifi-scan-dialog");
+  check(scanDialog.open && scanDialog.matches(":modal") && scanDialog.contains(page.activeElement),
+    "focus did not move into the scan dialog");
   await waitFor(() => page.querySelector(".wifi-network"), "scan did not populate the network list");
   const network = page.querySelector(".wifi-network");
   network.click();
@@ -326,15 +326,24 @@ await run("inline Wi-Fi cleanup failure remains visible and retry succeeds", asy
   check(!dialog.hidden, "Wi-Fi settings disappeared after testing");
 
   assertWifiVisible(radio);
-  page.querySelector("#wifi-cancel").click();
-  await waitFor(() => page.querySelector("#wifi-status").textContent.includes("temporary failure"),
-    "failed cancellation was not reported");
-  check(!dialog.hidden, "failed cleanup hid Wi-Fi settings");
-  check(page.querySelector("#wifi-cancel").textContent === "Retry clearing test", "retry is not offered");
-  page.querySelector("#wifi-cancel").click();
-  await waitFor(() => page.querySelector("#wifi-status").textContent.includes("Wi-Fi test cleared"),
-    "cancellation retry did not clear the test");
-  check(dialog.hidden, "cleanup did not collapse a Wi-Fi draft without saved credentials");
+  const state = dashboardWindow.sharedBrowserState;
+  const requests = state.wifiCancelRequests;
+  state.wifiCancelFailures = 1;
+  try {
+    page.querySelector("#wifi-cancel").click();
+    await waitFor(() => page.querySelector("#wifi-status").textContent.includes("temporary failure"),
+      "failed cancellation was not reported");
+    check(state.wifiCancelRequests === requests + 1, "failed cleanup was automatically retried");
+    check(!dialog.hidden, "failed cleanup hid Wi-Fi settings");
+    check(page.querySelector("#wifi-cancel").textContent === "Retry clearing test", "retry is not offered");
+    page.querySelector("#wifi-cancel").click();
+    await waitFor(() => page.querySelector("#wifi-status").textContent.includes("Wi-Fi test cleared"),
+      "cancellation retry did not clear the test");
+    check(state.wifiCancelRequests === requests + 2, "cleanup was not retried exactly once");
+    check(dialog.hidden, "cleanup did not collapse a Wi-Fi draft without saved credentials");
+  } finally {
+    state.wifiCancelFailures = 0;
+  }
 });
 
 await run("browser-only uncertainty is recoverable in the Wi-Fi section without replay", async () => {
@@ -585,8 +594,10 @@ await run("another client's same-SSID test cannot replace the pair acknowledged 
   check(el("settings-save").disabled && !el("wireless-summary").textContent.includes("Reload"),
     "replacement caused a permanent conflict or allowed Save");
   assertWifiVisible(radio);
+  const cancellations = state.wifiCancelRequests;
   el("wifi-cancel").click();
   await waitFor(() => el("wifi-status").textContent.includes("Wi-Fi test cleared"), "replacement cleanup did not complete");
+  check(state.wifiCancelRequests === cancellations + 1, "replacement cleanup was retried unexpectedly");
 });
 
 await run("foreign staged credentials require cleanup and never join an unrelated Bluetooth save", async () => {

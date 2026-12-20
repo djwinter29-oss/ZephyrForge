@@ -39,16 +39,12 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     for (const [wireless, expected] of [
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "Off"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "Advertising"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "Connected"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "Connected"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "Advertising"],
       [null, "--"],
     ]) {
       render({ ...state, wireless });
@@ -57,7 +53,7 @@ test("Direct dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     render({ ...state, hardware: { capabilities: 128 },
       wireless: { ble_enabled: true, ble_state: "connected" } });
-    assert.equal(el("#direct-ble-state").textContent, "ZephyrForge (connected)");
+    assert.equal(el("#direct-ble-state").textContent, "Connected");
     render({ ...state, wireless_error: "Wi-Fi status read failed: disconnected" });
     assert.equal(el("#direct-ble-state").textContent, "Unavailable");
     assert.equal(el("#direct-wifi-state").textContent, "Unavailable");
@@ -80,10 +76,10 @@ test("Bluetooth status is independent of legacy keys; unavailable reports stay d
   } };
   try {
     renderWirelessStatus(snapshot);
-    assert.equal(element("#direct-ble-state").textContent, "ZephyrForge-AB (off)");
+    assert.equal(element("#direct-ble-state").textContent, "Off");
     assert.doesNotMatch(element("#direct-wifi-state").textContent, /key/);
     renderWirelessStatus({ ...snapshot, wireless: { ...snapshot.wireless, ble_key_configured: true } });
-    assert.equal(element("#direct-ble-state").textContent, "ZephyrForge-AB (off)");
+    assert.equal(element("#direct-ble-state").textContent, "Off");
     renderWirelessStatus({ ...snapshot, connected: false });
     assert.equal(element("#direct-wifi-state").textContent, "--");
     renderWirelessStatus({ ...snapshot, wireless_error: "Read failed" });

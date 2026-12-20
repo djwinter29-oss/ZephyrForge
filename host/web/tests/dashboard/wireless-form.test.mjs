@@ -647,10 +647,10 @@ test("Bluetooth status is independent of legacy keys; unavailable reports stay d
   } };
   try {
     renderWirelessStatus(snapshot);
-    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (off)");
+    assert.equal(elements.get("#ble-state").textContent, "Off");
     assert.doesNotMatch(elements.get("#wifi-state").textContent, /key/);
     renderWirelessStatus({ ...snapshot, wireless: { ...snapshot.wireless, ble_key_configured: true } });
-    assert.equal(elements.get("#ble-state").textContent, "ZephyrForge-AB (off)");
+    assert.equal(elements.get("#ble-state").textContent, "Off");
     renderWirelessStatus({ ...snapshot, connected: false });
     assert.equal(elements.get("#wifi-state").textContent, "--");
     renderWirelessStatus({ ...snapshot, wireless_error: "Read failed" });

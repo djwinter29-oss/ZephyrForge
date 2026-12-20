@@ -22,8 +22,8 @@ import {
  */
 
 /**
- * Show live radio state: Wi-Fi as "SSID (IP)" when connected or "SSID (state)" otherwise; Bluetooth as
- * "ZephyrForge-<USB serial> (state)". Either shows Disabled when switched off or unconfigured.
+ * Show live radio state: Wi-Fi as "SSID (IP)" when connected or "SSID (state)" otherwise;
+ * Bluetooth as its reported state. Either shows Disabled when switched off or unconfigured.
  * @param {{wireless?: WirelessStatus | null, connected?: boolean, wireless_error?: string | null,
  * wireless_cleanup_required?: boolean, hardware?: {capabilities?: number,
  * serial_number?: string} | null}} snapshot
@@ -46,10 +46,8 @@ export function renderWirelessStatus(snapshot) {
   render("wifi", wifiText);
   render("ble", () => {
     if (!wireless?.ble_enabled) return "Disabled";
-    const name = snapshot.hardware?.serial_number ? `ZephyrForge-${snapshot.hardware.serial_number}` : "ZephyrForge";
-    const state = wireless.ble_state === "connected" ? "connected"
-      : wireless.ble_state === "advertising" ? "advertising" : "off";
-    return `${name} (${state})`;
+    return wireless.ble_state === "connected" ? "Connected"
+      : wireless.ble_state === "advertising" ? "Advertising" : "Off";
   });
 }
 

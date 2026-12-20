@@ -29,6 +29,7 @@ static int reschedule_result;
 static int cancel_result;
 static uint16_t interval;
 static char name[32];
+static const char *serial;
 
 int zf_ble_test_bt_enable(void) { ++enable_calls; return enable_result; }
 int zf_ble_test_bt_set_name(const char *value) { snprintf(name, sizeof(name), "%s", value); return 0; }
@@ -39,6 +40,7 @@ int zf_ble_test_adv_start(const struct bt_le_adv_param *param, const struct bt_d
 	zassert_equal(ad[0].type, BT_DATA_FLAGS);
 	zassert_equal(sd_len, 1);
 	zassert_equal(sd[0].type, BT_DATA_NAME_COMPLETE);
+	zassert_equal(sd[0].data_len, strlen(name));
 	zassert_mem_equal(sd[0].data, name, strlen(name));
 	interval = param->interval_min;
 	++adv_calls;
@@ -61,7 +63,7 @@ int zf_ble_test_work_cancel(struct k_work_delayable *work, struct k_work_sync *s
 	++cancel_calls;
 	return cancel_result;
 }
-const char *zf_board_serial(void) { return "0011223344556677"; }
+const char *zf_board_serial(void) { return serial; }
 void zf_app_lock(void) {}
 void zf_app_unlock(void) {}
 void zf_app_wakeup(void) { ++wakeups; }
@@ -74,6 +76,7 @@ static void reset(void *fixture)
 	reschedule_result = cancel_result = 0;
 	enable_calls = adv_calls = stop_calls = cancel_calls = wakeups = schedules = 0;
 	interval = 0;
+	serial = "50787D173E8C0000";
 	memset(name, 0, sizeof(name));
 }
 
@@ -126,7 +129,7 @@ ZTEST(ble_gatt, test_advertising_retry_and_connection)
 	zassert_equal(enable_calls, 0);
 	zf_ble_gatt_init(true);
 	zassert_equal(enable_calls, 1);
-	zassert_str_equal(name, "ForgeNode-0011223344556677");
+	zassert_str_equal(name, "ZF-73E8C");
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_ADVERTISING);
 	zassert_equal(interval, 96);
 	adv_result = -EIO;
@@ -147,6 +150,13 @@ ZTEST(ble_gatt, test_advertising_retry_and_connection)
 	zf_ble_test_recycled();
 	zassert_equal(zf_ble_gatt_state(), ZF_BLE_ADVERTISING);
 	zassert_equal(interval, 96);
+}
+
+ZTEST(ble_gatt, test_name_uses_mac_digits_before_serial_padding)
+{
+	serial = "50787D173E8D0000";
+	zf_ble_gatt_init(true);
+	zassert_str_equal(name, "ZF-73E8D");
 }
 
 ZTEST(ble_gatt, test_start_failure_is_reported)

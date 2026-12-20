@@ -133,16 +133,12 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     for (const [wireless, expected] of [
       [{ ble_enabled: false, ble_key_configured: true, ble_state: "advertising" }, "Disabled"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "ZephyrForge-892BA313F9BB56E1 (off)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
-      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" },
-        "ZephyrForge-892BA313F9BB56E1 (connected)"],
-      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" },
-        "ZephyrForge-892BA313F9BB56E1 (advertising)"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "off" }, "Off"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "off" }, "Off"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "advertising" }, "Advertising"],
+      [{ ble_enabled: true, ble_key_configured: true, ble_state: "connected" }, "Connected"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "connected" }, "Connected"],
+      [{ ble_enabled: true, ble_key_configured: false, ble_state: "advertising" }, "Advertising"],
       [null, "--"],
     ]) {
       render({ ...state, wireless });
@@ -151,7 +147,7 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
     }
     render({ ...state, hardware: { capabilities: 128 },
       wireless: { ble_enabled: true, ble_state: "connected" } });
-    assert.equal(el("#ble-state").textContent, "ZephyrForge (connected)");
+    assert.equal(el("#ble-state").textContent, "Connected");
     render({ ...state, wireless_error: "Wi-Fi status read failed: disconnected" });
     assert.equal(el("#ble-state").textContent, "Unavailable");
     assert.equal(el("#wifi-state").textContent, "Unavailable");

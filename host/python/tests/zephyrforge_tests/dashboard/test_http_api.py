@@ -233,8 +233,9 @@ class WebTests(unittest.TestCase):
         self.assertNotIn("/ble/", page)
         for radio in ("wifi", "ble"):
             self.assertIn(f'id="settings-{radio}"', page)
-        self.assertIn('id="wifi-configure"', page)
-        self.assertIn('id="wifi-dialog"', page)
+        self.assertIn('id="wifi-panel"', page)
+        self.assertIn('id="wifi-scan-dialog"', page)
+        self.assertIn('id="ble-key-panel"', page)
         self.assertNotIn('id="ble-configure"', page)
         self.assertNotIn('id="ble-dialog"', page)
 

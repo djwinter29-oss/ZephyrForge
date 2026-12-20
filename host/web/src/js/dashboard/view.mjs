@@ -272,7 +272,8 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
 
 /** Preview one identity panel on mouse hover or keyboard focus; pointer clicks keep native toggling. */
 export function bindIdentityPreviews() {
-  const panels = ["#product-information", "#system-clock-information", "#module-memory"]
+  const panels = ["#product-information", "#system-clock-information", "#module-memory",
+    "#storage-manufacturer-information"]
     .map(selector => /** @type {HTMLDetailsElement} */ (element(selector)));
   for (const details of panels) {
     const show = () => {

@@ -275,15 +275,17 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(html, /metric-product/);
   const diagnostics = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];
   assert.deepEqual([...diagnostics.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Uptime", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed",
-      "Wi-Fi", "Bluetooth"]);
+    ["Uptime", "Service load (Core 0 / Core 1)", "Board temperature", "Wi-Fi", "Bluetooth"]);
+  assert.doesNotMatch(diagnostics, /id="memory-speed"/);
   assert.doesNotMatch(html, /id="cpu-usage-core1"|id="cdc-state"|id="msc-control"|id="self-test/);
   assert.doesNotMatch(html, /\bPico\b|>PF</);
   const storage = html.split('aria-labelledby="memory-title"')[1].split("</section>")[0];
   assert.match(storage, /id="storage-open"[^>]*aria-controls="benchmark-dialog"/);
   assert.match(html, /<dialog[^>]*id="benchmark-dialog"/);
-  assert.deepEqual([...storage.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Memory state", "Capacity", "Filesystem", "Manufacturer", "Product", "Serial"]);
+  assert.match(storage, /<dt>Bus speed<\/dt><dd id="memory-speed">/);
+  assert.match(storage, /id="storage-manufacturer-information"[\s\S]*?<summary>[\s\S]*?Manufacturer/);
+  assert.match(storage, /id="storage-manufacturer-information"[\s\S]*?<dt>Product<\/dt><dd id="memory-product">/);
+  assert.match(storage, /<\/details><\/dt>\s*<dd id="memory-manufacturer">/);
   assert.doesNotMatch(html, /id="memory-mode"/);
   const pins = html.match(/<details class="pin-map-disclosure"([^>]*)>(\s*<summary>Pin configuration[\s\S]*?)<\/details>/);
   assert.ok(pins);

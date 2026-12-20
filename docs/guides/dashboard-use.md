@@ -39,11 +39,12 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Device information | Product, serial, firmware, system clock, and module memory; Python/.NET also show reset cause |
 | Board configuration in Direct; **Boot configuration** dialog in Python/.NET | Next-boot radio switches; Direct also shows reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
-| Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
-| Storage | Card identity, capacity, filesystem, ownership, and available actions |
+| Live diagnostics | Uptime, core load, temperature, and wireless state; Direct also shows storage clock |
+| Storage | Card identity, capacity, filesystem, ownership, and available actions; Python/.NET also show bus speed |
 
 Hover or focus Product for board/MCU details, Module memory for SRAM/PSRAM reservations and flash capacity,
-or System clock for reset cause in Python/.NET. An invalid settings record or flash read failure means the board
+or System clock for reset cause in Python/.NET. In Python/.NET, hover or focus the card Manufacturer for product
+details. An invalid settings record or flash read failure means the board
 started with defaults; inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before
 saving or rebooting.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap

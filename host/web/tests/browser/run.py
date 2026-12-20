@@ -122,6 +122,7 @@ def check_wireless_dialogs(page: Page, origin: str, host_name: str) -> None:
         dialog = page.locator("#wifi-scan-dialog")
         expect(dialog).to_be_visible()
         assert dialog.evaluate("node => node.matches(':modal')")
+        assert dialog.evaluate("node => node.contains(document.activeElement)")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         page.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
@@ -313,6 +314,7 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
         page.locator("#wifi-ssid").fill("temporary-network")
         page.locator("#wifi-connect").click()
         expect(page.locator("#wifi-status")).to_contain_text("Connected to")
+        page.evaluate("window.sharedBrowserState.wifiCancelFailures = 1")
         if conflicting:
             page.locator("#settings-ble").check()
             page.evaluate("""() => {
@@ -358,7 +360,7 @@ def check_diagnostic_rows(page: Page, origin: str, host_name: str) -> None:
     open_dashboard(page, origin)
     expect(page.locator("#connection-label")).to_have_text("Connected")
     viewport = page.viewport_size
-    for width in (1440, 960, 720, 320):
+    for width in (1440, 1280, 960, 720, 320):
         page.set_viewport_size({"width": width, "height": 900})
         for radios in (0, 1, 2):
             rows = page.evaluate("""(radios) => {
@@ -385,8 +387,8 @@ def check_diagnostic_rows(page: Page, origin: str, host_name: str) -> None:
             for row in rows:
                 assert 0 <= row["left"] <= 3 and 0 <= row["right"] <= 3, (width, radios, row)
                 assert all(abs(gap - 1) < 0.5 for gap in row["gaps"]), (width, radios, row)
-            if width == 1440:
-                assert [row["count"] for row in rows] == [4 + radios], (width, radios, rows)
+            if width >= 1280:
+                assert [row["count"] for row in rows] == [3 + radios], (width, radios, rows)
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     page.set_viewport_size(viewport)
     print(f"{host_name}: PASS diagnostics fill every row at desktop and mobile widths")
@@ -934,15 +936,29 @@ def check_msc_handoff(page: Page, origin: str, host_name: str) -> None:
 
 
 def check_identity_details(browser: Browser, page: Page, origin: str, host_name: str) -> None:
-    """Align identity values and expose details by mouse, keyboard and touch."""
+    """Align identity values and expose device and storage details by mouse, keyboard and touch."""
     open_dashboard(page, origin)
     page.wait_for_function("document.querySelector('#product-name').textContent.includes('ZephyrForge')")
+    page.evaluate("""() => {
+        Object.assign(window.sharedBrowserState.connected.memory, {
+            configured: true, sample_valid: true, present: true, initialized: true, bus_clock_hz: 40000000,
+            manufacturer: {id: 3, product_name: 'SR64G', product_revision: '8.6',
+                manufacture_year: 2022, manufacture_month: 11}
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(page.locator("#memory-manufacturer")).to_have_text("SanDisk (0x03)")
+    expect(page.locator("#memory-speed")).to_have_text("40 MHz")
+    assert page.locator('section[aria-labelledby="memory-title"] #memory-speed').count() == 1
+    assert page.locator(".runtime-summary #memory-speed").count() == 0
+    expect(page.locator("#memory-product")).to_have_text("SR64G rev 8.6 · 2022-11")
     assert page.locator(".identity > .metric").count() == 5
     page.set_viewport_size({"width": 1440, "height": 900})
     tops = page.locator(".identity strong").evaluate_all(
         "(nodes) => nodes.map(node => node.getBoundingClientRect().top)")
     assert max(tops) - min(tops) <= 1, tops
-    for identity in ("product-information", "system-clock-information", "module-memory"):
+    for identity in ("product-information", "system-clock-information", "module-memory",
+                     "storage-manufacturer-information"):
         page.set_viewport_size({"width": 1440, "height": 900})
         details = page.locator(f"#{identity} .identity-popover")
         summary = page.locator(f"#{identity} > summary")
@@ -977,12 +993,21 @@ def check_identity_details(browser: Browser, page: Page, origin: str, host_name:
         expect(details).to_be_visible()
         summary.press("Enter")
         expect(details).to_be_hidden()
-        for width in (1440, 720, 320):
+        for width in (1440, 1280, 1024, 961, 960, 720, 320):
             page.set_viewport_size({"width": width, "height": 900})
             summary.press("Enter")
             expect(details).to_be_visible()
             assert details.evaluate("(node) => node.getBoundingClientRect().left >= 0"
                                     " && node.getBoundingClientRect().right <= innerWidth")
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            if identity == "storage-manufacturer-information":
+                order = page.locator('section[aria-labelledby="memory-title"] .runtime-grid > div').evaluate_all(
+                    """nodes => nodes.map(node => {
+                        const rect = node.getBoundingClientRect();
+                        return {id: node.querySelector(':scope > dd').id, top: rect.top, left: rect.left};
+                    }).sort((a, b) => a.top - b.top || a.left - b.left).map(node => node.id)""")
+                assert order == ["memory-state", "memory-manufacturer", "memory-speed", "memory-size",
+                                 "memory-filesystem", "memory-serial"], (width, order)
             summary.press("Escape")
             summary.press("Tab")
             summary.hover()
@@ -1001,12 +1026,19 @@ def check_identity_details(browser: Browser, page: Page, origin: str, host_name:
         touch.add_init_script(MOCK)
         touch.goto(origin)
         touch.wait_for_function("document.querySelector('#product-name').textContent.includes('ZephyrForge')")
-        for identity in ("product-information", "system-clock-information", "module-memory"):
+        touch.evaluate("""() => {
+            Object.assign(window.sharedBrowserState.connected.memory,
+                {configured: true, sample_valid: true, initialized: true, present: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        expect(touch.locator("#memory-manufacturer")).to_be_visible()
+        for identity in ("product-information", "system-clock-information", "module-memory",
+                         "storage-manufacturer-information"):
             touch.locator(f"#{identity} > summary").tap()
             expect(touch.locator(f"#{identity} .identity-popover")).to_be_visible()
             touch.locator(f"#{identity} > summary").tap()
             expect(touch.locator(f"#{identity} .identity-popover")).to_be_hidden()
-    print(f"{host_name}: PASS aligned identity and responsive product, clock and memory details")
+    print(f"{host_name}: PASS aligned identity and responsive device and storage details")
 
 
 def check_benchmark_dialog(page: Page, origin: str, host_name: str) -> None:

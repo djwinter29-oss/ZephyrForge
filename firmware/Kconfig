@@ -167,10 +167,10 @@ config ZF_BLUETOOTH
 
 config ZF_BLE_DEVICE_NAME_PREFIX
 	string "Bluetooth local name prefix"
-	default "ZephyrForge"
+	default "ZF"
 	depends on ZF_BLUETOOTH
 	help
-	  Prefix for the advertised local name. The board serial is appended to keep device names unique.
+	  Prefix for the advertised local name. Five characters from the board serial follow the prefix.
 
 config ZF_BLE_MANUFACTURER_NAME
 	string "Bluetooth manufacturer name"
@@ -207,7 +207,8 @@ config ZF_SDHC_RPI_PICO_PIO
 config ZF_PICO_NETWORK_RANDOM
 	bool
 	default y
-	depends on SOC_FAMILY_RPI_PICO && ZF_WIFI
+	depends on SOC_SERIES_RP2040 && ZF_WIFI
+	depends on !ENTROPY_HAS_DRIVER && !TEST_RANDOM_GENERATOR
 	select PICOSDK_USE_TIMER
 	help
 	  Use the Pico SDK PRNG for RP2040 noncryptographic network identifiers. This does not provide a CSPRNG.

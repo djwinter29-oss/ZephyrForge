@@ -49,9 +49,13 @@ extern int zf_ble_test_work_cancel(struct k_work_delayable *work, struct k_work_
 #define FAST_INTERVAL 96
 #define SLOW_INTERVAL 800
 #define FAST_PERIOD_MS 30000
-#define NAME_SIZE (sizeof(CONFIG_ZF_BLE_DEVICE_NAME_PREFIX) - 1 + 1 + 2 * ZF_UID_SIZE)
+#define SERIAL_NAME_LENGTH 5
+/* The ESP32-S3 serial ends with four zero-padding digits after the six-byte MAC. */
+#define SERIAL_NAME_OFFSET (12 - SERIAL_NAME_LENGTH)
+#define NAME_SIZE (sizeof(CONFIG_ZF_BLE_DEVICE_NAME_PREFIX) - 1 + 1 + SERIAL_NAME_LENGTH)
 
 BUILD_ASSERT(sizeof(CONFIG_ZF_BLE_DEVICE_NAME_PREFIX) > 1);
+BUILD_ASSERT(SERIAL_NAME_OFFSET + SERIAL_NAME_LENGTH <= 2 * ZF_UID_SIZE);
 BUILD_ASSERT(NAME_SIZE <= CONFIG_BT_DEVICE_NAME_MAX && NAME_SIZE + 2 <= 31);
 
 static atomic_t state = ATOMIC_INIT(ZF_BLE_OFF);
@@ -209,7 +213,8 @@ void zf_ble_gatt_init(bool enabled)
 	}
 	err = ble_bt_enable();
 	if (err == 0) {
-		(void)snprintf(name, sizeof(name), "%s-%s", CONFIG_ZF_BLE_DEVICE_NAME_PREFIX, zf_board_serial());
+		(void)snprintf(name, sizeof(name), "%s-%.*s", CONFIG_ZF_BLE_DEVICE_NAME_PREFIX,
+			       SERIAL_NAME_LENGTH, zf_board_serial() + SERIAL_NAME_OFFSET);
 		err = ble_bt_set_name(name);
 	}
 	if (err == 0) {
