@@ -39,8 +39,9 @@ extern int zf_usb_test_submit_report(uint16_t len, const uint8_t *report);
 #define usb_uptime_get() zf_usb_test_uptime_get()
 #define usb_submit_report(len, report) zf_usb_test_submit_report((len), (report))
 #else
+static const struct device *registered_hid;
 #define usb_uptime_get() k_uptime_get()
-#define usb_submit_report(len, report) hid_device_submit_report(hid, (len), (report))
+#define usb_submit_report(len, report) hid_device_submit_report(registered_hid, (len), (report))
 #endif
 
 static const uint8_t report_descriptor[] = {
@@ -161,6 +162,7 @@ static const struct hid_device_ops hid_ops = {
 #if !defined(CONFIG_ZF_USB_PUBLICATION_TEST)
 int zf_usb_hid_register(const struct device *hid)
 {
+	registered_hid = hid;
 	return hid_device_register(hid, report_descriptor, sizeof(report_descriptor), &hid_ops);
 }
 #endif

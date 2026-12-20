@@ -8,30 +8,36 @@
 static scan_result_cb_t report_scan;
 static int start_radio_scan(void);
 
-static int radio_scan(const struct device *dev, struct wifi_scan_params *params, scan_result_cb_t callback)
+static int radio_scan(const struct device *dev, struct net_if *iface, struct wifi_scan_params *params,
+		      scan_result_cb_t callback)
 {
 	ARG_UNUSED(dev);
+	ARG_UNUSED(iface);
 	ARG_UNUSED(params);
 	report_scan = callback;
 	return start_radio_scan();
 }
 
-static int radio_connect(const struct device *dev, struct wifi_connect_req_params *params)
+static int radio_connect(const struct device *dev, struct net_if *iface,
+			 struct wifi_connect_req_params *params)
 {
 	ARG_UNUSED(dev);
+	ARG_UNUSED(iface);
 	ARG_UNUSED(params);
 	return -ENOTSUP;
 }
 
-static int radio_disconnect(const struct device *dev)
+static int radio_disconnect(const struct device *dev, struct net_if *iface)
 {
 	ARG_UNUSED(dev);
+	ARG_UNUSED(iface);
 	return -ENOTSUP;
 }
 
-static int radio_status(const struct device *dev, struct wifi_iface_status *status)
+static int radio_status(const struct device *dev, struct net_if *iface, struct wifi_iface_status *status)
 {
 	ARG_UNUSED(dev);
+	ARG_UNUSED(iface);
 	ARG_UNUSED(status);
 	return -ENOTSUP;
 }
