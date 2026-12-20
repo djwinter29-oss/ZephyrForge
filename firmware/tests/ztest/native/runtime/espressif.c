@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-#include "platform/soc.h"
+#include "platform/soc/soc.h"
 
 #include <errno.h>
 #include <esp_flash.h>

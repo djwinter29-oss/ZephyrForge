@@ -1,7 +1,7 @@
 #include "usb/usb_device.h"
 #include "usb/usb_internal.h"
 #include "usb/usb_msc.h"
-#include "platform/board.h"
+#include "platform/board/board.h"
 
 #include <string.h>
 #include <zephyr/device.h>

@@ -1,5 +1,5 @@
 #include "management/control.h"
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "app/capabilities.h"
 #include "led/led.h"
 #include "settings/settings.h"

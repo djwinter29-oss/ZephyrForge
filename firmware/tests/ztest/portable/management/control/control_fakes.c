@@ -3,7 +3,7 @@
 #include <zephyr/fff.h>
 #include <zephyr/ztest.h>
 #include "benchmark/benchmark.h"
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "led/led.h"
 #include "storage/storage.h"
 #include "wifi/wifi.h"

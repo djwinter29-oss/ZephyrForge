@@ -3,7 +3,7 @@
  */
 
 #include "crypto/sha256.h"
-#include "platform/soc.h"
+#include "platform/soc/soc.h"
 #include "platform/soc/uid.h"
 
 #include <soc.h>

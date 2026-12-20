@@ -1,6 +1,6 @@
 /* Bluetooth LE peripheral exposing standard device information only. */
 #include "bluetooth/ble_gatt.h"
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "app/runtime.h"
 #include "app/version.h"
 

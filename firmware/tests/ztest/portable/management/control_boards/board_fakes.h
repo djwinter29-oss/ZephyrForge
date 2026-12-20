@@ -1,6 +1,6 @@
 #include <zephyr/fff.h>
 #include <zephyr/sys/util.h>
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "wifi/wifi.h"
 
 DECLARE_FAKE_VALUE_FUNC(int, zf_board_schedule_reboot);

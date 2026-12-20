@@ -75,7 +75,8 @@ if(CONFIG_SOC_FAMILY_RPI_PICO)
     src/drivers/sdhc/rpi_pico_pio/sdio_codec.c)
 endif()
 
-target_sources(app PRIVATE src/wifi/wifi_station.c src/wifi/wifi_station_settings.c
+target_sources(app PRIVATE src/settings/settings.c
+  src/wifi/wifi_station.c src/wifi/wifi_station_settings.c
   src/wifi/wifi_station_disabled.c)
 target_sources_ifdef(CONFIG_ZF_WIFI app PRIVATE src/wifi/wifi_driver.c src/wifi/wifi_scan_table.c
   src/wifi/wifi_station_service.c src/wifi/wifi_station_worker.c)

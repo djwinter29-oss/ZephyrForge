@@ -3,8 +3,8 @@
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/ztest.h>
 
-#include "platform/board.h"
-#include "platform/soc.h"
+#include "platform/board/board.h"
+#include "platform/soc/soc.h"
 
 uint32_t SystemCoreClock = 480000000u;
 uint16_t zf_test_flash_size_kib = 2048u;

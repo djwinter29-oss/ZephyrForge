@@ -4,10 +4,10 @@ project(stm32_board_integration)
 
 set(ZF_ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../../..)
 target_sources(app PRIVATE main.c
-  ${ZF_ROOT}/src/platform/board.c
+  ${ZF_ROOT}/src/platform/board/board.c
   ${ZF_ROOT}/src/platform/soc/stm32/soc.c
   ${ZF_ROOT}/src/platform/soc/stm32/pins.c
-  ${ZF_ROOT}/src/platform/boards/nucleo_h753zi/pins.c
+  ${ZF_ROOT}/src/platform/board/nucleo_h753zi/pins.c
   ${ZF_ROOT}/src/protocol/report_codec.c
   ${ZF_ROOT}/src/crypto/sha256.c)
 target_include_directories(app BEFORE PRIVATE include ${ZF_ROOT}/src)

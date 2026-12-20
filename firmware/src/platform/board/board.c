@@ -1,6 +1,6 @@
-#include "platform/board.h"
-#include "platform/board_pins.h"
-#include "platform/soc.h"
+#include "platform/board/board.h"
+#include "platform/board/board_pins.h"
+#include "platform/soc/soc.h"
 
 #include <errno.h>
 #include <string.h>

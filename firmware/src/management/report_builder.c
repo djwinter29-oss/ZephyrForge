@@ -1,6 +1,6 @@
 #include "management/report_builder.h"
 
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "app/capabilities.h"
 #include "protocol/report_codec.h"
 #include "management/control.h"

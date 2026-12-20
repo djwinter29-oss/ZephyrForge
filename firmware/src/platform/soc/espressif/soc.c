@@ -1,4 +1,4 @@
-#include "platform/soc.h"
+#include "platform/soc/soc.h"
 #include "platform/soc/uid.h"
 
 #include <esp_flash.h>

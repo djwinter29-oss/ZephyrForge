@@ -7,6 +7,15 @@
 
 #include <stdint.h>
 
+/** Maximum Wi-Fi SSID length in bytes. */
+#define ZF_SSID_MAX_BYTES 32u
+/** Maximum Wi-Fi passphrase length in bytes. */
+#define ZF_WIFI_PASSWORD_MAX 63u
+/** Wi-Fi passphrase buffer size for consumers requiring a trailing NUL. */
+#define ZF_WIFI_PASSWORD_SIZE (ZF_WIFI_PASSWORD_MAX + 1u)
+/** Maximum opaque Bluetooth credential length in bytes. */
+#define ZF_BLE_KEY_MAX 63u
+
 /** Feature report IDs on the ZephyrForge HID collection. */
 #define ZF_REPORT_IDENTITY 1u /**< Report 1: identity and capabilities. */
 #define ZF_REPORT_CONFIG 2u /**< Report 2: cached configuration and pin allocation. */

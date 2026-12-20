@@ -15,15 +15,8 @@
 #define ZEPHYRFORGE_SETTINGS_H
 
 #include <stdint.h>
+#include "protocol/management_protocol.h"
 
-/** Maximum length-delimited Wi-Fi SSID length in bytes (IEEE 802.11 limit). */
-#define ZF_SSID_MAX_BYTES 32u
-/** Maximum length-delimited Wi-Fi passphrase length in bytes. */
-#define ZF_WIFI_PASSWORD_MAX 63u
-/** Wi-Fi passphrase buffer size for consumers requiring a trailing NUL. */
-#define ZF_WIFI_PASSWORD_SIZE (ZF_WIFI_PASSWORD_MAX + 1u)
-/** Maximum Bluetooth credential length in bytes. */
-#define ZF_BLE_KEY_MAX 63u
 /** Serialized record size in bytes. */
 #define ZF_SETTINGS_RECORD_SIZE 173u
 

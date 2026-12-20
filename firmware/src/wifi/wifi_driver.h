@@ -12,7 +12,6 @@
 #include <zephyr/net/net_if.h>
 
 #include "protocol/report_codec.h"
-#include "settings/settings.h"
 
 /** Authentication method used by one connection request. */
 typedef enum {

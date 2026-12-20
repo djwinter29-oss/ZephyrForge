@@ -1,7 +1,7 @@
 #ifndef ZEPHYRFORGE_GROUPED_PINS_H
 #define ZEPHYRFORGE_GROUPED_PINS_H
 
-#include "platform/board_pins.h"
+#include "platform/board/board_pins.h"
 
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/util.h>

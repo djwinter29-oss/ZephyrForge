@@ -1,5 +1,5 @@
-#include "platform/board_pins.h"
-#include "platform/soc/grouped_pins.h"
+#include "platform/board/board_pins.h"
+#include "platform/board/grouped_pins.h"
 
 #include <zephyr/dt-bindings/pinctrl/rpi-pico-pinctrl-common.h>
 

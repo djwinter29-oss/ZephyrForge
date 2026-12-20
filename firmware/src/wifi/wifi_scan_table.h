@@ -11,7 +11,6 @@
 
 #include <stdint.h>
 
-#include "settings/settings.h"
 #include "protocol/management_protocol.h"
 
 /** Maximum distinct SSIDs retained and exposed by the current management scan-result flow. */

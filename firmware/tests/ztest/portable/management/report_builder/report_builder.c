@@ -6,7 +6,7 @@
 #include "app/capabilities.h"
 #include "app/version.h"
 #include "benchmark/benchmark.h"
-#include "platform/board.h"
+#include "platform/board/board.h"
 #include "led/led.h"
 #include "app/runtime.h"
 #include "settings/settings.h"
