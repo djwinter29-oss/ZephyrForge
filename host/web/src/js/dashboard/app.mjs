@@ -274,6 +274,12 @@ function renderStatus(snapshot) {
   discard.hidden = !wirelessForm.conflicted();
   discard.disabled = !operations.canProvisionWireless;
   wirelessForm.update();
+  const summary = element("wireless-summary");
+  const saveHelp = element("settings-save-help");
+  const duplicate = !summary.hidden && !saveHelp.hidden && summary.textContent === saveHelp.textContent
+    && element("reboot-control").getAttribute("aria-describedby") !== "settings-save-help";
+  if (duplicate) saveHelp.hidden = true;
+  element("settings-save").setAttribute("aria-describedby", duplicate ? "wireless-summary" : "settings-save-help");
 }
 
 bindIdentityPreviews();
@@ -294,8 +300,11 @@ element("benchmark-start").addEventListener("click", () => deviceActions.benchma
 element("benchmark-cancel").addEventListener("click", () => deviceActions.benchmark(false));
 element("storage-open").addEventListener("click", () => benchmarkDialog.showModal());
 element("benchmark-close").addEventListener("click", () => benchmarkDialog.close());
-element("msc-enable").addEventListener("click", () => deviceActions.requestMsc(true));
-element("msc-return").addEventListener("click", () => deviceActions.requestMsc(false));
+element("msc-toggle").addEventListener("click", () => {
+  const operations = operationState();
+  if (operations.canEnableMsc) deviceActions.requestMsc(true);
+  else if (operations.canReturnMsc) deviceActions.requestMsc(false);
+});
 element("cancel-msc").addEventListener("click", () => mscDialog.close());
 element("confirm-msc").addEventListener("click", deviceActions.setMsc);
 rescanBoardsButton.addEventListener("click", boardSession.rescanBoards);

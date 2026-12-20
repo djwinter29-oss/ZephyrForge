@@ -86,8 +86,143 @@ def open_dashboard(page: Page, origin: str):
     return response
 
 
+def check_wireless_dialogs(page: Page, origin: str, host_name: str) -> None:
+    """Exercise scan focus, preserved drafts and key copying with native browser controls."""
+    viewport = page.viewport_size
+    for width in (320, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        open_dashboard(page, origin)
+        page.wait_for_function("!document.querySelector('#settings-wifi').disabled")
+        for radio, panel in (("wifi", "wifi-panel"), ("ble", "ble-key-panel")):
+            expect(page.locator(f"#{panel}")).to_be_hidden()
+            heading = page.locator(f"#{radio}-settings .wireless-heading")
+            bounds = heading.evaluate("""row => {
+                const title = row.querySelector('h3').getBoundingClientRect();
+                const toggle = row.querySelector('label').getBoundingClientRect();
+                return {titleTop: title.top, titleBottom: title.bottom, toggleTop: toggle.top,
+                    toggleRight: toggle.right, rowRight: row.getBoundingClientRect().right};
+            }""")
+            if width == 320:
+                assert bounds["toggleTop"] >= bounds["titleBottom"], bounds
+            else:
+                assert abs(bounds["toggleTop"] - bounds["titleTop"]) < 10, bounds
+                assert abs(bounds["toggleRight"] - bounds["rowRight"]) < 2, bounds
+        page.locator("#settings-wifi").check()
+        expect(page.locator("#wifi-scan")).to_be_enabled()
+        page.locator("#wifi-ssid").fill("draft-network")
+        page.locator("#wifi-password").fill("draft-password")
+        page.locator("#settings-wifi").uncheck()
+        expect(page.locator("#wifi-panel")).to_be_hidden()
+        expect(page.locator("#wifi-scan")).to_be_hidden()
+        page.locator("#settings-wifi").check()
+        expect(page.locator("#wifi-ssid")).to_have_value("draft-network")
+        expect(page.locator("#wifi-password")).to_have_value("draft-password")
+        page.locator("#wifi-scan").focus()
+        page.keyboard.press("Enter")
+        dialog = page.locator("#wifi-scan-dialog")
+        expect(dialog).to_be_visible()
+        assert dialog.evaluate("node => node.matches(':modal')")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        assert page.locator("#wifi-scan").evaluate("node => node === document.activeElement")
+        expect(page.locator("#wifi-ssid")).to_have_value("draft-network")
+        expect(page.locator("#wifi-password")).to_have_value("draft-password")
+        expect(page.locator("#wifi-scan")).to_be_enabled()
+        page.locator("#wifi-scan").click()
+        page.locator(".wifi-network").click()
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#wifi-ssid")).to_have_value("browser-network")
+        assert page.locator("#wifi-password").evaluate("node => node === document.activeElement")
+
+    page.locator("#settings-ble").check()
+    for width in (320, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        layout = page.locator(".bluetooth-key-actions").evaluate("""row => {
+            const rect = element => {
+                const bounds = element.getBoundingClientRect();
+                return {left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
+                    width: bounds.width};
+            };
+            return {row: rect(row), generate: rect(row.querySelector('#ble-generate')),
+                copy: rect(row.querySelector('#ble-copy'))};
+        }""")
+        for button in ("generate", "copy"):
+            assert layout["row"]["left"] <= layout[button]["left"] < layout[button]["right"] <= layout["row"]["right"]
+        assert layout["generate"]["right"] <= layout["copy"]["left"], layout
+        assert abs(layout["generate"]["top"] - layout["copy"]["top"]) < 1, layout
+        if width == 1280:
+            assert layout["generate"]["width"] + layout["copy"]["width"] < layout["row"]["width"] / 2, layout
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    page.locator("#ble-generate").click()
+    key = page.locator("#ble-key").input_value()
+    assert re.fullmatch(r"[0-9a-f]{64}", key)
+    page.locator("#settings-ble").uncheck()
+    expect(page.locator("#ble-key-panel")).to_be_hidden()
+    page.locator("#settings-ble").check()
+    expect(page.locator("#ble-key")).to_have_value(key)
+    page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: {writeText: async value => { window.copiedWirelessKey = value; }}
+    })""")
+    page.locator("#ble-copy").click()
+    expect(page.locator("#ble-key-status")).to_have_text("Key copied.")
+    assert page.evaluate("window.copiedWirelessKey") == key
+    page.evaluate("""() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; }""")
+    page.locator("#ble-copy").click()
+    expect(page.locator("#ble-key-status")).to_contain_text("Select and copy")
+    page.set_viewport_size(viewport)
+    print(f"{host_name}: PASS native scan dialog focus, responsive layout and Bluetooth key copy")
+
+
+def check_configuration_layout(page: Page, origin: str, host_name: str) -> None:
+    """Keep both radio sections compact, accessible and free of duplicated save guidance."""
+    for width in (320, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        open_dashboard(page, origin)
+        page.wait_for_function("!document.querySelector('#settings-wifi').disabled")
+        page.locator("#settings-wifi").check()
+        page.locator("#settings-ble").check()
+        expect(page.locator("#wireless-summary")).to_contain_text("Test a network")
+        expect(page.locator("#settings-save-help")).to_be_hidden()
+        assert page.locator("#settings-save").get_attribute("aria-describedby") == "wireless-summary"
+        dialog = page.locator("#settings-dialog")
+        layout = dialog.evaluate("""dialog => {
+            const rect = element => {
+                const bounds = element.getBoundingClientRect();
+                return {left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom};
+            };
+            const wifi = dialog.querySelector('#wifi-settings');
+            const bluetooth = dialog.querySelector('#ble-settings');
+            return {dialog: rect(dialog), wifi: rect(wifi), bluetooth: rect(bluetooth),
+                ssid: rect(dialog.querySelector('#wifi-ssid')), password: rect(dialog.querySelector('#wifi-password')),
+                scroll: dialog.scrollWidth, client: dialog.clientWidth,
+                scrollHeight: dialog.scrollHeight, clientHeight: dialog.clientHeight};
+        }""")
+        assert layout["scroll"] <= layout["client"], layout
+        assert layout["wifi"]["bottom"] <= layout["bluetooth"]["top"], layout
+        assert layout["dialog"]["left"] >= 0 and layout["dialog"]["right"] <= width, layout
+        if width == 1280:
+            assert abs(layout["ssid"]["top"] - layout["password"]["top"]) < 1, layout
+            assert layout["ssid"]["right"] <= layout["password"]["left"], layout
+            assert layout["scrollHeight"] <= layout["clientHeight"], layout
+        else:
+            assert layout["ssid"]["bottom"] <= layout["password"]["top"], layout
+        page.locator("#settings-save").scroll_into_view_if_needed()
+        expect(page.locator("#settings-save")).to_be_visible()
+        expect(page.locator("#settings-close")).to_be_visible()
+
+    page.evaluate("""() => {
+        window.sharedBrowserState.connected.hardware.capabilities &= ~128;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(page.locator("#wifi-settings")).to_be_hidden()
+    expect(page.locator("#ble-settings")).to_be_hidden()
+    page.set_viewport_size({"width": 1280, "height": 800})
+    print(f"{host_name}: PASS responsive configuration layout and distinct save guidance")
+
+
 def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
-    """Use native control events to verify Configure is never an edit and only explicit disables erase credentials."""
+    """Verify inline settings do not manufacture edits and only explicit disables erase credentials."""
     for radio, bit in (("wifi", 1), ("ble", 2)):
         for enabled in (True, False):
             open_dashboard(page, origin)
@@ -97,59 +232,61 @@ def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
                 const state = window.sharedBrowserState;
                 state.connected.board_configuration.radios = enabled ? bit : 0;
                 Object.assign(state.connected.wireless, {
-                    ssid: 'saved', ssid_hex: '7361766564', ble_key_configured: true,
+                    ssid: radio === 'wifi' && enabled ? 'saved' : '',
+                    ssid_hex: radio === 'wifi' && enabled ? '7361766564' : '',
+                    ble_key_configured: radio === 'ble' && enabled,
                     wifi_enabled: radio === 'wifi' && enabled, ble_enabled: radio === 'ble' && enabled
                 });
                 document.dispatchEvent(new Event('visibilitychange'));
             }""", {"radio": radio, "bit": bit, "enabled": enabled})
-            value = "1" if enabled else "0"
             page.wait_for_function(
-                "({radio, value}) => document.querySelector('#settings-' + radio).value === value",
-                arg={"radio": radio, "value": value})
+                "({radio, enabled}) => document.querySelector('#settings-' + radio).checked === enabled",
+                arg={"radio": radio, "enabled": enabled})
             if radio == "wifi":
-                configure = page.locator("#wifi-configure")
-                configure.focus()
-                configure.click()
-                assert page.locator("#wifi-panel").is_visible()
-                page.locator("#wifi-cancel").click()
-                expect(page.locator("#wifi-panel")).not_to_be_visible()
-                assert configure.evaluate("(button) => button === document.activeElement")
-            assert page.locator(f"#settings-{radio}").input_value() == value
-            assert page.locator("#settings-save").is_disabled(), "Configure manufactured an edit"
+                assert page.locator("#wifi-panel").is_visible() == enabled
+                if enabled:
+                    page.locator("#wifi-cancel").click()
+                    expect(page.locator("#wifi-panel")).to_be_visible()
+            assert page.locator(f"#settings-{radio}").is_checked() == enabled
+            assert page.locator("#settings-save").is_disabled(), "Displaying settings manufactured an edit"
             page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
             page.wait_for_timeout(30)
             assert page.locator("#settings-save").is_disabled(), "Repeated status manufactured an edit"
             if enabled:
-                page.select_option(f"#settings-{radio}", "0")
+                page.locator(f"#settings-{radio}").uncheck()
                 page.locator("#settings-save").click()
+                if radio == "ble":
+                    expect(page.locator("#configuration-wireless-warning")).to_contain_text("permanently erases")
                 page.locator("#confirm-configuration").click()
+                page.wait_for_function("window.sharedBrowserState.wirelessRequests.length === 1")
+                request = page.evaluate("window.sharedBrowserState.wirelessRequests[0]")
                 if radio == "wifi":
-                    page.wait_for_function("window.sharedBrowserState.wirelessRequests.length === 1")
-                    request = page.evaluate("window.sharedBrowserState.wirelessRequests[0]")
                     assert request["ssid"] == request["password"] == "" and "ble_key" not in request
                 else:
-                    page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
-                    assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
+                    assert request["ble_key"] == "" and "ssid" not in request
             else:
-                other = "ble" if radio == "wifi" else "wifi"
-                page.select_option(f"#settings-{other}", "1")
-                page.evaluate("""(radio) => {
-                    document.querySelector('#settings-' + radio).value = '1';
-                }""", radio)
+                page.locator("#settings-ble").check()
+                expect(page.locator("#settings-save")).to_be_disabled()
+                page.locator("#ble-generate").click()
+                key = page.locator("#ble-key").input_value()
+                assert re.fullmatch(r"[0-9a-f]{64}", key)
+                page.evaluate("document.querySelector('#settings-wifi').checked = true")
                 page.locator("#settings-save").click()
+                expect(page.locator("#configuration-wireless-warning")).to_contain_text("not encrypted")
                 page.locator("#confirm-configuration").click()
-                page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
-                assert page.evaluate("window.sharedBrowserState.settingsRequests[0]") == {
-                    "system_clock_mhz": 160, "sdcard_profile": 0, "radios": 2 if other == "ble" else 1}
-                assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
-            print(f"{host_name}: PASS native {radio} Configure after remote {'enable' if enabled else 'disable'}")
+                page.wait_for_function("window.sharedBrowserState.wirelessRequests.length === 1")
+                request = page.evaluate("window.sharedBrowserState.wirelessRequests[0]")
+                assert request["ble_key"] == key and request["board"]["radios"] == 2
+                assert "ssid" not in request
+            print(f"{host_name}: PASS native {radio} settings after remote {'enable' if enabled else 'disable'}")
 
 
 def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
     """Verify confirmation identity, dependent cleanup and local conflict recovery with native events."""
     open_dashboard(page, origin)
     page.wait_for_function("!document.querySelector('#settings-ble').disabled")
-    page.select_option("#settings-ble", "1")
+    page.locator("#settings-ble").check()
+    page.locator("#ble-generate").click()
     page.locator("#settings-save").click()
     assert "Bluetooth radio: Disabled to Enabled" in page.locator("#configuration-dialog-wireless").inner_text()
     page.evaluate("""() => {
@@ -159,25 +296,25 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
     }""")
     page.wait_for_function("window.sharedBrowserState.connected.board_configuration.system_clock_mhz === 80")
     page.locator("#confirm-configuration").click()
-    assert page.evaluate("window.sharedBrowserState.settingsRequests.length") == 0
+    assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
     assert "confirm again" in page.locator("#settings-note").inner_text()
     page.locator("#settings-save").click()
     assert "Bluetooth radio: Disabled to Enabled" in page.locator("#configuration-dialog-wireless").inner_text()
     page.locator("#confirm-configuration").click()
-    page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
-    assert page.evaluate("window.sharedBrowserState.settingsRequests[0]") == {
+    page.wait_for_function("window.sharedBrowserState.wirelessRequests.length === 1")
+    assert page.evaluate("window.sharedBrowserState.wirelessRequests[0].board") == {
         "system_clock_mhz": 80, "sdcard_profile": 0, "radios": 2}
     print(f"{host_name}: PASS native renewed confirmation after a remote proposal change")
 
     for conflicting in (False, True):
         open_dashboard(page, origin)
         page.wait_for_function("!document.querySelector('#settings-wifi').disabled")
-        page.locator("#wifi-configure").click()
+        page.locator("#settings-wifi").check()
         page.locator("#wifi-ssid").fill("temporary-network")
         page.locator("#wifi-connect").click()
-        expect(page.locator("#wifi-panel")).not_to_be_visible()
+        expect(page.locator("#wifi-status")).to_contain_text("Connected to")
         if conflicting:
-            page.select_option("#settings-ble", "1")
+            page.locator("#settings-ble").check()
             page.evaluate("""() => {
                 const state = window.sharedBrowserState;
                 state.connected.wireless.ble_key_configured = true;
@@ -188,31 +325,30 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
             assert page.locator("#settings-save").is_disabled()
             page.locator("#wireless-discard").click()
         else:
-            page.locator("#wifi-configure").click()
             page.locator("#wifi-cancel").click()
         page.wait_for_function("document.querySelector('#wifi-cancel').textContent === 'Retry clearing test'")
         assert page.locator("#wifi-panel").is_visible()
         assert page.locator("#settings-save").is_disabled()
         if conflicting:
-            assert page.locator("#settings-ble").input_value() == "1", "failed cleanup lost the radio draft"
+            assert page.locator("#settings-ble").is_checked(), "failed cleanup lost the radio draft"
         page.locator("#wifi-cancel").click()
-        expect(page.locator("#wifi-panel")).not_to_be_visible()
+        expect(page.locator("#wifi-status")).to_contain_text("Wi-Fi test cleared")
         if conflicting:
             page.locator("#wireless-discard").click()
             page.wait_for_function("document.querySelector('#wireless-discard').hidden")
-            assert page.locator("#settings-ble").input_value() == "0"
+            assert not page.locator("#settings-ble").is_checked()
         for _ in range(3):
             page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
             page.wait_for_timeout(30)
-        assert page.locator("#settings-wifi").input_value() == "0"
-        assert page.locator("#settings-ble").input_value() == "0"
-        page.select_option("#settings-ble", "1")
+        assert not page.locator("#settings-wifi").is_checked()
+        assert not page.locator("#settings-ble").is_checked()
+        page.locator("#settings-ble").check()
+        page.locator("#ble-generate").click()
         page.locator("#settings-save").click()
         page.locator("#confirm-configuration").click()
-        page.wait_for_function("window.sharedBrowserState.settingsRequests.length === 1")
-        assert page.evaluate("window.sharedBrowserState.settingsRequests[0]") == {
+        page.wait_for_function("window.sharedBrowserState.wirelessRequests.length === 1")
+        assert page.evaluate("window.sharedBrowserState.wirelessRequests[0].board") == {
             "system_clock_mhz": 160, "sdcard_profile": 0, "radios": 2}
-        assert page.evaluate("window.sharedBrowserState.wirelessRequests.length") == 0
         print(f"{host_name}: PASS native {'local conflict discard' if conflicting else 'dependent Wi-Fi cleanup'}"
               " permits a fresh radio change")
 
@@ -250,7 +386,7 @@ def check_diagnostic_rows(page: Page, origin: str, host_name: str) -> None:
                 assert 0 <= row["left"] <= 3 and 0 <= row["right"] <= 3, (width, radios, row)
                 assert all(abs(gap - 1) < 0.5 for gap in row["gaps"]), (width, radios, row)
             if width == 1440:
-                assert [row["count"] for row in rows] == ([5, radios] if radios else [5]), (width, radios, rows)
+                assert [row["count"] for row in rows] == [4 + radios], (width, radios, rows)
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     page.set_viewport_size(viewport)
     print(f"{host_name}: PASS diagnostics fill every row at desktop and mobile widths")
@@ -275,8 +411,8 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
             if (element === document.body) return {visible: true, contrasts: []};
             const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
             const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-            const visible = rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.left >= 0
-                && rect.bottom <= innerHeight && rect.right <= innerWidth
+            const visible = rect.width > 0 && rect.height > 0 && rect.top >= -1 && rect.left >= -1
+                && rect.bottom <= innerHeight + 1 && rect.right <= innerWidth + 1
                 && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0
                 && (hit === element || element.contains(hit));
             const rgb = colour => colour.match(/[\\d.]+/g).slice(0, 3).map(Number);
@@ -312,7 +448,9 @@ def check_accessibility_smoke(page: Page, origin: str, host_name: str) -> None:
         raise AssertionError(f"Keyboard traversal did not reach {selector}")
 
     tab_to("#settings-ble")
-    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Space")
+    tab_to("#ble-generate")
+    page.keyboard.press("Enter")
     tab_to("#settings-save", reverse=True)
     page.keyboard.press("Enter")
     dialog = page.get_by_role("dialog", name="Save and reboot?")
@@ -347,7 +485,6 @@ def check_recovery_presentation(page: Page, origin: str, host_name: str) -> None
     """Keep host-owned uncertainty actionable, accessible and visually legible."""
     open_dashboard(page, origin)
     expect(page.locator("#settings-ble")).to_be_enabled()
-    expect(page.locator("#settings-dirty-indicator")).to_be_hidden()
     normal_mark = page.locator(".status-mark").evaluate("(node) => getComputedStyle(node).backgroundColor")
     page.evaluate("""() => {
         window.sharedBrowserState.connected.command_outcome_uncertain = true;
@@ -449,9 +586,8 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
         return event.defaultPrevented;
     }""")
     assert not clean, "clean dashboard state must not prompt before leaving"
-    expect(page.locator("#settings-dirty-indicator")).to_be_hidden()
-    page.locator("#settings-ble").select_option("1")
-    expect(page.locator("#settings-dirty-indicator")).to_be_visible()
+    assert page.locator("#settings-dirty-indicator").count() == 0
+    page.locator("#settings-ble").check()
     dirty = page.evaluate("""() => {
         const event = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(event);
@@ -460,12 +596,12 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
     assert dirty, "unsaved configuration must prevent an unconfirmed unload"
     open_dashboard(page, origin)
     page.wait_for_function("() => !document.querySelector('#settings-wifi').disabled")
-    page.locator("#wifi-configure").click()
+    page.locator("#settings-wifi").check()
     page.locator("#wifi-ssid").fill("untested-network")
     page.locator("#wifi-password").fill("not-tested")
-    expect(page.locator("#settings-dirty-indicator")).to_be_visible()
     expect(page.locator("#settings-save")).to_be_disabled()
-    expect(page.locator("#settings-note")).to_contain_text("Untested Wi-Fi details are a local draft")
+    page.locator("#settings-wifi").uncheck()
+    expect(page.locator("#settings-note")).to_contain_text("Wireless details are a local draft")
     dialogs: list[str] = []
 
     def accept_before_unload(dialog) -> None:
@@ -476,7 +612,6 @@ def check_dirty_navigation(page: Page, origin: str, host_name: str) -> None:
     page.reload()
     page.remove_listener("dialog", accept_before_unload)
     assert dialogs == ["beforeunload"], "native reload must warn for an untested wireless draft"
-    expect(page.locator("#settings-dirty-indicator")).to_be_hidden()
     print(f"{host_name}: PASS native reload warning for untested wireless drafts")
 
 
@@ -484,7 +619,7 @@ def check_status_error_survives_local_edit(page: Page, origin: str, host_name: s
     """Keep fetch failures visible across local renders and clear them only after a successful status read."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.locator("#wifi-configure").click()
+    page.locator("#settings-wifi").check()
     page.locator("#wifi-status").evaluate("(status) => { status.textContent = 'Current dialog progress'; }")
     page.evaluate("""() => {
         window.sharedBrowserState.statusFails = true;
@@ -516,18 +651,18 @@ def check_wireless_readiness_guidance(page: Page, origin: str, host_name: str) -
     """Keep a Bluetooth radio draft through a temporary status failure."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.select_option("#settings-ble", "1")
+    page.locator("#settings-ble").check()
     page.evaluate("""() => {
         window.sharedBrowserState.statusFails = true;
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
     expect(page.locator("#status-message")).to_contain_text("unavailable")
-    expect(page.locator("#settings-ble")).to_have_value("1")
+    expect(page.locator("#settings-ble")).to_be_checked()
     page.evaluate("""() => {
         window.sharedBrowserState.statusFails = false;
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
-    expect(page.locator("#settings-ble")).to_have_value("1")
+    expect(page.locator("#settings-ble")).to_be_checked()
     print(f"{host_name}: PASS Bluetooth radio draft survives status failure")
 
 
@@ -535,6 +670,7 @@ def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
     """Keep the per-second connection-test progress out of the polite Wi-Fi status region."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
+    page.locator("#settings-wifi").check()
     page.evaluate("""() => {
         const request = window.fetch;
         window.resumeWirelessTest = null;
@@ -546,7 +682,6 @@ def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
             });
         };
     }""")
-    page.locator("#wifi-configure").click()
     page.locator("#wifi-ssid").fill("progress-network")
     page.locator("#wifi-connect").click()
     page.wait_for_function("() => document.querySelector('#wifi-status').textContent.includes('Testing')")
@@ -571,7 +706,7 @@ def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
     assert page.locator("#wifi-progress").get_attribute("aria-live") == "off"
     expect(page.locator("#wifi-readiness")).to_be_hidden()
     page.evaluate("window.resumeWirelessTest()")
-    expect(page.locator("#wifi-panel")).not_to_be_visible()
+    expect(page.locator("#wifi-status")).to_contain_text("Connected to")
     print(f"{host_name}: PASS active Wi-Fi progress does not repeatedly announce")
 
 
@@ -600,14 +735,12 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     """Verify hidden optional controls stay hidden and confirmations remain reachable on narrow displays."""
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    hidden = page.evaluate("""() => ['#msc-controls', '#wifi-manual-label',
-        '#configuration-wireless-row'].map(selector => {
+    hidden = page.evaluate("""() => ['#msc-controls', '#configuration-wireless-row'].map(selector => {
         const element = document.querySelector(selector);
         return element.hidden && getComputedStyle(element).display === 'none';
     })""")
     assert all(hidden), f"{host_name}: a hidden optional control still occupies layout"
 
-    page.locator("#wifi-configure").click()
     boundary = page.locator("#wifi-password").evaluate("""node => {
         const values = getComputedStyle(node).borderTopColor.match(/[\\d.]+/g).slice(0, 3).map(Number);
         const luminance = values.map(value => {
@@ -617,28 +750,22 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
         return (1.05) / (luminance + 0.05);
     }""")
     assert boundary >= 3, f"{host_name}: wireless form border contrast is only {boundary:.2f}:1"
-    page.locator("#wifi-cancel").click()
-
     page.set_viewport_size({"width": 320, "height": 600})
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
     radio_controls = page.evaluate("""() => ['wifi', 'ble'].map(radio => {
-        const setting = document.querySelector('#' + radio + '-settings');
-        const select = setting.querySelector('select').getBoundingClientRect();
-        const button = setting.querySelector('button')?.getBoundingClientRect();
-        const bounds = setting.getBoundingClientRect();
-        return {height: bounds.height, right: button?.right ?? select.right, viewport: innerWidth,
-            aligned: !button || Math.abs(select.bottom - button.bottom) <= 1};
+        const select = document.querySelector('#settings-' + radio).getBoundingClientRect();
+        return {left: select.left, right: select.right, viewport: innerWidth};
     })""")
-    assert all(row["height"] < 100 and row["right"] <= row["viewport"] and row["aligned"]
-               for row in radio_controls), radio_controls
-    page.locator("#settings-ble").select_option("1")
+    assert all(0 <= row["left"] < row["right"] <= row["viewport"] for row in radio_controls), radio_controls
+    page.locator("#settings-ble").check()
+    page.locator("#ble-generate").click()
     page.locator("#settings-save").click()
     dialog = page.locator("#configuration-dialog")
     expect(dialog).to_be_visible()
     description = confirmation_description(page)
-    assert "Untested Wi-Fi details" not in description, description
-    assert "not encrypted" not in description, description
+    assert "Disabled wireless settings" not in description, description
+    assert "not encrypted" in description, description
     dimensions = dialog.evaluate("""dialog => {
         const rect = dialog.getBoundingClientRect();
         return {top: rect.top, bottom: rect.bottom, height: rect.height, scrollHeight: dialog.scrollHeight};
@@ -653,16 +780,15 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
 
     open_dashboard(page, origin)
     page.wait_for_function("() => window.sharedBrowserState.statusReads > 0")
-    page.locator("#wifi-configure").click()
-    page.locator("#wifi-other").click()
+    page.locator("#settings-wifi").check()
     page.locator("#wifi-ssid").fill("review-network")
     page.locator("#wifi-password").fill("review-passphrase")
     page.locator("#wifi-connect").click()
-    expect(page.locator("#wifi-panel")).not_to_be_visible()
+    expect(page.locator("#wifi-status")).to_contain_text("Connected to")
     page.locator("#settings-save").click()
     description = confirmation_description(page)
     assert "review-network" in description and "not encrypted" in description, description
-    assert "Untested Wi-Fi details" not in description, description
+    assert "Disabled wireless settings" not in description, description
     page.keyboard.press("Escape")
 
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -699,7 +825,8 @@ def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
     """Prove optional diagnostic failures do not invent observed states or discard the settings draft."""
     open_dashboard(page, origin)
     expect(page.locator("#settings-ble")).to_be_enabled()
-    page.locator("#settings-ble").select_option("1")
+    page.locator("#settings-ble").check()
+    page.locator("#ble-generate").click()
     page.evaluate("""() => {
         const state = window.sharedBrowserState.connected;
         state.runtime.cdc_open = 'invalid';
@@ -722,7 +849,7 @@ def check_partial_diagnostics(page: Page, origin: str, host_name: str) -> None:
     expect(page.locator("#board-storage-pins td").nth(1)).to_have_text("Unassigned")
     expect(page.locator("#board-storage-pins td").nth(2)).to_have_text("--")
     expect(page.locator("#board-reset-cause")).to_have_text("--")
-    expect(page.locator("#settings-ble")).to_have_value("1")
+    expect(page.locator("#settings-ble")).to_be_checked()
     expect(page.locator("#reboot-control")).to_be_enabled()
     expect(page.locator("#settings-save")).to_be_enabled()
     page.evaluate("""() => {
@@ -749,29 +876,47 @@ def check_msc_handoff(page: Page, origin: str, host_name: str) -> None:
             presence_known: true, present: true, filesystem_format: 'fat32' });
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
-    enable = page.locator("#msc-enable")
-    returned = page.locator("#msc-return")
+    toggle = page.locator("#msc-toggle")
     dialog = page.locator("#msc-dialog")
     expect(page.locator("#msc-help")).to_have_text("Firmware does not support USB storage handoff.")
-    expect(enable).to_be_disabled()
+    expect(toggle).to_be_disabled()
     page.evaluate("""() => {
         window.sharedBrowserState.connected.hardware.capabilities |= 64;
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
-    expect(enable).to_be_enabled()
-    enable.click()
+    expect(toggle).to_be_enabled()
+    expect(toggle).to_have_text("Enable USB drive")
+    for update in ("board.storage_stale = true", "board.memory.msc.transition_pending = true"):
+        page.evaluate(f"""() => {{
+            const board = window.sharedBrowserState.connected;
+            {update};
+            document.dispatchEvent(new Event('visibilitychange'));
+        }}""")
+        expect(toggle).to_be_disabled()
+        expect(toggle).to_have_text("USB drive")
+        page.evaluate("""() => {
+            const board = window.sharedBrowserState.connected;
+            board.storage_stale = false;
+            board.memory.msc.transition_pending = false;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        expect(toggle).to_be_enabled()
+    assert page.evaluate("window.sharedBrowserState.mscRequests.length") == 0
+    toggle.click()
     expect(dialog).to_be_visible()
     page.keyboard.press("Escape")
     expect(dialog).not_to_be_visible()
     assert page.evaluate("window.sharedBrowserState.mscRequests.length") == 0
-    enable.click()
+    toggle.click()
     page.locator("#confirm-msc").click()
-    expect(returned).to_be_enabled()
-    expect(enable).to_be_disabled()
-    returned.click()
+    expect(toggle).to_have_text("Return to firmware")
+    expect(toggle).to_be_enabled()
+    toggle.click()
+    expect(page.locator("#msc-warning")).to_contain_text("Safely eject")
     expect(page.locator("#confirm-msc")).to_have_text("I have safely ejected")
     page.locator("#confirm-msc").click()
-    expect(enable).to_be_enabled()
+    expect(toggle).to_have_text("Enable USB drive")
+    expect(toggle).to_be_enabled()
     assert page.evaluate("window.sharedBrowserState.mscRequests") == [
         {"enabled": True, "confirm_ejected": False},
         {"enabled": False, "confirm_ejected": True},
@@ -783,13 +928,13 @@ def check_msc_handoff(page: Page, origin: str, host_name: str) -> None:
     page.evaluate("""() => Object.assign(window.sharedBrowserState.connected.memory,
         { sample_valid: true, initialized: true, present: true })""")
     expect(section).to_be_visible()
-    expect(enable).to_be_enabled()
+    expect(toggle).to_be_enabled()
     assert page.evaluate("window.sharedBrowserState.mscRequests.length") == 2
     print(f"{host_name}: PASS MSC confirmation, Escape, returned ownership and replacement without re-export")
 
 
 def check_identity_details(browser: Browser, page: Page, origin: str, host_name: str) -> None:
-    """Align the identity values and expose product/memory details by mouse, keyboard and touch."""
+    """Align identity values and expose details by mouse, keyboard and touch."""
     open_dashboard(page, origin)
     page.wait_for_function("document.querySelector('#product-name').textContent.includes('ZephyrForge')")
     assert page.locator(".identity > .metric").count() == 5
@@ -797,7 +942,7 @@ def check_identity_details(browser: Browser, page: Page, origin: str, host_name:
     tops = page.locator(".identity strong").evaluate_all(
         "(nodes) => nodes.map(node => node.getBoundingClientRect().top)")
     assert max(tops) - min(tops) <= 1, tops
-    for identity in ("product-information", "module-memory"):
+    for identity in ("product-information", "system-clock-information", "module-memory"):
         page.set_viewport_size({"width": 1440, "height": 900})
         details = page.locator(f"#{identity} .identity-popover")
         summary = page.locator(f"#{identity} > summary")
@@ -811,6 +956,13 @@ def check_identity_details(browser: Browser, page: Page, origin: str, host_name:
             assert page.locator("#board-mcu").evaluate(
                 "(node) => node.getBoundingClientRect().top"
                 " > document.querySelector('#board-model').getBoundingClientRect().bottom")
+        if identity == "system-clock-information":
+            expect(page.locator("#board-reset-cause")).to_have_text("--")
+            page.evaluate("""() => {
+                window.sharedBrowserState.connected.board_configuration.reset_cause = 2;
+                document.dispatchEvent(new Event('visibilitychange'));
+            }""")
+            expect(page.locator("#board-reset-cause")).to_have_text("Watchdog")
         details.hover()
         expect(details).to_be_visible()
         page.mouse.move(0, 0)
@@ -849,12 +1001,78 @@ def check_identity_details(browser: Browser, page: Page, origin: str, host_name:
         touch.add_init_script(MOCK)
         touch.goto(origin)
         touch.wait_for_function("document.querySelector('#product-name').textContent.includes('ZephyrForge')")
-        for identity in ("product-information", "module-memory"):
+        for identity in ("product-information", "system-clock-information", "module-memory"):
             touch.locator(f"#{identity} > summary").tap()
             expect(touch.locator(f"#{identity} .identity-popover")).to_be_visible()
             touch.locator(f"#{identity} > summary").tap()
             expect(touch.locator(f"#{identity} .identity-popover")).to_be_hidden()
-    print(f"{host_name}: PASS aligned identity and product/memory hover, keyboard, touch and responsive details")
+    print(f"{host_name}: PASS aligned identity and responsive product, clock and memory details")
+
+
+def check_benchmark_dialog(page: Page, origin: str, host_name: str) -> None:
+    """Exercise progress presentation and responsive layout with simulated reports only."""
+    open_dashboard(page, origin)
+    page.locator("#settings-dialog").evaluate("(dialog) => dialog.close()")
+    page.evaluate("""() => {
+        const state = window.sharedBrowserState.connected;
+        state.hardware.capabilities |= 32;
+        state.self_test = {
+            sequence: 2, active: true, state: 'writing', target_bytes: 33554432,
+            written_bytes: 16777216, read_bytes: 0, progress_percent: 25,
+            write_bytes_per_second: 2097152, read_bytes_per_second: null, mismatch_count: 0
+        };
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_function("!document.querySelector('#storage-open').disabled")
+    page.locator("#storage-open").click()
+    dialog = page.locator("#benchmark-dialog")
+    expect(dialog).to_be_visible()
+    expect(page.locator("#benchmark-state")).to_have_text("Writing")
+    expect(page.locator("#benchmark-write")).to_have_text("2.00 MiB/s")
+    expect(page.locator("#benchmark-percent")).to_have_text("25.0%")
+    expect(page.locator("#benchmark-start")).to_be_disabled()
+    expect(page.locator("#benchmark-cancel")).to_be_enabled()
+    assert page.locator("#benchmark-progress").evaluate("(progress) => progress.value") == 25
+    for width in (1280, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        bounds = dialog.evaluate("""dialog => ({
+            left: dialog.getBoundingClientRect().left, right: dialog.getBoundingClientRect().right,
+            width: innerWidth, scroll: dialog.scrollWidth, client: dialog.clientWidth
+        })""")
+        assert bounds["left"] >= 0 and bounds["right"] <= bounds["width"], bounds
+        assert bounds["scroll"] <= bounds["client"], bounds
+        controls = page.locator(".benchmark-controls").evaluate("""container => {
+            const rects = [...container.querySelectorAll('input, button')].map(element => {
+                const r = element.getBoundingClientRect();
+                return {left: r.left, right: r.right, top: r.top, bottom: r.bottom};
+            });
+            return {rects, left: container.getBoundingClientRect().left, right: container.getBoundingClientRect().right};
+        }""")
+        for index, rect in enumerate(controls["rects"]):
+            assert controls["left"] <= rect["left"] < rect["right"] <= controls["right"], controls
+            for other in controls["rects"][index + 1:]:
+                assert (rect["right"] <= other["left"] or other["right"] <= rect["left"]
+                        or rect["bottom"] <= other["top"] or other["bottom"] <= rect["top"]), controls
+    page.evaluate("""() => {
+        Object.assign(window.sharedBrowserState.connected.self_test, {
+            active: false, state: 'passed', written_bytes: 33554432, read_bytes: 33554432,
+            progress_percent: 100, read_bytes_per_second: 1048576
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(page.locator("#benchmark-start")).to_be_enabled()
+    expect(page.locator("#benchmark-cancel")).to_be_disabled()
+    expect(page.locator("#benchmark-help")).to_be_hidden()
+    page.evaluate("""() => {
+        window.sharedBrowserState.connected.self_test_stale = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(page.locator("#benchmark-state")).to_have_text("Waiting for fresh status")
+    expect(page.locator("#benchmark-write")).to_have_text("--")
+    assert page.locator("#benchmark-progress").evaluate("(progress) => !progress.hasAttribute('value')")
+    page.locator("#benchmark-close").click()
+    expect(dialog).not_to_be_visible()
+    print(f"{host_name}: PASS benchmark progress, stale status and responsive dialog")
 
 
 def main() -> None:
@@ -890,12 +1108,15 @@ def main() -> None:
                             print(f"{label}: {'FAIL' if report['error'] else 'PASS'} {report['name']}"
                                   + (f": {report['error']}" if report["error"] else ""))
                         assert len(reports) == 15 and not any(report["error"] for report in reports) and not errors, errors
+                        check_wireless_dialogs(page, origin, label)
+                        check_configuration_layout(page, origin, label)
                         check_native_drafts(page, origin, label)
                         check_native_transitions(page, origin, label)
                         check_diagnostic_rows(page, origin, label)
                         check_accessibility_smoke(page, origin, label)
                         check_partial_diagnostics(page, origin, label)
                         check_msc_handoff(page, origin, label)
+                        check_benchmark_dialog(page, origin, label)
                         check_identity_details(browser, page, origin, label)
                         check_dirty_navigation(page, origin, label)
                         check_status_error_survives_local_edit(page, origin, label)

@@ -12,6 +12,13 @@ export function assertWirelessConsistent(board, wireless) {
   assert.equal(wireless.ble_enabled, Boolean(board.settings.radios & 2), "fixture Bluetooth flag matches boot bits");
 }
 
+export async function enableWifi(elements, handlers) {
+  if (!elements.get("#settings-wifi").checked) {
+    elements.get("#settings-wifi").checked = true;
+    await handlers.get("#settings-wifi:change")();
+  }
+}
+
 /** Serve the integration fixture in the shared Python/.NET status shape. */
 function serverShape({ msc = null, filesystem_format = null, settings = null, memory = null, board_configuration = null,
   ...status }) {
@@ -33,8 +40,9 @@ export async function appFixture(context) {
   };
   const fixture = domFixture();
   const { handlers, elements, el: element } = fixture;
-  const configureRadio = radio => {
-    return handlers.get(`#${radio}-configure:click`)();
+  const assertWifiVisible = radio => {
+    assert.equal(radio, "wifi");
+    assert.equal(element("#wifi-panel").hidden, false);
   };
   const connected = { connected: true, error: null, command_outcome_uncertain: false, reboot_pending: false,
     telemetry_stale: false, storage_stale: false, self_test_stale: true,
@@ -181,7 +189,7 @@ export async function appFixture(context) {
       return { ok: radio.wirelessFailure === 0, status: radio.wirelessFailure || 200, json: async () => ({
         error: radio.wirelessFailure === 409 ? radio.wirelessError : "Wireless outcome is uncertain",
         uncertain: radio.wirelessFailure === 503 || radio.wirelessError === "Wireless outcome is uncertain",
-        reboot_pending: true, settings: settings.board,
+        reboot_pending: true, settings: state.readbackMismatch ? { ...settings.board, sdcard_profile: 99 } : settings.board,
         wireless,
       }) };
     }
@@ -217,7 +225,7 @@ export async function appFixture(context) {
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
   return {
-    state, connected, handlers, elements, configureRadio, requestedUrls, savedSettings, wirelessSettings,
+    state, connected, handlers, elements, assertWifiVisible, requestedUrls, savedSettings, wirelessSettings,
     testedWireless, requestTimeouts, saveAndConfirm, switchBoard,
     reconnect, boardStatuses, boardWireless,
   };

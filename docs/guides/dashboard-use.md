@@ -36,15 +36,16 @@ The Python/.NET checkout wrappers check permissions before starting.
 
 | Area | What it shows |
 | --- | --- |
-| Device information | Product, serial, firmware, system clock, and module memory |
-| Board configuration in Direct; **Configure Board** dialog in Python/.NET | Next-boot radio switches, plus reset cause |
+| Device information | Product, serial, firmware, system clock, and module memory; Python/.NET also show reset cause |
+| Board configuration in Direct; **Boot configuration** dialog in Python/.NET | Next-boot radio switches; Direct also shows reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
 | Live diagnostics | Uptime, core load, temperature, storage clock, and wireless state |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions |
 
-Hover or focus Product for board/MCU details, or Module memory for SRAM/PSRAM reservations
-and flash capacity. An invalid settings record or flash read failure means the board started with defaults;
-inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
+Hover or focus Product for board/MCU details, Module memory for SRAM/PSRAM reservations and flash capacity,
+or System clock for reset cause in Python/.NET. An invalid settings record or flash read failure means the board
+started with defaults; inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before
+saving or rebooting.
 Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap
 usage. Flash capacity is physical capacity, not free space.
 
@@ -63,7 +64,7 @@ select SDMMC, SPI, or no storage when [building the image](../development/firmwa
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** **Save&Reboot** (inside the Python/.NET **Configure Board** dialog) confirms changes, saves, and schedules a reboot. See
+- **Save settings:** **Save&Reboot** (inside the Python/.NET **Boot configuration** dialog) confirms changes, saves, and schedules a reboot. See
   [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
 - **Provision wireless:** follow [wireless setup](wireless.md).

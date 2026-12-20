@@ -14,7 +14,7 @@ import { CAPABILITY_WIRELESS } from "./operation-state.mjs";
  * @typedef {import("./operation-state.mjs").Recovery} Recovery
  * @typedef {import("./command-lifecycle.mjs").CommandLifecycleOptions} CommandLifecycleOptions
  * @typedef {Pick<ReturnType<typeof import("./wireless-form.mjs").bindWirelessForm>,
- *   "credentialActions" | "dirty" | "finish" | "hasDraftEdits" | "request" | "saveIdentity"
+ *   "credentialActions" | "dirty" | "finish" | "hasDraftEdits" | "hasUnappliedDraft" | "request" | "saveIdentity"
  *   | "selectedRadios" | "testedNetworkName">} WirelessDraft
  * @typedef {{
  *   getCurrentSnapshot: () => DashboardSnapshot | null,
@@ -76,7 +76,7 @@ export function createSettingsWorkflow({
 
   function confirm() {
     if (!operationState().canSaveSettings) return;
-    element("configuration-draft-warning").hidden = wireless.dirty() || !wireless.hasDraftEdits();
+    element("configuration-draft-warning").hidden = !wireless.hasUnappliedDraft();
     const settings = selected();
     const credentials = wireless.credentialActions();
     const saved = getCurrentSnapshot()?.settings ?? settings;
@@ -97,11 +97,15 @@ export function createSettingsWorkflow({
         : credentials.wifi === "replace"
           ? `replace with tested network “${wireless.testedNetworkName() ?? ""}”`
           : "erase saved credentials";
+      const bleAction = credentials.ble === "preserve" ? "unchanged"
+        : credentials.ble === "replace" ? "replace with generated key" : "erase saved key";
       element("configuration-dialog-wireless").textContent =
-        `${radioChanges} Wi-Fi credentials: ${wifiAction}.`;
+        `${radioChanges} Wi-Fi credentials: ${wifiAction}. Bluetooth key: ${bleAction}.`;
       const warnings = [];
-      if (credentials.wifi === "replace")
+      if (credentials.wifi === "replace" || credentials.ble === "replace")
         warnings.push("Credentials stored in flash are not encrypted.");
+      if (credentials.ble === "erase")
+        warnings.push("Disabling Bluetooth permanently erases its saved key; it cannot be recovered.");
       wirelessWarning.textContent = warnings.join(" ");
       wirelessWarning.hidden = !warnings.length;
     }

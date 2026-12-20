@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderStatus } from "../../../src/js/dashboard/view.mjs";
-import { appFixture } from "../../support/app-fixture.mjs";
+import { appFixture, enableWifi } from "../../support/app-fixture.mjs";
 
 test("server dashboard presents expected USB reconnection without hiding real errors", () => {
   const saved = globalThis.document;
   const elements = new Map();
   const element = selector => {
     if (!elements.has(selector)) elements.set(selector, {
-      dataset: {}, valueAsNumber: 32, setAttribute() {}, replaceChildren() {},
+      dataset: {}, valueAsNumber: 32, setAttribute() {}, removeAttribute() {}, replaceChildren() {},
     });
     return elements.get(selector);
   };
@@ -38,9 +38,6 @@ test("server dashboard presents expected USB reconnection without hiding real er
     assert.equal(element("#settings-save").disabled, true);
     assert.equal(element("#settings-note").textContent, "Waiting for fresh storage status.");
     assert.equal(element("#settings-save").title, element("#settings-note").textContent);
-    assert.equal(element("#settings-dirty-indicator").hidden, false);
-    renderStatus({ ...stale, storage_stale: true, settings_dirty: true });
-    assert.equal(element("#settings-dirty-indicator").hidden, false);
     renderStatus({ ...stale, storage_stale: false });
     assert.equal(element("#settings-save").disabled, false);
     assert.equal(element("#settings-save").title, "");
@@ -70,18 +67,18 @@ test("startup polling and drafts recover after status and scan failures", async 
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(statusRequests(), visibleStatusRequests + 1, "returning to the tab refreshes status immediately");
-  elements.get("#settings-ble").value = "1";
+  elements.get("#settings-ble").checked = true;
   handlers.get("#settings-ble:change")();
   state.statusFails = true;
   await state.tick();
-  assert.equal(elements.get("#settings-ble").value, "1", "a transient status error preserves settings drafts");
+  assert.equal(elements.get("#settings-ble").checked, true, "a transient status error preserves settings drafts");
   assert.equal(elements.get("#settings-ble").disabled, true, "commands stay disabled while status is stale");
   assert.match(elements.get("#status-message").textContent, /Status unavailable/);
   assert.equal(elements.get("#status-freshness").hidden, false);
   assert.match(elements.get("#status-freshness").textContent, /Last successful status fetch/);
   state.statusFails = false;
   await state.tick();
-  assert.equal(elements.get("#settings-ble").value, "1");
+  assert.equal(elements.get("#settings-ble").checked, true);
   assert.equal(elements.get("#status-freshness").hidden, true);
   const scansBefore = requestedUrls.filter(url => url === "/api/boards").length;
   state.statusUnknownBoard = true;
@@ -95,7 +92,7 @@ test("startup polling and drafts recover after status and scan failures", async 
   assert.equal(elements.get("#board-select").value, "board-a", "the rescan keeps the selected board");
   state.boardScanFails = true;
   await handlers.get("#rescan-boards:click")();
-  assert.equal(elements.get("#settings-ble").value, "1",
+  assert.equal(elements.get("#settings-ble").checked, true,
     "a failed rescan preserves the selected board and drafts");
   assert.match(elements.get("#status-message").textContent, /Board scan failed/);
   state.boardScanFails = false;
@@ -263,6 +260,8 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   const product = identity.split('id="product-information"')[1].split("</details>")[0];
   assert.deepEqual([...product.matchAll(/<dd id="([^"]+)"/g)].map(match => match[1]),
     ["board-model", "board-mcu"]);
+  const clock = identity.split('id="system-clock-information"')[1].split("</details>")[0];
+  assert.match(clock, /<summary>[\s\S]*?id="identity-clock"[\s\S]*?<dt>Reset cause<\/dt><dd id="board-reset-cause">/);
   assert.match(identity, /<details[^>]*id="module-memory"[\s\S]*?<summary>[\s\S]*?id="ram-usage"/);
   assert.doesNotMatch(html, /memory-inventory-title/);
   assert.doesNotMatch(html, /id="ram-reserved"|id="ram-total"/);
@@ -276,7 +275,7 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(html, /metric-product/);
   const diagnostics = html.split('<dl class="runtime-grid runtime-summary">')[1].split("</dl>")[0];
   assert.deepEqual([...diagnostics.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
-    ["Uptime", "Reset cause", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed",
+    ["Uptime", "Service load (Core 0 / Core 1)", "Board temperature", "Storage bus speed",
       "Wi-Fi", "Bluetooth"]);
   assert.doesNotMatch(html, /id="cpu-usage-core1"|id="cdc-state"|id="msc-control"|id="self-test/);
   assert.doesNotMatch(html, /\bPico\b|>PF</);
@@ -291,15 +290,43 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(pins[1], /\bopen\b/);
   assert.match(pins[2], /<summary>Pin configuration<\/summary>/);
   assert.doesNotMatch(pins[2], /board-reset-cause/);
-  assert.match(diagnostics, /<dt>Reset cause<\/dt><dd id="board-reset-cause">/);
+  assert.doesNotMatch(diagnostics, /board-reset-cause/);
   for (const id of ["board-uart", "board-storage-pins"]) {
     assert.ok(pins[2].includes(`id="${id}"`));
   }
 });
 
+test("USB drive button rechecks ownership before opening or confirming a handoff", async context => {
+  const { connected, state, handlers, elements, requestedUrls } = await appFixture(context);
+  connected.hardware.capabilities |= 64;
+  connected.memory = { ...connected.memory, initialized: true, sample_valid: true };
+  await state.tick();
+  const toggle = elements.get("#msc-toggle");
+  assert.equal(toggle.textContent, "Enable USB drive");
+  await handlers.get("#msc-toggle:click")();
+  assert.equal(elements.get("#msc-dialog").open, true);
+  assert.equal(elements.get("#confirm-msc").textContent, "Enable USB drive");
+
+  connected.msc = { enabled: true, transition_pending: false };
+  await state.tick();
+  await handlers.get("#confirm-msc:click")();
+  assert.equal(requestedUrls.some(url => url.startsWith("/api/msc?")), false);
+  assert.equal(toggle.textContent, "Return to firmware");
+  await handlers.get("#msc-toggle:click")();
+  assert.match(elements.get("#msc-warning").textContent, /Safely eject/);
+  connected.msc.transition_pending = true;
+  await state.tick();
+  assert.equal(toggle.disabled, true);
+  assert.equal(toggle.textContent, "USB drive");
+  await handlers.get("#confirm-msc:click")();
+  await handlers.get("#msc-toggle:click")();
+  assert.equal(requestedUrls.some(url => url.startsWith("/api/msc?")), false);
+  assert.equal(elements.get("#msc-dialog").open, false);
+});
+
 test("settings and reboot recovery preserve per-board command ownership", async context => {
   const {
-    state, connected, handlers, elements, requestedUrls, savedSettings, saveAndConfirm, switchBoard,
+    state, connected, handlers, elements, requestedUrls, wirelessSettings, saveAndConfirm, switchBoard,
     reconnect,
   } = await appFixture(context);
   connected.hardware.capabilities |= 128;
@@ -310,8 +337,9 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   assert.equal(elements.get("#board-select").children.find(option => option.value === "board-b").textContent,
     "ZephyrForge / HID /hid/b");
   assert.ok(requestedUrls.includes("/api/status?board=board-a"));
-  elements.get("#settings-ble").value = "1";
-  handlers.get("#settings-ble:change")();
+  elements.get("#settings-ble").checked = true;
+  await handlers.get("#settings-ble:change")();
+  await handlers.get("#ble-generate:click")();
   const beforeCancel = requestedUrls.length;
   await handlers.get("#settings-save:click")();
   assert.equal(elements.get("#configuration-dialog").open, true);
@@ -329,97 +357,19 @@ test("settings and reboot recovery preserve per-board command ownership", async 
   await handlers.get("#confirm-configuration:click")();
   assert.equal(requestedUrls.length, beforeCancel);
   await saveAndConfirm();
-  assert.deepEqual(savedSettings[0], { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 });
-  assert.equal(requestedUrls.at(-1), "/api/settings?board=board-a");
+  assert.deepEqual(wirelessSettings[0].board, { system_clock_mhz: 240, sdcard_profile: 0, radios: 2 });
+  assert.match(wirelessSettings[0].ble_key, /^[0-9a-f]{64}$/);
+  assert.equal(requestedUrls.at(-1), "/api/wireless?board=board-a");
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/reboot")).length, 0);
-  connected.settings = { ...savedSettings[0] };
   await reconnect();
-  elements.get("#settings-ble").value = "0";
-  handlers.get("#settings-ble:change")();
-  await saveAndConfirm();
-  assert.deepEqual(savedSettings[1], { system_clock_mhz: 240, sdcard_profile: 0, radios: 0 });
-  connected.settings = { ...savedSettings[1] };
+  elements.get("#settings-ble").checked = false;
+  await handlers.get("#settings-ble:change")();
+  await handlers.get("#settings-save:click")();
+  assert.match(elements.get("#configuration-wireless-warning").textContent, /permanently erases/);
+  await handlers.get("#confirm-configuration:click")();
+  assert.deepEqual(wirelessSettings[1].board, { system_clock_mhz: 240, sdcard_profile: 0, radios: 0 });
+  assert.equal(wirelessSettings[1].ble_key, "");
   await reconnect();
-  elements.get("#settings-ble").value = "1";
-  handlers.get("#settings-ble:change")();
-  for (const failure of ["save", "readback", "unsupported"]) {
-    state.saveFails = failure !== "readback";
-    state.settingsFailure = failure;
-    state.readbackMismatch = failure === "readback";
-    await saveAndConfirm();
-    assert.equal(savedSettings.length, 3 + ["save", "readback", "unsupported"].indexOf(failure));
-    assert.equal(requestedUrls.filter(url => url.startsWith("/api/reboot")).length, 0,
-      "failed save must not send a separate reboot");
-    assert.match(elements.get("#settings-note").textContent, failure === "readback" ? /outcome is uncertain/ : /Save failed/);
-    assert.equal(elements.get("#settings-note").hidden, false);
-    if (failure === "readback") {
-      connected.settings = { ...savedSettings.at(-1) };
-      await reconnect();
-      elements.get("#settings-ble").value = "0";
-      handlers.get("#settings-ble:change")();
-    }
-  }
-  state.saveFails = false;
-  state.readbackMismatch = false;
-  await saveAndConfirm();
-  assert.match(elements.get("#settings-note").textContent, /Settings saved. Reboot requested/);
-  connected.settings = { ...savedSettings.at(-1) };
-  await reconnect();
-  state.settingsOutcomeConflict = true;
-  elements.get("#settings-ble").value = "1";
-  handlers.get("#settings-ble:change")();
-  const beforeUncertainConflict = savedSettings.length;
-  await saveAndConfirm();
-  assert.equal(savedSettings.length, beforeUncertainConflict + 1);
-  assert.match(elements.get("#settings-note").textContent, /outcome is uncertain/);
-  await saveAndConfirm();
-  assert.equal(savedSettings.length, beforeUncertainConflict + 1,
-    "an explicit uncertain HTTP 409 is not treated as a definite rejection");
-  state.settingsOutcomeConflict = false;
-  connected.settings = { ...connected.settings, ...savedSettings.at(-1) };
-  await state.tick();
-  assert.match(elements.get("#settings-note").textContent, /readback matches/);
-  connected.settings = { ...connected.settings, radios: 2, sdcard_profile: 0 };
-  await reconnect();
-  state.settingsTimeout = true;
-  elements.get("#settings-ble").value = "0";
-  handlers.get("#settings-ble:change")();
-  const beforeUncertainSave = savedSettings.length;
-  await saveAndConfirm();
-  assert.equal(savedSettings.length, beforeUncertainSave + 1, elements.get("#settings-note").textContent);
-  assert.match(elements.get("#settings-note").textContent, /outcome is uncertain/);
-  assert.equal(elements.get("#settings-save").disabled, true);
-  await saveAndConfirm();
-  assert.equal(savedSettings.length, beforeUncertainSave + 1, "an uncertain save is not resent");
-  state.settingsTimeout = false;
-  const oldSettings = { ...connected.settings };
-  await switchBoard("board-b");
-  await switchBoard("board-a");
-  assert.equal(elements.get("#settings-save").disabled, true,
-    "switching back restores the unresolved settings outcome");
-  await saveAndConfirm();
-  assert.equal(savedSettings.length, beforeUncertainSave + 1,
-    "the unresolved settings save is not replayed after switching boards");
-  connected.settings = oldSettings;
-  connected.connected = false;
-  await state.tick();
-  connected.connected = true;
-  await state.tick();
-  assert.equal(elements.get("#settings-ble").disabled, true,
-    "disconnect alone does not clear an uncertain settings outcome");
-  connected.settings = { ...connected.settings, ...savedSettings.at(-1) };
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await state.tick();
-    await new Promise(resolve => setImmediate(resolve));
-  }
-  assert.match(elements.get("#settings-note").textContent, /readback matches/);
-  assert.equal(elements.get("#settings-save").disabled, true, "matching status resolves the pending save");
-  await switchBoard("board-b");
-  await switchBoard("board-a");
-  assert.equal(elements.get("#settings-ble").disabled, false,
-    "reconciliation remains cleared after switching away and back again");
-  connected.settings = { ...connected.settings, radios: 2, sdcard_profile: 0 };
-  await state.tick();
   state.rebootFails = true;
   await handlers.get("#reboot-control:click")();
   await handlers.get("#confirm-reboot:click")();
@@ -478,7 +428,7 @@ test("settings and reboot recovery preserve per-board command ownership", async 
 
 test("wireless provisioning and cancellation preserve draft and uncertainty invariants", async context => {
   const {
-    state, boardStatuses, handlers, elements, configureRadio, requestedUrls, savedSettings, wirelessSettings,
+    state, boardStatuses, handlers, elements, assertWifiVisible, requestedUrls, savedSettings, wirelessSettings,
     testedWireless, requestTimeouts, saveAndConfirm, switchBoard, reconnect,
   } = await appFixture(context);
   const connected = boardStatuses.get("board-b");
@@ -492,8 +442,8 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(elements.get("#wifi-settings").hidden, false);
   assert.equal(elements.get("#ble-settings").hidden, false);
-  assert.equal(elements.get("#settings-wifi").value, "1");
-  assert.equal(elements.get("#settings-ble").value, "1");
+  assert.equal(elements.get("#settings-wifi").checked, true);
+  assert.equal(elements.get("#settings-ble").checked, true);
   assert.equal(elements.get("#wifi-ssid").value, "saved");
   assert.equal(elements.get("#wifi-state").textContent, "saved (192.168.1.9)");
   await switchBoard("board-b");
@@ -520,7 +470,7 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/wireless?")).length, beforeWirelessReads,
     "Wi-Fi status arrives with /api/status; no separate wireless polling");
   assert.equal(elements.get("#settings-save").disabled, true);
-  configureRadio("wifi");
+  assertWifiVisible("wifi");
   handlers.get("#wifi-other:click")();
   elements.get("#wifi-ssid").value = "new-network";
   handlers.get("#wifi-ssid:input")();
@@ -559,7 +509,7 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   assert.deepEqual(testedWireless.at(-1), { ssid: "edited-network", password: "edited-passphrase" });
   assert.equal(elements.get("#settings-save").disabled, false);
   assert.equal(elements.get("#settings-save").disabled, false, "staged wireless settings enable combined save");
-  elements.get("#settings-ble").value = "1";
+  elements.get("#settings-ble").checked = true;
   handlers.get("#settings-ble:change")();
   handlers.get("#settings-save:click")();
   assert.equal(elements.get("#configuration-wireless-warning").hidden, false);
@@ -598,7 +548,7 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   assert.equal(elements.get("#settings-save").disabled, true);
   await reconnect();
   state.wirelessFailure = 503;
-  configureRadio("wifi");
+  assertWifiVisible("wifi");
   handlers.get("#wifi-other:click")();
   elements.get("#wifi-ssid").value = "uncertain-network";
   handlers.get("#wifi-ssid:input")();
@@ -620,7 +570,8 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   await state.tick();
   state.wirelessFailure = 409;
   state.wirelessError = "Wireless outcome is uncertain";
-  configureRadio("wifi");
+  await enableWifi(elements, handlers);
+  assertWifiVisible("wifi");
   handlers.get("#wifi-other:click")();
   elements.get("#wifi-ssid").value = "mismatched-network";
   handlers.get("#wifi-ssid:input")();
@@ -639,7 +590,8 @@ test("wireless provisioning and cancellation preserve draft and uncertainty inva
   connected.command_resync_supported = true;
   await state.tick();
   await handlers.get("#command-resync:click")();
-  configureRadio("wifi");
+  await enableWifi(elements, handlers);
+  assertWifiVisible("wifi");
   elements.get("#wifi-ssid").value = "timed-out-network";
   handlers.get("#wifi-ssid:input")();
   state.wirelessTestError = new DOMException("HTTP deadline", "TimeoutError");

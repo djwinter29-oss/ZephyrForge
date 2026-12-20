@@ -13,7 +13,7 @@ const state = overrides => ({
   draft: {},
   ssid: "",
   password: "",
-  bleKey: "",
+  bleKey: null,
   configurationConflict: false,
   foreignStage: false,
   awaitingPair: false,
@@ -66,12 +66,20 @@ test("tested-pair freshness and conflicts block serialization before credentials
   assert.match(wirelessSaveBlockReason({ ...valid, configurationConflict: true }), /changed on the board/);
 });
 
-test("Bluetooth switching does not stage or erase legacy keys", () => {
+test("Bluetooth key changes are explicit and confirmation identities exclude key material", () => {
   const baseline = state();
   const changed = state({ draft: { ble: false } });
-  assert.equal(wirelessCredentialActions(changed).ble, "preserve");
-  assert.equal(Object.hasOwn(wirelessSaveRequest(changed), "ble_key"), false);
-  assert.equal(wirelessSaveBlockReason(state({ status: { ssid: "saved", ble_enabled: false }, draft: { ble: true } })), null);
+  assert.equal(wirelessCredentialActions(changed).ble, "erase");
+  assert.equal(wirelessSaveRequest(changed).ble_key, "");
+  const enabled = state({ status: { ssid: "saved", ble_enabled: false }, draft: { ble: true } });
+  assert.match(wirelessSaveBlockReason(enabled), /Generate a Bluetooth key/);
+  const key = "a".repeat(64);
+  const replacement = { ...enabled, bleKey: key, keyRevision: 1 };
+  assert.equal(wirelessSaveBlockReason(replacement), null);
+  assert.equal(wirelessSaveRequest(replacement).ble_key, key);
+  assert.doesNotMatch(wirelessSaveIdentity(replacement), /a{64}/);
+  assert.notEqual(wirelessSaveIdentity(replacement), wirelessSaveIdentity({ ...replacement, keyRevision: 2 }));
+  assert.equal(Object.hasOwn(wirelessSaveRequest(baseline), "ble_key"), false);
   assert.equal(typeof wirelessSaveIdentity(baseline), "string");
   assert.equal(wirelessSelectedRadios(state({ draft: { wifi: false, ble: true } }), 3), 2);
 });

@@ -60,11 +60,6 @@ test("muted and error text colors meet normal-text contrast on dashboard surface
   }
 });
 
-test("hidden unsaved-change indicator remains visually hidden", () => {
-  const css = readFileSync(new URL("../../src/css/dashboard.css", import.meta.url), "utf8");
-  assert.match(css, /\.settings-dirty\[hidden\]\s*\{\s*display:\s*none\s*;/);
-});
-
 test("recovery guidance uses the footer text column and small-screen radio controls stay compact", () => {
   const css = readFileSync(new URL("../../src/css/dashboard.css", import.meta.url), "utf8");
   assert.match(css, /#recovery-help\s*\{\s*grid-column:\s*2/);

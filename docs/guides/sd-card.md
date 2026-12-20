@@ -44,6 +44,8 @@ See the [MSC compatibility contract](../reference/usb-hid.md#msc-command-rules).
 The eject confirmation is your assertion that the host has finished with the card; firmware cannot verify that
 every OS cache was flushed. There is no force-return action. Firmware and USB must never access the card together.
 Return the card before saving settings or rebooting; those actions are blocked while USB owns it or storage is busy.
+In Python/.NET, one button changes its label after ownership is confirmed and is disabled while storage status is
+stale or a handoff is in progress.
 
 If a command times out or the board disconnects unexpectedly, follow
 [dashboard recovery](dashboard-use.md#recover-after-a-timeout) instead of submitting it again.
@@ -57,6 +59,9 @@ It never runs automatically at boot or insertion.
 1. Choose **1-1024 MiB**; the dashboard defaults to **32 MiB**. Leave room for that size plus a 32 KiB chunk.
 2. Confirm the card-write warning and start the run.
 3. Wait for the terminal result. Admission only queues the work; filesystem preflight can still fail.
+
+The progress bar gives equal weight to writing and read/verify. The displayed rates are cumulative averages for
+each phase, updated from fresh device reports, not instantaneous speeds. Missing or stale measurements show `--`.
 
 The worker writes, reads, and verifies a temporary `SD:/EFTEST.BIN`, then removes it. An existing file with that name
 is never overwritten or removed. Settings, reboot, and USB handoff are blocked during the run, but management reads

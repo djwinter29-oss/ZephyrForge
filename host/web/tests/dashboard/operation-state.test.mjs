@@ -40,6 +40,12 @@ test("MSC controls require advertised support, initialized hardware, and settled
   assert.equal(operationState(owned).canReboot, false);
   for (const changes of [{ storage_stale: true }, { msc: { enabled: true, transition_pending: true } }])
     assert.equal(operationState({ ...owned, ...changes }).canReturnMsc, false);
+  for (const msc of [null, {}, { enabled: false }, { transition_pending: false },
+    { enabled: false, transition_pending: true }]) {
+    const projection = operationState({ ...supported, msc });
+    assert.equal(projection.canEnableMsc, false);
+    assert.equal(projection.canReturnMsc, false);
+  }
 });
 
 test("benchmark gates require capability and freshness, but cancel allows busy storage", () => {
@@ -108,7 +114,7 @@ test("one Save projection supplies eligibility and the same reason for all draft
     [{ storage_stale: true }, {}, /fresh storage status/],
     [{ msc: null }, {}, /fresh storage status/],
     [{ msc: { enabled: true } }, {}, /Safely eject/],
-    [{ msc: { transition_pending: true } }, {}, /storage to become idle/],
+    [{ msc: { transition_pending: true } }, {}, /storage handoff/],
     [{ wireless: null }, { radiosDirty: true }, /fresh wireless/],
     [{}, { wirelessBlockReason: "Retest credentials." }, /Retest credentials/],
     [{ wireless: { stale: true } }, { wirelessDirty: true }, /fresh wireless and storage/],
@@ -188,7 +194,7 @@ test("storage admission blocks reboot and save until USB ownership is returned",
     [{ storage_stale: true }, /Waiting for fresh storage status/],
     [{ msc: null }, /Waiting for fresh storage status/],
     [{ msc: { enabled: true } }, /Safely eject/],
-    [{ msc: { enabled: false, transition_pending: true } }, /storage to become idle/],
+    [{ msc: { enabled: false, transition_pending: true } }, /storage handoff/],
   ]) {
     const projection = operationState({ ...ready, ...changes });
     assert.match(projection.storageBlockReason, reason);

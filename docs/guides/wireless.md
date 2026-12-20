@@ -22,21 +22,24 @@ Use a locally built image configured for your regulatory region before enabling 
 
 ## Open radio settings
 
-On ESP32-S3, Pico W or Pico 2 W, connect over USB and use **Configure Board** under **Boot configuration** in
-Python/.NET or open **Board configuration** in Direct. Choose **Configure…** beside Wi-Fi to provision without
-writing flash.
+On ESP32-S3, Pico W or Pico 2 W, connect over USB and open **Boot configuration** in Python/.NET to access the
+Wi-Fi and Bluetooth settings together. Select a radio's checkbox to show its settings; clearing it hides the
+settings while retaining untested local drafts. Any required Wi-Fi cleanup or recovery remains available.
+In Direct, open **Board configuration** and choose **Configure…** beside Wi-Fi to provision without writing flash.
 
 ## Wi-Fi
 
 Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterprise networks are not supported.
 
-1. Select a scanned network or choose **Other network…** and enter the hidden SSID.
+1. In Python/.NET, select **Enable Wi-Fi**, enter the network name (SSID), or choose **Scan for networks** and
+   select a result. In Direct, choose **Other network…** to enter a network name.
 2. Enter a password if required, then choose **Test connection**.
 3. Use **Save&Reboot** after a successful test to persist the credentials.
 
-Testing does not write flash. Edits and successful tests have no time-based expiry. The dashboards require a
-successful test of the current pair before saving; changing either Wi-Fi field invalidates that test.
-Canceling reloads flash and discards all unsaved settings, not just Wi-Fi edits.
+Testing does not write flash. The dashboards require a successful test of the current pair before saving;
+changing either Wi-Fi field invalidates that test. In Python/.NET, **Clear Wi-Fi test** clears temporary credentials
+and local network edits; a staged Wi-Fi enable without saved credentials is also cleared. In Direct, canceling reloads
+flash and discards all unsaved settings, not just Wi-Fi edits.
 
 Manual tests and scans are available on Wi-Fi-capable boards even without boot-time credentials.
 Scanning pauses an in-progress saved-network join, which resumes afterward. A test needs an IPv4 address;
@@ -50,6 +53,10 @@ before starting another. If a scan times out without a completion result, reboot
 On ESP32-S3, Bluetooth exposes public device information when a saved Bluetooth credential enables it at boot.
 The credential does not authenticate these public services. The dashboards do not provide a BLE client;
 management remains USB-only.
+In Python/.NET, select **Enable Bluetooth** and generate a key if none is saved. Copy the generated key before
+saving: a saved key cannot be read back. Generating a replacement is optional and takes effect only after confirmation
+and save. Clearing **Enable Bluetooth** erases the saved key when the change is confirmed and saved; it cannot be
+recovered. Credentials are stored unencrypted in flash.
 See the [BLE specification](../reference/bluetooth-le.md) for the public services and the
 [security boundaries](../reference/security.md#management-links) before connecting.
 
