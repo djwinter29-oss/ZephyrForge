@@ -8,9 +8,11 @@ import test from "node:test";
 test("server dashboard keeps radio dialogs and confirmation controls without dropped features", () => {
   for (const path of ["../src/index.html"]) {
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
-    const section = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
+    const section = dashboard.split('aria-labelledby="identity-title"')[1].split("</section>")[0];
     const settings = dashboard.split('id="settings-dialog"')[1].split("</dialog>")[0];
-    assert.match(section, /<h2 id="settings-title">\s*<button[^>]*id="settings-open"[^>]*>\s*Boot configuration/);
+    assert.match(section, /<h2 id="identity-title">\s*<button[^>]*id="settings-open"[^>]*>Device information/);
+    assert.match(section, /id="settings-open"[^>]*aria-controls="settings-dialog"/);
+    assert.match(section, /aria-label="Hardware identity"[\s\S]*class="pin-map-disclosure"/);
     assert.doesNotMatch(section, /class="button"[^>]*id="settings-open"/);
     assert.doesNotMatch(section, /id="settings-save"|settings-controls/);
     assert.match(settings, /id="settings-save"/);

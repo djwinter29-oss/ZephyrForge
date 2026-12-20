@@ -37,7 +37,7 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory; Python/.NET also show reset cause |
-| Board configuration in Direct; **Boot configuration** dialog in Python/.NET | Next-boot radio switches; Direct also shows reset cause |
+| Board configuration in Direct; **Device information** in Python/.NET | Opens next-boot radio settings; Direct also shows reset cause |
 | Pin configuration | Management UART, storage, and card-detect allocation |
 | Live diagnostics | Uptime, core load, temperature, and wireless state; Direct also shows storage clock |
 | Storage | Card identity, capacity, filesystem, ownership, and available actions; Python/.NET also show bus speed |
@@ -66,8 +66,8 @@ Bluetooth diagnostics show its reported state; the advertised name is not report
 Controls follow the connected board's capabilities, transport, and fresh reports. An unavailable control does not
 become available merely because the physical board has that peripheral.
 
-- **Save settings:** **Save&Reboot** (inside the Python/.NET **Boot configuration** dialog) confirms changes, saves, and schedules a reboot. See
-  [radio settings and credential deletion](wireless.md#save-settings).
+- **Save settings:** In Python/.NET, open **Device information**, then use **Save&Reboot** to confirm changes, save,
+  and schedule a reboot. See [radio settings and credential deletion](wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
 - **Provision wireless:** follow [wireless setup](wireless.md).
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.

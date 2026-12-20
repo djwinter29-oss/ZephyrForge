@@ -86,6 +86,41 @@ def open_dashboard(page: Page, origin: str):
     return response
 
 
+def check_dashboard_layout(page: Page, origin: str, host_name: str) -> None:
+    """Keep configuration accessible from the identity heading and reboot beside diagnostics."""
+    for width in (320, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        open_dashboard(page, origin)
+        page.locator("#settings-dialog").evaluate("dialog => dialog.close()")
+        opener = page.get_by_role("button", name="Device information: open boot configuration")
+        expect(opener).to_be_enabled()
+        identity = page.locator('section[aria-labelledby="identity-title"]')
+        assert identity.locator(".identity + .pin-map-disclosure").count() == 1
+        layout = page.locator('section[aria-labelledby="runtime-title"] .section-heading').evaluate("""heading => {
+            const title = heading.querySelector('#runtime-title').getBoundingClientRect();
+            const reboot = heading.querySelector('#reboot-control').getBoundingClientRect();
+            return {titleRight: title.right, titleCenter: (title.top + title.bottom) / 2,
+                rebootLeft: reboot.left, rebootCenter: (reboot.top + reboot.bottom) / 2};
+        }""")
+        assert layout["titleRight"] <= layout["rebootLeft"] and abs(
+            layout["titleCenter"] - layout["rebootCenter"]) < 2, (width, layout)
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        opener.focus()
+        page.keyboard.press("Enter")
+        dialog = page.locator("#settings-dialog")
+        expect(dialog).to_be_visible()
+        assert dialog.evaluate("node => node.matches(':modal') && node.contains(document.activeElement)")
+        page.locator("#settings-close").click()
+        expect(dialog).to_be_hidden()
+        assert opener.evaluate("node => node === document.activeElement")
+        page.locator("#reboot-control").click()
+        expect(page.locator("#reboot-dialog")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#reboot-dialog")).to_be_hidden()
+        assert page.evaluate("window.sharedBrowserState.reboots") == 0
+    print(f"{host_name}: PASS identity configuration and diagnostic reboot layout")
+
+
 def check_wireless_dialogs(page: Page, origin: str, host_name: str) -> None:
     """Exercise scan focus, preserved drafts and key copying with native browser controls."""
     viewport = page.viewport_size
@@ -1140,6 +1175,7 @@ def main() -> None:
                             print(f"{label}: {'FAIL' if report['error'] else 'PASS'} {report['name']}"
                                   + (f": {report['error']}" if report["error"] else ""))
                         assert len(reports) == 15 and not any(report["error"] for report in reports) and not errors, errors
+                        check_dashboard_layout(page, origin, label)
                         check_wireless_dialogs(page, origin, label)
                         check_configuration_layout(page, origin, label)
                         check_native_drafts(page, origin, label)

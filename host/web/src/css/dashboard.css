@@ -121,7 +121,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.15fr) minmax(0, .8fr) minmax(0, .9fr) minmax(0, 1.65fr);
   gap: 1px;
-  margin: 8px 0 20px;
+  margin: 8px 0;
   padding: 1px;
   overflow: visible;
   background: var(--line);
@@ -192,6 +192,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .heading-link:not(:disabled):hover { border-bottom-width: 2px; }
 .heading-link:focus-visible { border-radius: 3px; outline: 3px solid var(--focus); outline-offset: 3px; }
 .heading-link:disabled { color: var(--ink); cursor: default; opacity: 1; }
+.settings-icon { display: inline-block; width: 16px; height: 16px; margin-left: 4px; vertical-align: -2px; }
 .sample-time { margin: 0; color: var(--muted); font: 12px var(--mono); font-variant-numeric: tabular-nums; }
 .runtime-grid {
   display: grid;
@@ -428,6 +429,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
   .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(4) { border-radius: 0; }
   .runtime[aria-labelledby="memory-title"] .runtime-grid > :nth-child(5) { border-radius: 0 0 0 7px; }
   .section-heading { align-items: start; flex-direction: column; gap: 8px; }
+  .runtime[aria-labelledby="runtime-title"] > .section-heading { align-items: center; flex-direction: row; }
   .actions { width: 100%; }
   .actions select { flex: 1 1 180px; width: 0; }
   .button { flex: 1; padding-inline: 9px; }

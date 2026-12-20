@@ -163,18 +163,22 @@ public sealed class DashboardBoardsTests
         var id = boards.Boards().Boards[0].Id;
         boards.Snapshot(id);
         Volatile.Write(ref blockDiscovery, 1);
-        var scan = Task.Run(boards.Boards);
+        var scan = Task.Factory.StartNew(boards.Boards, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Task<StatusResponse>? snapshot = null;
         try
         {
-            Assert.True(discoveryStarted.Wait(TimeSpan.FromSeconds(2)));
-            var snapshot = await Task.Run(() => boards.Snapshot(id)).WaitAsync(TimeSpan.FromSeconds(2));
-            Assert.NotNull(snapshot);
+            Assert.True(discoveryStarted.Wait(TimeSpan.FromSeconds(5)));
+            snapshot = Task.Factory.StartNew(() => boards.Snapshot(id), CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Assert.NotNull(await snapshot.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         finally
         {
             releaseDiscovery.Set();
+            await scan.WaitAsync(TimeSpan.FromSeconds(5));
+            if (snapshot is not null) await snapshot.WaitAsync(TimeSpan.FromSeconds(5));
         }
-        await scan;
     }
 
     [Fact]

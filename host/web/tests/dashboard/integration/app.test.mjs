@@ -268,7 +268,7 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(html, /id="mcu"|Microcontroller/);
   assert.match(html, />Save&amp;Reboot<\/button>/);
   assert.match(html, />Reboot Board<\/button>/);
-  assert.match(html, /id="settings-title">\s*<button[^>]*id="settings-open"[^>]*>\s*Boot configuration/);
+  assert.match(html, /id="identity-title">\s*<button[^>]*id="settings-open"[^>]*>Device information/);
   assert.doesNotMatch(html, /Board configuration/);
   assert.doesNotMatch(html, /BOOT CONFIGURATION/);
   assert.doesNotMatch(html, /class="eyebrow"/);

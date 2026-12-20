@@ -22,7 +22,7 @@ Use a locally built image configured for your regulatory region before enabling 
 
 ## Open radio settings
 
-On ESP32-S3, Pico W or Pico 2 W, connect over USB and open **Boot configuration** in Python/.NET to access the
+On ESP32-S3, Pico W or Pico 2 W, connect over USB and select **Device information** in Python/.NET to access the
 Wi-Fi and Bluetooth settings together. Select a radio's checkbox to show its settings; clearing it hides the
 settings while retaining untested local drafts. Any required Wi-Fi cleanup or recovery remains available.
 In Direct, open **Board configuration** and choose **Configure…** beside Wi-Fi to provision without writing flash.
