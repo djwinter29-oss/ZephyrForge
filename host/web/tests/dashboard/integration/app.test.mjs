@@ -269,7 +269,7 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(html, /id="mcu"|Microcontroller/);
   assert.match(html, />Save&amp;Reboot<\/button>/);
   assert.match(html, />Reboot Board<\/button>/);
-  assert.match(html, /id="settings-title">Boot configuration<\/h2>/);
+  assert.match(html, /id="settings-title">\s*<button[^>]*id="settings-open"[^>]*>\s*Boot configuration/);
   assert.doesNotMatch(html, /Board configuration/);
   assert.doesNotMatch(html, /BOOT CONFIGURATION/);
   assert.doesNotMatch(html, /class="eyebrow"/);
@@ -281,6 +281,8 @@ test("storage telemetry, pin rows, and dashboard layout preserve presentation", 
   assert.doesNotMatch(html, /id="cpu-usage-core1"|id="cdc-state"|id="msc-control"|id="self-test/);
   assert.doesNotMatch(html, /\bPico\b|>PF</);
   const storage = html.split('aria-labelledby="memory-title"')[1].split("</section>")[0];
+  assert.match(storage, /id="storage-open"[^>]*aria-controls="benchmark-dialog"/);
+  assert.match(html, /<dialog[^>]*id="benchmark-dialog"/);
   assert.deepEqual([...storage.matchAll(/<dt>([^<]+)<\/dt>/g)].map(match => match[1]),
     ["Memory state", "Capacity", "Filesystem", "Manufacturer", "Product", "Serial"]);
   assert.doesNotMatch(html, /id="memory-mode"/);

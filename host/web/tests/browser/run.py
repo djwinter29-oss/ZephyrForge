@@ -110,9 +110,9 @@ def check_native_drafts(page: Page, origin: str, host_name: str) -> None:
                 configure = page.locator("#wifi-configure")
                 configure.focus()
                 configure.click()
-                assert page.locator("#wifi-dialog").evaluate("(dialog) => dialog.open")
-                page.keyboard.press("Escape")
-                page.wait_for_function("!document.querySelector('#wifi-dialog').open")
+                assert page.locator("#wifi-panel").is_visible()
+                page.locator("#wifi-cancel").click()
+                expect(page.locator("#wifi-panel")).not_to_be_visible()
                 assert configure.evaluate("(button) => button === document.activeElement")
             assert page.locator(f"#settings-{radio}").input_value() == value
             assert page.locator("#settings-save").is_disabled(), "Configure manufactured an edit"
@@ -175,7 +175,7 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
         page.locator("#wifi-configure").click()
         page.locator("#wifi-ssid").fill("temporary-network")
         page.locator("#wifi-connect").click()
-        page.wait_for_function("!document.querySelector('#wifi-dialog').open")
+        expect(page.locator("#wifi-panel")).not_to_be_visible()
         if conflicting:
             page.select_option("#settings-ble", "1")
             page.evaluate("""() => {
@@ -191,12 +191,12 @@ def check_native_transitions(page: Page, origin: str, host_name: str) -> None:
             page.locator("#wifi-configure").click()
             page.locator("#wifi-cancel").click()
         page.wait_for_function("document.querySelector('#wifi-cancel').textContent === 'Retry clearing test'")
-        assert page.locator("#wifi-dialog").evaluate("(dialog) => dialog.open")
+        assert page.locator("#wifi-panel").is_visible()
         assert page.locator("#settings-save").is_disabled()
         if conflicting:
             assert page.locator("#settings-ble").input_value() == "1", "failed cleanup lost the radio draft"
         page.locator("#wifi-cancel").click()
-        page.wait_for_function("!document.querySelector('#wifi-dialog').open")
+        expect(page.locator("#wifi-panel")).not_to_be_visible()
         if conflicting:
             page.locator("#wireless-discard").click()
             page.wait_for_function("document.querySelector('#wireless-discard').hidden")
@@ -571,7 +571,7 @@ def check_active_wifi_progress(page: Page, origin: str, host_name: str) -> None:
     assert page.locator("#wifi-progress").get_attribute("aria-live") == "off"
     expect(page.locator("#wifi-readiness")).to_be_hidden()
     page.evaluate("window.resumeWirelessTest()")
-    expect(page.locator("#wifi-dialog")).not_to_be_visible()
+    expect(page.locator("#wifi-panel")).not_to_be_visible()
     print(f"{host_name}: PASS active Wi-Fi progress does not repeatedly announce")
 
 
@@ -658,7 +658,7 @@ def check_hidden_display_and_responsive_confirmation(page: Page, origin: str, ho
     page.locator("#wifi-ssid").fill("review-network")
     page.locator("#wifi-password").fill("review-passphrase")
     page.locator("#wifi-connect").click()
-    expect(page.locator("#wifi-dialog")).not_to_be_visible()
+    expect(page.locator("#wifi-panel")).not_to_be_visible()
     page.locator("#settings-save").click()
     description = confirmation_description(page)
     assert "review-network" in description and "not encrypted" in description, description

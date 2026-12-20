@@ -11,6 +11,7 @@ function formFixture(context, overrides = {}) {
   const previous = globalThis.document;
   const fixture = domFixture();
   const el = id => fixture.el(`#${id}`);
+  el("wifi-panel").hidden = true;
   el("settings-wifi").value = "1";
   el("settings-ble").value = "0";
   globalThis.document = fixture.document;
@@ -50,11 +51,11 @@ test("Configure opens radio dialogs without changing saved or drafted radio choi
   for (const [radio, saved, drafted] of [["wifi", "1", "0"]]) {
     const select = el(`settings-${radio}`);
     await el(`${radio}-configure`).fire("click");
-    assert.equal(el(`${radio}-dialog`).open, true);
+    assert.equal(el("wifi-panel").hidden, false);
     assert.equal(select.value, saved);
     assert.equal(form.dirty(), false);
     assert.equal(changes, 0);
-    el(`${radio}-dialog`).close();
+    el("wifi-panel").hidden = true;
     select.value = drafted;
     await select.fire("change");
     const request = form.request();
@@ -80,7 +81,7 @@ test("Configure respects readiness and disabled radio controls while restoring t
       const select = el(`settings-${radio}`);
       el(`${radio}-configure`).disabled = gate === "disabled";
       await el(`${radio}-configure`).fire("click");
-      assert.equal(el(`${radio}-dialog`).open, false);
+      assert.equal(el("wifi-panel").hidden, true);
       assert.equal(select.value, radio === "wifi" ? "1" : "0");
       assert.equal(form.dirty(), false);
     }
@@ -94,7 +95,7 @@ test("open Wi-Fi dialog reports readiness failures without replacing its current
     readinessMessage: () => ready ? null : "Board status unavailable; Wi-Fi tests are disabled.",
   });
   await el("wifi-configure").fire("click");
-  assert.equal(el("wifi-dialog").open, true);
+  assert.equal(el("wifi-panel").hidden, false);
   el("wifi-status").textContent = "Scanning for nearby networks…";
   ready = false;
   form.update();
@@ -187,7 +188,7 @@ test("failed conflict cleanup preserves drafts and requires explicit retry befor
       assert.equal(form.conflicted(), true);
       assert.equal(await form.discardEdits(), false);
       assert.equal(form.conflicted(), true);
-      assert.equal(el("wifi-dialog").open, true);
+      assert.equal(el("wifi-panel").hidden, false);
       assert.throws(() => form.request(), /configuration changed/);
       refusing = false;
       if (uncertain) {
@@ -293,14 +294,14 @@ test("reset fences wireless continuations, including errors", async context => {
         form.reset();
         form.initialize({ ssid: "saved", tcp_cli_enabled: false });
         el("wifi-status").textContent = "Current board";
-        el("wifi-dialog").showModal();
+        el("wifi-panel").hidden = false;
         if (succeeds) pending.resolve(operation === "scan" ? [{ ssid: "old", ssid_hex: "6f6c64" }]
           : { ipv4: "192.0.2.1", remaining_seconds: 600, test_generation: 1, test_id: "a".repeat(32) });
         else pending.reject(new Error("old board error"));
         await work;
         assert.equal(el("wifi-status").textContent, "Current board");
         assert.equal(el("wifi-networks").children.length, 0);
-        assert.equal(el("wifi-dialog").open, true);
+        assert.equal(el("wifi-panel").hidden, false);
         assert.equal(form.operationBusy(), false);
         assert.equal(form.saveBlockReason(), null);
       });
@@ -728,11 +729,11 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
     el("wifi-ssid").value = "tested-network";
     el("wifi-ssid").handlers.input();
     await el("wifi-connect").handlers.click();
-    el("wifi-dialog").showModal();
+    el("wifi-panel").hidden = false;
     await el("wifi-cancel").handlers.click();
 
     assert.equal(cancelCalls, 1);
-    assert.equal(el("wifi-dialog").open, true, "keep the dialog open when cleanup fails");
+    assert.equal(el("wifi-panel").hidden, false, "keep the panel open when cleanup fails");
     assert.equal(el("wifi-cancel").textContent, "Retry clearing test");
     assert.match(el("wifi-status").textContent, /device is busy/);
     assert.match(el("wireless-summary").textContent, /Open Wi-Fi settings to retry/);
@@ -744,7 +745,7 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
     cancelFailure = "";
     await el("wifi-cancel").handlers.click();
     assert.equal(cancelCalls, 2);
-    assert.equal(el("wifi-dialog").open, false);
+    assert.equal(el("wifi-panel").hidden, true);
     assert.equal(form.saveBlockReason(), null);
     assert.equal(Object.hasOwn(form.request(), "use_tested_wifi"), false);
     assert.equal(el("wireless-summary").hidden, true);
@@ -753,21 +754,21 @@ test("failed temporary Wi-Fi cancellation retains the stage and permits a safe r
     el("wifi-ssid").value = "failed-network";
     el("wifi-ssid").handlers.input();
     await el("wifi-connect").handlers.click();
-    el("wifi-dialog").showModal();
+    el("wifi-panel").hidden = false;
     await el("wifi-cancel").handlers.click();
     assert.equal(cancelCalls, 3, "failed tests still leave candidates that require explicit discard");
-    assert.equal(el("wifi-dialog").open, false);
+    assert.equal(el("wifi-panel").hidden, true);
 
     testFailure = false;
     el("wifi-ssid").value = "second-network";
     el("wifi-ssid").handlers.input();
     await el("wifi-connect").handlers.click();
-    el("wifi-dialog").showModal();
+    el("wifi-panel").hidden = false;
     cancelFailure = "timeout";
     await el("wifi-cancel").handlers.click();
     assert.equal(form.operationBusy(), true, "unknown cleanup outcomes keep board operations locked");
     assert.match(el("wireless-summary").textContent, /Use Re-sync.*reconnect the board and reload the dashboard/);
-    assert.equal(el("wifi-dialog").open, true);
+    assert.equal(el("wifi-panel").hidden, false);
     form.reset();
   } finally {
     globalThis.document = previous;

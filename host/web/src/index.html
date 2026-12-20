@@ -93,11 +93,11 @@ Copyright (c) 2026 Ji Dong
     <section class="runtime" aria-labelledby="settings-title">
       <div class="section-heading">
         <div>
-          <h2 id="settings-title">Boot configuration</h2>
+          <h2 id="settings-title"><button class="heading-link" id="settings-open" type="button" disabled>
+              Boot configuration</button></h2>
           <p class="settings-dirty" id="settings-dirty-indicator" hidden>Unsaved changes</p>
         </div>
         <div class="settings-actions">
-          <button class="button" id="settings-open" type="button" disabled>Configure Board</button>
           <button class="button button-secondary" id="reboot-control" type="button"
             aria-describedby="reboot-help" disabled>
             Reboot Board</button>
@@ -146,7 +146,8 @@ Copyright (c) 2026 Ji Dong
     <section class="runtime" aria-labelledby="memory-title" hidden>
       <div class="section-heading">
         <div>
-          <h2 id="memory-title">Storage</h2>
+          <h2 id="memory-title"><button class="heading-link" id="storage-open" type="button"
+              aria-haspopup="dialog" aria-controls="benchmark-dialog" disabled>Storage</button></h2>
         </div>
         <div class="settings-actions" id="msc-controls" hidden>
           <button class="button" id="msc-enable" type="button" aria-describedby="msc-help" disabled>
@@ -167,7 +168,8 @@ Copyright (c) 2026 Ji Dong
       </dl>
     </section>
 
-    <section class="runtime" id="benchmark-controls" aria-labelledby="benchmark-title" hidden>
+    <dialog class="confirmation-dialog settings-dialog" id="benchmark-dialog"
+      aria-labelledby="benchmark-title">
       <h2 id="benchmark-title">Storage benchmark</h2>
       <div class="settings-actions">
         <label for="benchmark-size">Size (MiB)</label>
@@ -185,7 +187,10 @@ Copyright (c) 2026 Ji Dong
         <div><dt>Read/verify throughput</dt><dd id="benchmark-read">--</dd></div>
         <div><dt>Result</dt><dd id="benchmark-result" role="status">--</dd></div>
       </dl>
-    </section>
+      <div class="dialog-actions">
+        <button class="button button-cancel" id="benchmark-close" type="button" autofocus>Close</button>
+      </div>
+    </dialog>
 
     <dialog class="confirmation-dialog" id="msc-dialog" aria-labelledby="msc-dialog-title"
       aria-describedby="msc-warning">
@@ -224,6 +229,30 @@ Copyright (c) 2026 Ji Dong
       <button class="button button-secondary" id="wireless-discard" type="button" hidden disabled>
         Discard wireless edits and reload
       </button>
+      <section class="wireless-panel" id="wifi-panel" aria-labelledby="wifi-panel-title" hidden>
+        <h3 id="wifi-panel-title">Connect to Wi-Fi</h3>
+        <p>Scan for nearby networks or enter a network name. A connection test does not save credentials to flash.</p>
+        <p class="configuration-warning" id="wifi-readiness" role="status" aria-live="polite" hidden></p>
+        <button class="button button-secondary" id="wifi-scan" type="button" aria-describedby="wifi-status">
+          Scan for networks</button>
+        <p id="wifi-status" role="status" aria-live="polite"></p>
+        <p class="wireless-progress" id="wifi-progress" aria-live="off" hidden></p>
+        <div id="wifi-networks" class="wifi-networks" role="group" aria-label="Available Wi-Fi networks"></div>
+        <button class="button button-secondary" id="wifi-other" type="button" aria-describedby="wifi-status">
+          Other network…</button>
+        <label id="wifi-manual-label" hidden>Network name (SSID)
+          <input id="wifi-ssid" maxlength="32" autocomplete="off"></label>
+        <label id="wifi-password-label">Password (leave blank for an open network)
+          <input id="wifi-password" type="password" maxlength="63" autocomplete="new-password"></label>
+        <div class="dialog-actions">
+          <button class="button" id="wifi-connect" type="button" aria-describedby="wifi-status">
+            Test connection</button>
+          <button class="button button-secondary" id="wifi-resync" type="button"
+            aria-describedby="recovery-help" hidden>Re-sync</button>
+          <button class="button button-secondary" id="wifi-cancel" type="button"
+            aria-describedby="wifi-status">Cancel</button>
+        </div>
+      </section>
       <p class="control-help" id="settings-save-help"></p>
       <div class="dialog-actions">
         <button class="button button-cancel" id="settings-close" type="button" autofocus>Close</button>
@@ -298,29 +327,6 @@ Copyright (c) 2026 Ji Dong
     <div class="dialog-actions">
       <button class="button button-cancel" id="cancel-board-switch" type="button" autofocus>Keep editing</button>
       <button class="button button-danger" id="confirm-board-switch" type="button">Discard and switch</button>
-    </div>
-  </dialog>
-  <dialog class="confirmation-dialog wireless-dialog" id="wifi-dialog"
-    aria-labelledby="wifi-dialog-title" aria-describedby="wifi-readiness">
-    <h2 id="wifi-dialog-title">Connect to Wi-Fi</h2>
-    <p>Scan for nearby networks or enter a network name. A connection test does not save credentials to flash.</p>
-    <p class="configuration-warning" id="wifi-readiness" role="status" aria-live="polite" hidden></p>
-    <button class="button button-secondary" id="wifi-scan" type="button" aria-describedby="wifi-status">
-      Scan for networks</button>
-    <p id="wifi-status" role="status" aria-live="polite"></p>
-    <p class="wireless-progress" id="wifi-progress" aria-live="off" hidden></p>
-    <div id="wifi-networks" class="wifi-networks" role="group" aria-label="Available Wi-Fi networks"></div>
-    <button class="button button-secondary" id="wifi-other" type="button" aria-describedby="wifi-status">
-      Other network…</button>
-    <label id="wifi-manual-label" hidden>Network name (SSID)
-      <input id="wifi-ssid" maxlength="32" autocomplete="off"></label>
-    <label id="wifi-password-label">Password (leave blank for an open network)
-      <input id="wifi-password" type="password" maxlength="63" autocomplete="new-password"></label>
-    <div class="dialog-actions">
-      <button class="button" id="wifi-connect" type="button" aria-describedby="wifi-status">Test connection</button>
-      <button class="button button-secondary" id="wifi-resync" type="button"
-        aria-describedby="recovery-help" hidden>Re-sync</button>
-      <button class="button button-secondary" id="wifi-cancel" type="button" aria-describedby="wifi-status">Cancel</button>
     </div>
   </dialog>
 </body>

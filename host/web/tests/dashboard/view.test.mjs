@@ -96,9 +96,10 @@ test("presentation uses the supplied operation projection consistently without r
 test("unsupported hidden controls do not leave their blocker guidance visible", () => withDocument(el => {
   const state = snapshot();
   renderServerStatus(state);
-  for (const id of ["#led-control", "#msc-controls", "#benchmark-controls",
+  for (const id of ["#led-control", "#msc-controls",
     "#led-help", "#msc-help", "#benchmark-help"])
     assert.equal(el(id).hidden, true, `${id} should be hidden when its feature is unsupported`);
+  assert.equal(el("#storage-open").disabled, true, "storage should not open an unavailable benchmark");
 }));
 
 test("missing-card guidance uses reported board wiring, not a fixed GPIO", () => withDocument(el => {

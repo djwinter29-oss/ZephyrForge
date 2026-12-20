@@ -78,7 +78,13 @@ export function bindWirelessForm({
   const select = id => /** @type {HTMLSelectElement} */ (el(id));
   /** @param {string} id */
   const button = id => /** @type {HTMLButtonElement} */ (el(id));
-  const wifiDialog = /** @type {HTMLDialogElement} */ (el("wifi-dialog"));
+  const wifiPanel = el("wifi-panel");
+  const wifiPanelOpen = () => !wifiPanel.hidden;
+  const showWifiPanel = () => { wifiPanel.hidden = false; };
+  const hideWifiPanel = () => {
+    wifiPanel.hidden = true;
+    button("wifi-configure").focus();
+  };
   // Reset advances the form lifetime; late test and cleanup continuations must not publish into it.
   let generation = 0;
   /** @type {WirelessConfiguration | null} */
@@ -186,7 +192,7 @@ export function bindWirelessForm({
         : !ready() ? readinessMessage() ?? "" : "") : "";
     setStatus("wireless-summary", summaryMessage);
     el("wireless-summary").hidden = !el("wireless-summary").textContent;
-    const readiness = wifiDialog.open && !ready()
+    const readiness = wifiPanelOpen() && !ready()
       ? readinessMessage() ?? "" : "";
     setStatus("wifi-readiness", readiness);
     el("wifi-readiness").hidden = !readiness;
@@ -298,7 +304,7 @@ export function bindWirelessForm({
         ? "Use Re-sync before retrying; if unavailable, reconnect the board and reload the dashboard."
         : "Retry clearing before continuing."}`
       : "Choose a network and test the connection. Save requires a successful, unexpired test; Cancel clears temporary credentials.");
-    wifiDialog.showModal();
+    showWifiPanel();
   };
   button("wifi-configure").addEventListener("click", () => {
     if (!button("wifi-configure").disabled && supported() && ready() && !busy && !wifiCanceling) openWifi();
@@ -439,20 +445,14 @@ export function bindWirelessForm({
         busy = false;
         refresh();
         changed();
-        if (tested) wifiDialog.close();
+        if (tested) hideWifiPanel();
       }
     }
   });
   button("wifi-cancel").addEventListener("click", async () => {
     if (busy || wifiCanceling) return;
     const current = generation;
-    if (await discardWifi() && current === generation) wifiDialog.close();
-  });
-  wifiDialog.addEventListener("cancel", event => {
-    event.preventDefault();
-    if (busy) return;
-    const current = generation;
-    void discardWifi().then(cleared => { if (cleared && current === generation) wifiDialog.close(); });
+    if (await discardWifi() && current === generation) hideWifiPanel();
   });
   const reset = () => {
     generation++;
@@ -477,7 +477,7 @@ export function bindWirelessForm({
     clearWifiInputs();
     input("wifi-ssid").value = ssid = "";
     el("wifi-networks").replaceChildren();
-    if (wifiDialog.open) wifiDialog.close();
+    if (wifiPanelOpen()) hideWifiPanel();
   };
 
   return {

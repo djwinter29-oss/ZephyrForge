@@ -161,7 +161,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
     ? operations.mscReturnBlockReason ?? "" : operations.mscEnableBlockReason ?? "";
   updateText(mscHelp, mscReason);
   mscHelp.hidden = !operations.mscSupported || !mscReason;
-  element("#benchmark-controls").hidden = !operations.benchmarkSupported || !cardDetected;
+  button("#storage-open").disabled = !operations.benchmarkSupported || !cardDetected;
   button("#benchmark-start").disabled = !operations.canStartBenchmark;
   button("#benchmark-cancel").disabled = !operations.canCancelBenchmark;
   const benchmark = snapshot.self_test_stale ? null : snapshot.self_test;
@@ -170,7 +170,7 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
   const benchmarkReason = operations.canStartBenchmark
     ? operations.benchmarkCancelBlockReason ?? "" : operations.benchmarkStartBlockReason ?? "";
   updateText(benchmarkHelp, benchmarkReason);
-  benchmarkHelp.hidden = element("#benchmark-controls").hidden || !benchmarkReason;
+  benchmarkHelp.hidden = !operations.benchmarkSupported || !benchmarkReason;
   /** @type {HTMLInputElement} */ (element("#benchmark-size")).disabled = !operations.canStartBenchmark;
   const rate = (/** @type {number | null | undefined} */ value) =>
     value == null ? "--" : `${(value / 1024 ** 2).toFixed(2)} MiB/s`;

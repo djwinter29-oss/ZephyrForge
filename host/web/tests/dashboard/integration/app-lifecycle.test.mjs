@@ -662,7 +662,7 @@ test("invalid status cannot discard drafts or settle unknown reboot delivery", a
       state.responses.set("/api/status", () => reply(invalid));
       await state.tick();
       assert.equal(elements.get("#wifi-ssid").value, "draft");
-      assert.equal(elements.get("#wifi-dialog").open, true);
+      assert.equal(elements.get("#wifi-panel").hidden, false);
       assert.match(elements.get("#status-message").textContent, /Status unavailable: Invalid status/);
       assert.equal(elements.get("#reboot-control").disabled, true);
       state.responses.delete("/api/status");
@@ -970,7 +970,7 @@ test("clean-host Re-sync releases a lost cancellation for explicit retry, withou
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/wireless/cancel?")).length, 1);
   state.responses.set("/api/wireless/cancel", () => reply({ cancelled: true }));
   await handlers.get("#wifi-cancel:click")();
-  assert.equal(elements.get("#wifi-dialog").open, false);
+  assert.equal(elements.get("#wifi-panel").hidden, true);
   assert.equal(elements.get("#wireless-summary").hidden, true);
   assert.equal(elements.get("#reboot-control").disabled, false);
   assert.equal(requestedUrls.filter(url => url.startsWith("/api/wireless/cancel?")).length, 2);

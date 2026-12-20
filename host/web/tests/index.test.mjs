@@ -10,7 +10,8 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     const dashboard = readFileSync(new URL(path, import.meta.url), "utf8");
     const section = dashboard.split('aria-labelledby="settings-title"')[1].split("</section>")[0];
     const settings = dashboard.split('id="settings-dialog"')[1].split("</dialog>")[0];
-    assert.match(section, /id="settings-open"[^>]*>Configure Board/);
+    assert.match(section, /<h2 id="settings-title">\s*<button[^>]*id="settings-open"[^>]*>\s*Boot configuration/);
+    assert.doesNotMatch(section, /class="button"[^>]*id="settings-open"/);
     assert.doesNotMatch(section, /id="settings-save"|settings-controls/);
     assert.match(settings, /id="settings-save"/);
     const footer = dashboard.split('<footer class="status-line"')[1].split("</footer>")[0];
@@ -29,7 +30,8 @@ test("server dashboard keeps radio dialogs and confirmation controls without dro
     assert.doesNotMatch(board, /type="checkbox"/);
     assert.doesNotMatch(settings, /id="wifi-ssid"|id="wifi-password"|id="ble-secret"/);
     assert.match(settings, /id="wireless-discard"[^>]*hidden disabled/);
-    assert.match(dashboard, /<dialog[^>]*id="wifi-dialog"/);
+    assert.match(dashboard, /id="wifi-panel"[^>]*hidden/);
+    assert.doesNotMatch(dashboard, /<dialog[^>]*id="wifi-(dialog|panel)"/);
     assert.match(dashboard, /id="wifi-resync"[^>]*hidden>Re-sync<\/button>/);
     assert.doesNotMatch(dashboard, /<dialog[^>]*id="ble-dialog"/);
     assert.match(dashboard, /id="wifi-networks"[^>]*role="group"/);
