@@ -394,6 +394,15 @@ def check_diagnostic_rows(page: Page, origin: str, host_name: str) -> None:
     """Each visible diagnostics row fills its container, including partial rows and hidden radios."""
     open_dashboard(page, origin)
     expect(page.locator("#connection-label")).to_have_text("Connected")
+    page.evaluate("""() => {
+        const board = window.sharedBrowserState.connected;
+        board.hardware.serial_number = '50787D173E8C0000';
+        Object.assign(board.wireless, {ble_enabled: true, ble_state: 'advertising'});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(page.locator("#ble-state")).to_have_text("Advertising")
+    expect(page.locator("#ble-default-name")).to_have_text("Default: ZF-73E8C (unverified)")
+    expect(page.locator("#ble-default-name")).to_be_visible()
     viewport = page.viewport_size
     for width in (1440, 1280, 960, 720, 320):
         page.set_viewport_size({"width": width, "height": 900})

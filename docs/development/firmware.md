@@ -76,6 +76,7 @@ The suites cover control admission and results, report layouts, storage ownershi
 credential staging, settings records, board facts, Wi-Fi policy, and SDIO encoding. They compile
 production portable modules as C11 with warnings treated as errors. Flash and media operations use test doubles;
 the tests do not mount, format, or write a real card.
+Portable suites using fake flash disable the simulator, so they do not create a flash backing file.
 
 ### Storage feature gates
 
@@ -127,6 +128,8 @@ build/native-usb-msc/zephyr/zephyr.exe
 The runtime suite exercises current CPU-clock reporting when the clock driver is unavailable, real application
 synchronization, asynchronous settings with simulated flash, storage ownership with controlled media,
 recursive-lock timing, and the production SD stack's no-write-replay policy.
+Keep `--flash_in_ram` when running flash-backed native tests directly; otherwise Zephyr creates `flash.bin` in
+the current directory.
 USB tests exercise publication, descriptors, Feature callbacks and delayed completion with controlled stack boundaries.
 BLE tests exercise public services, advertising and connection handling; they require no radio adapter.
 The filesystem suite runs the actual benchmark engine and FatFs adapter on a RAM disk, including short I/O and cleanup

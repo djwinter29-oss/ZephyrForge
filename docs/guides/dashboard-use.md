@@ -59,7 +59,8 @@ shows the age of the last successful status fetch.
 
 The storage clock is the value reported by firmware, not a throughput measurement. The SD profile stays Standard;
 select SDMMC, SPI, or no storage when [building the image](../development/firmware-build.md).
-Bluetooth diagnostics show its reported state; the advertised name is not reported over USB.
+Bluetooth diagnostics show its reported state. For an advertising ESP32-S3, Python/.NET also show the expected default
+name derived from its serial; the actual advertised name is not reported over USB and may differ.
 
 ## Make changes
 

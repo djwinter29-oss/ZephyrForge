@@ -160,6 +160,27 @@ test("server dashboard shows live Wi-Fi and Bluetooth state without treating una
   }
 }));
 
+test("Bluetooth diagnostics show only an explicitly unverified ESP32-S3 default name", () => withDocument(el => {
+  const state = { ...snapshot(), hardware: { ...snapshot().hardware, serial_number: "50787D173E8C0000" },
+    wireless: { ble_enabled: true, ble_state: "advertising" } };
+  renderServerStatus(state);
+  assert.equal(el("#ble-state").textContent, "Advertising");
+  assert.equal(el("#ble-default-name").hidden, false);
+  assert.equal(el("#ble-default-name").textContent, "Default: ZF-73E8C (unverified)");
+  for (const change of [
+    { connected: false }, { wireless_error: "Unavailable" },
+    { wireless: { ble_enabled: false, ble_state: "advertising" } },
+    { wireless: { ble_enabled: true, ble_state: "connected" } },
+    { hardware: { ...state.hardware, serial_number: "50787D173E8C0001" } },
+    { hardware: { ...state.hardware, serial_number: "invalid" } },
+    { hardware: { ...state.hardware, board_model: 3 } },
+  ]) {
+    renderServerStatus({ ...state, ...change });
+    assert.equal(el("#ble-default-name").hidden, true);
+    assert.equal(el("#ble-default-name").textContent, "");
+  }
+}));
+
 test("server dashboard retains storage visibility through stale reports without claiming readiness", () =>
   withDocument(el => {
     for (const render of [renderServerStatus]) {

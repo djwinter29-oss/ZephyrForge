@@ -26,7 +26,7 @@ import {
  * Bluetooth as its reported state. Either shows Disabled when switched off or unconfigured.
  * @param {{wireless?: WirelessStatus | null, connected?: boolean, wireless_error?: string | null,
  * wireless_cleanup_required?: boolean, hardware?: {capabilities?: number,
- * serial_number?: string} | null}} snapshot
+ * serial_number?: string, board_model?: string | number} | null}} snapshot
  */
 export function renderWirelessStatus(snapshot) {
   const wireless = snapshot.wireless;
@@ -49,6 +49,15 @@ export function renderWirelessStatus(snapshot) {
     return wireless.ble_state === "connected" ? "Connected"
       : wireless.ble_state === "advertising" ? "Advertising" : "Off";
   });
+  const serial = snapshot.hardware?.serial_number;
+  const model = snapshot.hardware?.board_model;
+  const defaultName = /** @type {HTMLElement} */ (document.querySelector("#ble-default-name"));
+  const showDefaultName = !unavailable && wireless?.ble_enabled && wireless.ble_state === "advertising"
+    && (model === 1 || model === "ESP32-S3-DevKitC-1")
+    && typeof serial === "string" && /^[0-9a-f]{12}0000$/i.test(serial);
+  defaultName.hidden = !showDefaultName;
+  const expectedName = showDefaultName ? `Default: ZF-${serial.slice(7, 12).toUpperCase()} (unverified)` : "";
+  if (defaultName.textContent !== expectedName) defaultName.textContent = expectedName;
 }
 
 /** Bind staged Wi-Fi/Bluetooth edits to one boot configuration save.

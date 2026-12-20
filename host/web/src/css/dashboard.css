@@ -216,6 +216,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .runtime[aria-labelledby="runtime-title"] .runtime-summary { display: flex; flex-wrap: wrap; }
 .runtime-summary > div { flex: 1 1 calc((100% - 4px) / 5); }
 #wifi-diagnostics[hidden], #ble-diagnostics[hidden] { display: none; }
+#ble-default-name { color: var(--muted); font: 11px/1.35 var(--sans); overflow-wrap: anywhere; }
 .settings-dialog .settings-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-dialog .settings-controls:has(> #wifi-settings:not([hidden])) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .runtime[aria-labelledby="memory-title"] .runtime-grid {
