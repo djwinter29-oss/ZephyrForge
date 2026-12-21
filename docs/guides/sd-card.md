@@ -15,7 +15,7 @@ application integration, see the [SD storage reference](../reference/sd-storage.
 - Keep the card and power connected during I/O. Physical removal or power loss can corrupt the volume.
 
 Insert the card and wait for fresh Storage status in the dashboard. Firmware mounts an inserted card at boot or
-after insertion. If mounting fails, check the [UART log](console.md#uart); card identity and capacity can still be
+after insertion. If mounting fails, check the [UART log](diagnostic-shells.md#uart); card identity and capacity can still be
 available. Capacity is the card's reported capacity, not filesystem volume size or free space.
 
 Known card details remain visible during benchmarks and temporary status gaps. The dashboard labels an active run
@@ -25,7 +25,7 @@ successful initialization refreshes them for the current card.
 
 ## Export or return a card
 
-This needs a [USB dashboard connection](dashboard-use.md#connect-over-usb) and firmware with USB mass storage
+This needs a [USB dashboard connection](../../host/README.md#connect-over-usb) and firmware with USB mass storage
 enabled. An initialized card can be exported even if firmware could not mount its filesystem. BLE cannot change
 card ownership.
 
@@ -48,7 +48,7 @@ The USB drive button changes its label after ownership is confirmed and is disab
 or a handoff is in progress.
 
 If a command times out or the board disconnects unexpectedly, follow
-[dashboard recovery](dashboard-use.md#recover-after-a-timeout) instead of submitting it again.
+[dashboard recovery](../../host/README.md#recover-after-a-timeout) instead of submitting it again.
 Reinserting a card never automatically exports it to USB.
 
 ## Run a benchmark

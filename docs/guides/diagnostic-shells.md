@@ -1,4 +1,4 @@
-# Diagnostic shells
+# Diagnostic shells: UART and SSH
 
 [Documentation](../README.md) / Guides / Diagnostic shells
 

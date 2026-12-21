@@ -1,23 +1,28 @@
-# Use a dashboard
+# Choose and use a dashboard
 
-[Documentation](../README.md) / [Dashboards](dashboards/README.md) / Use a dashboard
+[Documentation](../docs/README.md) / Dashboards
 
-Launch your [chosen dashboard](dashboards/README.md) first. Connection, controls, and recovery work as described
-below unless a dashboard-specific difference is noted.
+All dashboards use the board's [native USB HID connection](../docs/hardware/README.md). Direct talks to the board
+in the browser. Python and .NET serve the same dashboard through a local USB bridge.
 
-- [Connect over USB](#connect-over-usb), including [Linux permissions](#linux-usb-permissions)
-- [Read status](#read-the-dashboard) and [make changes](#make-changes)
-- [Recover after a timeout](#recover-after-a-timeout)
+| Launch guide | Choose it for |
+| --- | --- |
+| [Direct](direct/README.md) | No-install hosted page or local WebHID app |
+| [Python](python/README.md) | Local dashboard and command-line tools |
+| [.NET](dotnet/ZephyrForge/README.md) | Self-contained host with a bundled runtime |
+
+After launch, [connect over USB](#connect-over-usb), [read status](#read-the-dashboard) or
+[make changes](#make-changes). If a command times out, [check its outcome](#recover-after-a-timeout).
 
 ## Connect over USB
 
 1. Connect the board's native management USB port, not its USB-UART bridge. Use a data-capable cable.
 2. Close other management clients. Only one HID client should own a board; separate host processes can conflict.
-3. In Direct, choose **USB**, then **Select board**, and grant access to ZephyrForge. Python/.NET discover attached
-   boards; use **Rescan** and the board selector when needed.
+3. Select the board in [Direct](direct/README.md#connect-a-board) or the
+   [Python/.NET dashboard](web/README.md#board-selection-and-status).
 4. Confirm the model, serial, firmware version, and fresh telemetry before using controls.
 
-For startup failures, check the [UART log](console.md#uart).
+For startup failures, check the [UART log](../docs/guides/diagnostic-shells.md#uart).
 
 ### Linux USB permissions
 
@@ -27,7 +32,7 @@ From a repository checkout, run the permission helper once:
 bash tools/host/hid-permissions-setup.sh
 ```
 
-Without a checkout, download [the helper](../../tools/host/hid-permissions-setup.sh) and run it with Bash.
+Without a checkout, download [the helper](../tools/host/hid-permissions-setup.sh) and run it with Bash.
 It may prompt for sudo to install `/etc/udev/rules.d/99-zephyrforge-hid.rules` for `CAFE:4021`.
 Reconnect the board and restart the client afterward. Run the browser and host as your regular user.
 The Python/.NET checkout wrappers check permissions before starting.
@@ -41,25 +46,19 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Live diagnostics | Uptime, core load, temperature, and wireless state |
 | Storage | Card identity, bus speed, capacity, filesystem, ownership, and available actions |
 
-Hover or focus **Product** for board/MCU details, **Module memory** for RAM reservations and flash capacity,
-**System clock** for reset cause or **Manufacturer** for card details. Click or tap to toggle; Escape closes
-the details. RAM reservation is not live heap usage. Flash capacity is not free space.
+RAM reservation is not live heap usage. Flash capacity is not free space.
 
 If settings are invalid or unreadable, the board starts with defaults. Check the
-[settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
+[settings recovery rules](../docs/reference/boot-settings.md#boot-sequence) before saving or rebooting.
 
 Unavailable values display `--`, never a fabricated zero. Stale data is not current data, and unknown card presence
 is not confirmed absence. Per-core load shows Core 0 / Core 1; an unused core remains unavailable. Storage appears
 once detection or initialization is known and can remain visible during a mount failure or USB ownership.
-Python/.NET show malformed diagnostic values with a warning and preserve last-known storage visibility while busy
-or stale; disconnect clears detection. Failed status polls remain visible in open wireless dialogs, and the page
-shows the age of the last successful status fetch.
 
 The storage clock is the value reported by firmware, not a throughput measurement. The SD profile stays Standard;
-select SDMMC, SPI, or no storage when [building the image](../development/firmware-build.md).
+select SDMMC, SPI, or no storage when [building the image](../docs/development/firmware-build.md).
 For an active ESP32-S3, the dashboards show the expected default Bluetooth name derived from its serial, or **Disabled**
-when Bluetooth is disabled. The shared dashboard's board selector and Direct's USB button use the same short ID when
-available, even when Bluetooth is disabled. The selector adds full identifiers when short IDs collide. The actual
+when Bluetooth is disabled. Short board IDs can still appear when Bluetooth is disabled. The actual
 Bluetooth name is not reported over USB and may differ, for example if the firmware uses a custom prefix.
 
 ## Make changes
@@ -68,13 +67,13 @@ Controls follow the connected board's capabilities, transport, and fresh reports
 become available merely because the physical board has that peripheral.
 
 - **Save settings:** Open **Device information**, then use **Save&Reboot** to confirm changes, save,
-  and schedule a reboot. See [radio settings and credential deletion](wireless.md#save-settings).
+  and schedule a reboot. See [radio settings and credential deletion](../docs/guides/wireless.md#save-settings).
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
-- **Provision wireless:** follow [wireless setup](wireless.md).
-- **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
+- **Provision wireless:** follow [wireless setup](../docs/guides/wireless.md).
+- **Use an SD card:** follow the [card export and benchmark procedures](../docs/guides/sd-card.md), including OS eject before return.
 - **Set the onboard LED:** Device information offers on/off or RGB colors according to the reported LED type.
   This requires a working driver and does not save a setting.
-- **Network diagnostics:** use an external client for optional [SSH diagnostics](console.md#ssh).
+- **Network diagnostics:** use an external client for optional [SSH diagnostics](../docs/guides/diagnostic-shells.md#ssh).
 
 Save confirmation identifies the board and summarizes boot/radio changes and whether credentials are unchanged,
 replaced, or erased. It may name the tested network but never displays passwords. Return an
@@ -86,7 +85,8 @@ configuration rather than assuming the requested state was applied.
 
 ## Recover after a timeout
 
-A timeout or disconnect can leave a command's outcome uncertain. Further writes stay blocked:
+A timeout or disconnect can leave a command's outcome uncertain. Keep the original client open, including
+the same browser tab in Direct. Further writes stay blocked:
 
 1. Do not submit the command again.
 2. Reconnect to the same board and choose **Re-sync**.
@@ -94,12 +94,5 @@ A timeout or disconnect can leave a command's outcome uncertain. Further writes 
    radio switches; credentials are never returned.
 4. If the state still cannot be confirmed, leave recovery unresolved.
 
-**Python/.NET:** an unresolved command survives a page reload. After a confirmed reboot, writes remain blocked until
-the host observes restart evidence: disconnect/reconnect, reboot-pending followed by clear, or fresh lower uptime.
-If controls remain blocked after reconnection, reload the page to reconcile with the host.
-
-**Direct:** keep the originating tab open until recovery is resolved; its pending recovery does not carry to a new
-tab. **Abandon unresolved recovery…** clears only the local record after confirmation, not the board's state.
-Navigating away releases the board; returning through browser history starts disconnected with drafts cleared.
-Pending records from older Direct versions may have used Bluetooth, so Direct cannot safely match their results
-over USB. Inspect the board before explicitly clearing such a recovery hold.
+For recovery across reloads or reconnects, follow the instructions for
+[Direct](direct/README.md#recovery-in-the-browser) or the [shared Python/.NET dashboard](web/README.md#recovery-after-reconnection).

@@ -1,4 +1,4 @@
-# Manual firmware checks
+# Manual hardware checks
 
 [Documentation](../README.md) / [Validation](README.md) / Manual checks
 
@@ -12,7 +12,7 @@ for visual checks only. No automated runner, card matrix or repeated stress runs
   need permission.
 - Use a backed-up card safe for test writes. Otherwise skip the benchmark and USB export. Never format or
   repair the card as part of the check.
-- [Connect the dashboard over USB](../guides/dashboard-use.md#connect-over-usb). Visually check that the selected
+- [Connect the dashboard over USB](../../host/README.md#connect-over-usb). Visually check that the selected
   board and relevant status fields are readable and update as the device state changes. Note stale or misleading
   displays separately from hardware failures.
 
@@ -34,13 +34,13 @@ for visual checks only. No automated runner, card matrix or repeated stress runs
    firmware ownership without a reboot or automatic USB export.
 
 If a check fails, times out or disconnects unexpectedly, stop. Do not repeat the command or pull the card.
-Follow [dashboard recovery](../guides/dashboard-use.md#recover-after-a-timeout) and the
+Follow [dashboard recovery](../../host/README.md#recover-after-a-timeout) and the
 [benchmark cleanup instructions](../guides/sd-card.md#cancel-or-clean-up).
 
 ## SSH over Wi-Fi
 
 1. Confirm the board has an IPv4 address on the approved [Wi-Fi network](../guides/wireless.md#wi-fi).
-2. Follow the [SSH connection guide](../guides/console.md#connect) with the matching client key. Keep host-key
+2. Follow the [SSH connection guide](../guides/diagnostic-shells.md#connect) with the matching client key. Keep host-key
    checking enabled. Stop and investigate an unexpected identity change.
 3. At `ZephyrForge>`, enter `help`. Check that the command list appears and the prompt returns. An open port
    alone does not count. To disconnect with OpenSSH, press Enter, then type `~.`.

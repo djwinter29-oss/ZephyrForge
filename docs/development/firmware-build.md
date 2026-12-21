@@ -1,4 +1,4 @@
-# Firmware builds
+# Firmware builds with the wrapper
 
 [Documentation](../README.md) / Development / Firmware builds
 
@@ -6,10 +6,10 @@
 - [Enable or disable optional modules](#optional-modules)
 - [Build verification](#build-verification)
 - [Customize a workspace](#custom-configuration-and-existing-workspaces)
-- [Manual builds and Pico W country](manual-builds.md)
-- [Release input checks and reproducibility](reproducible-builds.md)
+- [Manual builds and Pico W country](manual-firmware-builds.md)
+- [Release input checks and reproducibility](../releases/reproducible-builds.md)
 
-For application changes and portable tests, see [firmware development](firmware.md).
+For application changes and portable tests, see [firmware development](firmware-development.md).
 
 ## Build with the wrapper
 
@@ -29,7 +29,7 @@ systems, install the prerequisites it reports with your package manager.
 
 The defaults are `--board esp32s3 --storage sdmmc`.
 For Pico W, Pico 2, or Pico 2 W, replace `pico` with `pico_w`, `pico2`, or `pico2_w` in the command
-and output directory. For W boards, check the [Wi-Fi country setting](manual-builds.md#raspberry-pi-pico-family)
+and output directory. For W boards, check the [Wi-Fi country setting](manual-firmware-builds.md#raspberry-pi-pico-family)
 before use.
 
 ### Configuration and storage profiles
@@ -76,7 +76,7 @@ Telemetry Report `3` remains available in every image because hosts use its upti
 CPU-load and die-temperature fields independently report unavailable when their modules are omitted.
 
 `--with ssh-shell` requires Wi-Fi, a dedicated SSH key partition and `--ssh-authorized-key PEM_FILE`; see
-[SSH provisioning](../guides/console.md#ssh). A UART-shell build without SSH also includes the kernel shell;
+[SSH provisioning](../guides/diagnostic-shells.md#ssh). A UART-shell build without SSH also includes the kernel shell;
 its `kernel thread stacks` command reports each thread's unused stack.
 
 USB HID management is always built and needs the board overlay's HID node; the build fails without it. SD storage
@@ -115,51 +115,36 @@ A successful build checks software only, not physical wiring, card detection, mo
 
 CI builds the supported targets and representative feature-disabled variants.
 
-### [Cross-host image comparison](reproducible-builds.md#cross-host-image-comparison)
-
-Compare clean builds of the same commit, board and storage profile. Check the recorded inputs before comparing hashes.
+### [Cross-host image comparison](../releases/reproducible-builds.md#cross-host-image-comparison)
 
 ## Firmware version
 
 `ZEPHYRFORGE_VERSION=MAJOR.MINOR.PATCH` sets the firmware version; unset, builds use the development default.
 Each component must be from 0 to 255 to fit the firmware identity report; invalid values fail configuration.
-The wrapper records the version in the build identity. See [release automation](releases.md).
+The wrapper records the version in the build identity. See [release automation](../releases/README.md).
 
 ## Custom configuration and existing workspaces
 
 The wrapper builds a standalone Zephyr application. It rejects `build.cmake-args` settings that override its
 selected board, firmware profile, version, module switches, Zephyr base, SDK, or toolchain. Use a separate
-[manual build](manual-builds.md) for other configurations.
+[manual build](manual-firmware-builds.md) for other configurations.
 
 Firmware requires Python 3.12 or newer. `PYTHON` selects the interpreter used to create the project-root `.venv`
 (for example `PYTHON=python3.12`). An existing venv must also use a compatible interpreter.
 `VENV_DIR` selects another venv; relative paths are resolved from the current directory. The scripts do not
 automatically select an unrelated active venv. To run manual west commands, activate the venv yourself.
 
-When upgrading the pinned Zephyr baseline, preserve local dependency edits and use a separate workspace rather
-than resetting a patched checkout. Use fresh build directories and the matching SDK.
-
 For a moved checkout, the wrappers update `manifest.path` only if its old directory no longer exists and a local
 firmware build cache identifies it as the previous application source. They do not redirect another manifest
 checkout. A relocated build cache is cleaned only in the selected build directory, never at its old cached path.
 West's automatic pristine handling covers a moved application source.
 
-## [Manual workspace setup](manual-builds.md#manual-workspace-setup)
+## [Manual workspace setup](manual-firmware-builds.md#manual-workspace-setup)
 
-Use a separate workspace if the wrapper cannot manage your dependencies or toolchain.
+### [Manual builds](manual-firmware-builds.md#manual-builds)
 
-### [Manual builds](manual-builds.md#manual-builds)
+#### [ESP32-S3 family](manual-firmware-builds.md#esp32-s3-family)
 
-Choose the board-specific example and match its overlays to your hardware.
+#### [Raspberry Pi Pico family](manual-firmware-builds.md#raspberry-pi-pico-family)
 
-#### [ESP32-S3 family](manual-builds.md#manual-builds)
-
-Use the N16R8 PROCPU configuration. SSH builds need an additional cryptography setting.
-
-#### [Raspberry Pi Pico family](manual-builds.md#raspberry-pi-pico-family)
-
-Match the SoC overlay to the board and set the Wi-Fi country for W models.
-
-#### [STM32 family](manual-builds.md#stm32-family)
-
-Select the exact MCU target and preserve the final settings sector.
+#### [STM32 family](manual-firmware-builds.md#stm32-family)

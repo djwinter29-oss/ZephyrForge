@@ -72,7 +72,11 @@ modules that hardware supports. Paths in `CONF_FILE` and `DTC_OVERLAY_FILE` are 
   by that board's `storage/sdmmc.overlay` or `storage/sd_spi.overlay` when storage is selected.
 
 Apply the board overlay before the SoC and storage overlays. Omit a module with `-DCONFIG_ZF_<MODULE>=n` using
-the [module table](firmware-build.md#optional-modules). The N16R8 target uses one PROCPU application and the Xtensa
+the [module table](firmware-build.md#optional-modules).
+
+## ESP32-S3 family
+
+The N16R8 target uses one PROCPU application and the Xtensa
 toolchain; its `board.conf` selects the module's memory, heap and LED configuration. This example builds its native
 SDMMC image:
 
@@ -123,7 +127,7 @@ west build -p always -b rpi_pico/rp2040/w zephyrforge/firmware \
 For Pico 2 W, use target `rpi_pico2/rp2350a/m33/w` and replace the SoC overlay with
 `boards/rpi_pico/soc/rp2350.overlay`. The build wrapper does not accept country customization. Use a wrapper-built
 or available release image only where its Australia country setting is appropriate. Check
-[distribution restrictions](releases.md#component-distribution-decisions) before sharing binaries.
+[distribution restrictions](../releases/README.md#component-distribution-decisions) before sharing binaries.
 For a manual SPI build, replace the final
 overlay path with [`boards/rpi_pico/storage/sd_spi.overlay`](../../firmware/boards/rpi_pico/storage/sd_spi.overlay).
 

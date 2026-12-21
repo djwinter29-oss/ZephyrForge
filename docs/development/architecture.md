@@ -59,7 +59,7 @@ with the same hardware conventions. Common code handles startup, reset, serial f
 
 See [supported boards](../hardware/README.md),
 [storage controllers](../reference/sd-storage.md#driver-and-filesystem-configuration) and
-[firmware development](firmware.md) for target details and tests.
+[firmware development](firmware-development.md) for target details and tests.
 
 ## Lifecycle and failure handling
 
@@ -100,4 +100,4 @@ Do not reduce thread stacks without workload-specific high-water measurements on
 Reboot and settings-save admission are serialized with storage ownership when storage is present. A queued handoff or
 command result is not proof that the resulting operation finished. Hosts must never replay uncertain state-changing
 commands. The [USB control contract](../reference/usb-hid.md#report-id-20-control-command--result) defines result
-semantics, and the [dashboard guide](../guides/dashboard-use.md#recover-after-a-timeout) explains operator recovery.
+semantics, and the [dashboard guide](../../host/README.md#recover-after-a-timeout) explains operator recovery.

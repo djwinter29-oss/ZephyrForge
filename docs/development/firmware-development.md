@@ -50,7 +50,7 @@ challenges must use a cryptographically secure source. Pico 2 W uses Zephyr's RP
 ## Host-native unit tests
 
 Use a dedicated Python environment for native tests, separate from the release build environment. CI uses Python 3.12
-on Linux. From the repository root, set up the [development environment](host-tools.md) with the initialized
+on Linux. From the repository root, set up the [development environment](host-development.md) with the initialized
 workspace path (here the parent directory), then activate it:
 
 ```sh
@@ -217,7 +217,7 @@ produce the standard board and storage images.
 ## Manual hardware checks
 
 Builds and software tests do not flash boards, write cards or perform fault injection. For physical testing and
-recording results, follow the [manual firmware checks](../validation/firmware-qualification.md).
+recording results, follow the [manual hardware checks](../validation/manual-checks.md).
 
 ## ESP32-S3 RGB LED integration
 

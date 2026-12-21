@@ -244,7 +244,7 @@ clears them. ESP32-S3 flash encryption is not enabled by this starter.
 
 The record lives at offset `0` of the devicetree `storage_partition`. On the `esp32s3_devkitc/esp32s3/procpu`
 target, the N16R8 partition layout reserves one 4 KiB sector at `0xFB0000`.
-The separate SSH key partition is described in the [diagnostic shell guide](../guides/console.md#key-storage-and-recovery).
+The separate SSH key partition is described in the [diagnostic shell guide](../guides/diagnostic-shells.md#key-storage-and-recovery).
 The offset comes from board configuration, not a fixed application address.
 The build rejects overlap with any read-only partition on the same flash device.
 

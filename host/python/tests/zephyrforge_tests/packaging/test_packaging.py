@@ -59,5 +59,7 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual((PROJECT / "LICENSE").read_bytes(), (REPO_ROOT / "LICENSE").read_bytes())
         self.assertEqual(project["scripts"], {"zephyrforge": "zephyrforge.cli:main"})
         self.assertEqual(project["requires-python"], ">=3.10")
-        self.assertIn("Documentation", project["urls"])
-        self.assertIn("Source", project["urls"])
+        readme = PROJECT / project["readme"]
+        self.assertTrue(readme.is_file())
+        self.assertEqual(project["urls"]["Documentation"],
+                         f'{project["urls"]["Source"]}/blob/main/{readme.relative_to(REPO_ROOT).as_posix()}')

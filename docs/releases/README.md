@@ -1,6 +1,6 @@
 # Release procedure
 
-[Documentation](../README.md) / Development / Releases
+[Documentation](../README.md) / Releases
 
 Use this guide to publish packages. For installation, see [Flashing](../guides/flashing.md).
 Complete [one-time publisher setup](#before-the-first-release) for the channels you use, then follow the
@@ -36,7 +36,7 @@ stable-tag checklist below.
 
 Release and preflight builds use the validated version for firmware (`ZEPHYRFORGE_VERSION`), the .NET packages,
 Direct, and the Python wheel. Package smoke checks verify the resulting identity before publication.
-For source-checkout version derivation, see [host development](host-tools.md).
+For source-checkout version derivation, see [host development](../development/host-development.md).
 For release-input limitations and image comparison, see [reproducible firmware builds](reproducible-builds.md).
 
 ## Direct Pages, PyPI and retries
@@ -117,7 +117,7 @@ These images provide Wi-Fi only; a release build does not qualify the radio hard
 License files are collected from available upstream license/notice files and the existing FatFs header; this
 collection is not a completeness certification. Review upstream license terms before redistribution.
 
-For host installation and OS approval requirements, see the [dashboard guides](../guides/dashboards/README.md).
+For host installation and OS approval requirements, see the [dashboard guides](../../host/README.md).
 
 ## GitHub workflows
 

@@ -40,7 +40,7 @@ see [wireless setup](../guides/wireless.md).
 The SoC has 512 KiB internal SRAM and no on-chip flash. The module's flash and PSRAM are external; PSRAM is volatile
 RAM, not extra flash. Flash runs in DIO at 80 MHz. Octal PSRAM runs at 40 MHz with a boot-time memory test and a
 separate 1 MB shared multi-heap. The kernel heap stays in internal RAM.
-[SSH images](../guides/console.md#ssh) use PSRAM for Wi-Fi network buffers.
+[SSH images](../guides/diagnostic-shells.md#ssh) use PSRAM for Wi-Fi network buffers.
 The [settings reference](../reference/boot-settings.md#flash-reservation) defines the reserved flash region.
 
 GPIO33-37 serve octal PSRAM and are unavailable on N16R8. Leave flash/PSRAM and boot-strapping pins alone; check

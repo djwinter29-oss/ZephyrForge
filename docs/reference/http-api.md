@@ -3,7 +3,7 @@
 [Documentation](../README.md) / Reference / HTTP API
 
 Python and .NET serve this API on loopback using snake_case JSON. Direct uses WebHID instead.
-For dashboard operation, see the [dashboard guide](../guides/dashboard-use.md).
+For dashboard operation, see the [dashboard guide](../../host/README.md#connect-over-usb).
 
 - [Routes](#routes), [discover boards](#discover-boards), and [status fields](#status-fields)
 - [Settings](#settings) and [wireless](#wireless)
@@ -138,7 +138,7 @@ The Python top-level field list and nested type table above describe Python only
 fields or string representations are identical in .NET.
 
 For the .NET host's generated route and response schemas, see
-[OpenAPI setup](../development/host-tools.md#net-builds-and-versions).
+[OpenAPI setup](../development/host-development.md#net-builds-and-versions).
 HTTP-specific decoded names and derived values above are authoritative for the Python fields: for example, the
 wire's `core0_service_load_basis_points` becomes
 `runtime.cpu_usage_core0_basis_points`, and storage capacity is exposed as `memory.capacity_bytes`. The

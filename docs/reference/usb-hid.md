@@ -2,17 +2,19 @@
 
 [Documentation](../README.md) / Reference / USB HID
 
-- [Discover the interface](#usb-interface-and-discovery)
+- [Discover the interface](#usb-interface-and-discovery), [report summary](#report-ids-and-ownership),
+  [wire framing](#wire-framing) and [first reads](#connection-and-read-flow)
 - Reports: [identity](#report-id-1-device-identity--capabilities), [configuration](#report-id-2-board-configuration),
   [telemetry](#report-id-3-board-telemetry), [storage](#report-id-10-storage-status),
   [benchmark](#report-id-11-storage-benchmark-status), [wireless](#report-id-12-wireless-status),
   [memory](#report-id-13-module-memory-inventory)
-- Control: [request and opcodes](#set-request), [wireless](#wireless-command-rules), [result](#get-result),
+- Control: [request and opcodes](#set-request), [MSC](#msc-command-rules), [benchmark](#benchmark-command-rules),
+  [wireless](#wireless-command-rules), [result](#get-result),
   [resource arbitration](#resource-arbitration)
 - [Implement polling and validation](#host-polling-and-validation)
 - [Check compatibility](#compatibility-and-versioning)
 
-For board setup rather than protocol implementation, start with [getting started](../getting-started.md).
+For board setup rather than protocol implementation, start with [getting started](../guides/README.md).
 
 ## Scope and conventions
 
@@ -30,7 +32,7 @@ in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 
 [Boot settings](boot-settings.md) defines credential persistence and flash safety;
 [SD storage](sd-storage.md) defines mounting and data safety;
-[security boundaries](security.md) summarizes the threat model.
+[security boundaries](../../SECURITY.md#security-boundaries) summarize the threat model.
 
 References to Zephyr and host libraries describe the current implementation, not additional
 wire fields.
@@ -592,7 +594,7 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 Credential edits, test and scan are USB-only.
 Wireless capability does not imply that either radio is currently enabled or connected.
-The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
+The separate [SSH diagnostic shell](../guides/diagnostic-shells.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` edit the settings cache immediately; they do not write flash or reboot.
 Every accepted opcode `5` writes and verifies the current cache. Its legacy bit 1 is ignored; new hosts send zero.
@@ -604,7 +606,8 @@ A nonempty password requires a nonempty SSID. Testing with no Wi-Fi edit is Inva
 Edits during a test are Busy/detail `25`; edits during a scan are permitted.
 Changing either Wi-Fi field invalidates the successful test; changing the Bluetooth credential does not.
 Edits have no expiry. Saving without testing is permitted.
-Automatic saved-network retries wait until Wi-Fi edits are saved or discarded.
+Joins time out after 30 seconds. Saved-network retries start after 5 seconds and double up to 60 seconds.
+Automatic retries wait until Wi-Fi edits are saved or discarded.
 
 Opcode `9` makes a real connection using a copy of the current cached pair, with the same association and IPv4
 verification as an automatic connection. It does not write settings to flash.
@@ -624,7 +627,7 @@ Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the
 18 strongest unique SSIDs. Results are strongest-first; equal-strength entries follow the order in which they
 reached that strength. Equal-strength duplicates retain the existing result. The scan timeout starts at admission
-and includes time waiting for the radio.
+and includes time waiting for the radio: 10 seconds on ESP32-S3 and 15 seconds on Pico W variants.
 A failed scan, including one with a malformed driver result, publishes zero results. A timeout before
 dispatch releases the scan immediately. After dispatch, another scan remains Busy until the driver reports completion,
 so a delayed result cannot complete a newer scan.

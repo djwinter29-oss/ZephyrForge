@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) / Validation
 
-Use the [manual checks](firmware-qualification.md) to plan a run or [browse the dated records](records/)
+Use the [manual checks](manual-checks.md) to plan a run or [browse the dated records](records/)
 to see what was actually tested.
 
 ## Board coverage
@@ -14,5 +14,5 @@ qualified.
 
 ## Validation records
 
-The [records directory](records/) is the index. Sort by filename descending for the latest test dates.
-Use the [recording rules](firmware-qualification.md#record-the-run) to add a run.
+Sort records by filename descending for the latest test dates.
+Use the [recording rules](manual-checks.md#record-the-run) to add a run.

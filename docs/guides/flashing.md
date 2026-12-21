@@ -139,5 +139,5 @@ After reset, use the native MCU USB connector for HID, not the NUCLEO ST-LINK co
 - Use a data-capable cable and check power and the board marking.
 - On ESP32-S3, verify that the cable is in the **UART** connector. If automatic reset fails, hold BOOT, press and
   release RESET, release BOOT, and retry. For unreliable uploads, try `--baud 115200` after checking cable and power.
-- Close serial terminals before uploading. Reopen the [console](console.md#uart) afterward at 115200 baud, 8N1.
+- Close serial terminals before uploading. Reopen the [console](diagnostic-shells.md#uart) afterward at 115200 baud, 8N1.
 - An upload success is not a boot check. Connect a dashboard and confirm fresh board status.

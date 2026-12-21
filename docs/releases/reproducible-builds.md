@@ -1,6 +1,6 @@
 # Reproducible firmware builds
 
-[Documentation](../README.md) / Development / Build provenance
+[Documentation](../README.md) / [Releases](README.md) / Build provenance
 
 Use these checks to verify release inputs or compare firmware images built on different hosts.
 
