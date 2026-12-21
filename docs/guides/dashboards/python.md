@@ -2,8 +2,7 @@
 
 [Documentation](../../README.md) / [Dashboards](README.md) / Python
 
-The Python host connects to the board over USB HID and serves a local dashboard. It does not connect through
-the USB-UART bridge or Bluetooth. For browser-native USB, use [Direct](direct.md).
+The Python host provides a local dashboard and command-line access over USB HID.
 
 ## Install
 
@@ -21,7 +20,6 @@ zephyrforge web
 ```
 
 Open **http://127.0.0.1:8001/**. The wheel includes the dashboard assets; Node.js and .NET are not required.
-Runtime dependencies are Flask and HIDAPI, pinned in [pyproject.toml](../../../host/python/pyproject.toml).
 Native HID access still requires the operating system's usual libraries, drivers, and permissions.
 The dashboard displays the installed distribution version, matching `pip show zephyrforge`, for wheels and editable
 installs. Uninstalled source checkouts report `0.0.0-debug`.
@@ -59,9 +57,6 @@ fields remain `null`. It includes self-test status when the board advertises tha
 the collection window. `reboot` requires explicit confirmation and uses the board's saved settings.
 All three commands accept either `--serial SERIAL` or `--device-path PATH` to select a board.
 The server always binds to `127.0.0.1`.
-
-For board selection, controls, and uncertain command outcomes, use the
-[dashboard guide](../dashboard-use.md).
 
 ## Development
 

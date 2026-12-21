@@ -32,13 +32,12 @@ keep hardware configuration and reported allocation consistent; validate the new
 | Native Kconfig driver | `CONFIG_SDHC_ESP32` | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
 | Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
 | Requested SPI ceiling | 25 MHz | 25 MHz |
-| Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Default drive; Schmitt-trigger inputs |
+| Native image pads | [SDMMC pad drive](../hardware/sd-card-wiring.md#esp32-s3-devkitc-1-n16r8) | Default drive; Schmitt-trigger inputs |
 
-Requested ceilings are not measured runtime clocks or throughput. Non-STM32 native images and all SPI images use the `zephyr,sdmmc-disk` disk
-layer with disk name `SD` and FatFs mounted at `/SD:`, and enables GPIO/pinctrl, disk access, the SDMMC disk driver,
-the filesystem API and FatFs. SPI images select `CONFIG_SPI_SDHC`.
-Both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` are explicitly
-disabled: the application cannot automatically format a failed mount or call FatFs mkfs through these options.
+Requested ceilings are not measured clocks or throughput. ESP32-S3 and Pico native images and all SPI images use
+`zephyr,sdmmc-disk` with GPIO/pinctrl, disk access, the SDMMC disk driver, the filesystem API and FatFs.
+SPI images select `CONFIG_SPI_SDHC`. Both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` are disabled
+to prevent automatic formatting on mount failure and explicit FatFs mkfs calls.
 
 STM32 native images instead use Zephyr's `st,stm32-sdmmc` disk controller (`CONFIG_SDMMC_STM32`), with disk name
 `SD`, four-bit transfers and the same FatFs/ownership services. The generic STM32 SDHC SDIO-I/O driver is not used.
@@ -70,7 +69,7 @@ There is no UHS/1.8 V mode or automatic clock reduction after CRC errors.
 Read and initialization-command retries follow Zephyr's configured limits. SD writes are submitted once on every
 storage profile: a failed or timed-out transfer may already have accepted blocks, so it is not automatically replayed.
 A card's write-speed class does not determine its negotiated bus clock.
-Keep the ESP32-S3 10 mA pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
+Keep the configured ESP32-S3 pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
 set `max-bus-freq = <25000000>` in the native board overlay and rebuild rather than replaying failed writes.
 On the Pico boards that setting withdraws High Speed, leaving cards on the one-bit legacy bus.
 The STM32 HAL-backed native disk path separately initializes the card and configures four-bit, standard-speed
@@ -124,14 +123,13 @@ controller, or host operating-system recovery.
 
 ## Optional storage benchmark
 
-The optional benchmark runs on the storage worker; see
-[build configuration](../development/firmware-build.md#configuration-and-storage-profiles) for defaults.
+The optional benchmark runs on the storage worker.
 
 The worker writes a deterministic pattern to `SD:/EFTEST.BIN`, closes it, reads and verifies it, then removes the
 file. An existing file of that name is never overwritten or removed. The volume must already be mounted for firmware.
-Free-space checks reserve the requested size plus one configured chunk. The benchmark uses a configurable
-internal-RAM buffer aligned for the block driver, 4 KiB by default on Blackpill and 32 KiB elsewhere; its final
-transfer is shortened to match the requested file length exactly. Alignment keeps full-chunk transfers eligible
+Free-space checks reserve the requested size plus one
+[configured chunk](../development/firmware-build.md#optional-modules). The final transfer is shortened to match
+the file length exactly. The internal-RAM buffer is aligned for the block driver so full chunks remain eligible
 for direct DMA rather than sector-sized bounce transfers.
 
 ### Admission, progress and timing
@@ -158,7 +156,7 @@ A failed close or cleanup can leave `EFTEST.BIN` behind; follow the
 Application code must respect the same ownership boundary as management commands:
 
 - Firmware and USB have exclusive ownership; they never mount/access the same medium concurrently.
--   Downstream filesystem users must participate in ownership serialization, handle the worker's cancelled-before-start
+- Downstream filesystem users must participate in ownership serialization, handle the worker's cancelled-before-start
   callback without performing I/O, check every return value and close/sync files before handoff. Keep blocking storage
   work out of the management loop and application lock.
 

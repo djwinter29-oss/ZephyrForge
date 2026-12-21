@@ -57,7 +57,7 @@ The benchmark needs USB control, a visible benchmark action, and a volume mounte
 It never runs automatically at boot or insertion.
 
 1. Select **Storage**, then choose **1-1024 MiB**; the dashboard defaults to **32 MiB**. Leave room for that size
-   plus a 32 KiB chunk.
+   plus one [transfer chunk](../development/firmware-build.md#optional-modules).
 2. Confirm the card-write warning and start the run.
 3. Wait for the terminal result. Admission only queues the work; filesystem preflight can still fail.
 

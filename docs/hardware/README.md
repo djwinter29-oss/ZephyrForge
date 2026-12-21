@@ -5,12 +5,15 @@
 Use the image built for your exact board and memory variant. This is the supported board list, not a claim that
 every combination has passed physical tests; see [recorded coverage](../validation/README.md#board-coverage).
 
-| Board | Dashboard connection | SD options |
+All boards use native USB HID for dashboard management. Match the
+[storage profile](../development/firmware-build.md#configuration-and-storage-profiles) to your wiring.
+
+| Board | Flashing connection | Optional radios |
 | --- | --- | --- |
-| [ESP32-S3-DevKitC-1 N16R8](#esp32-s3-devkitc-1-n16r8) | USB HID; public BLE device information | Four-bit SDMMC, SPI, or none |
-| [Pico, Pico 2](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
-| [Pico W, Pico 2 W](#raspberry-pi-pico-targets) | USB HID | Four-bit SDMMC, SPI, or none |
-| [Blackpill F411CE, NUCLEO-H753ZI](#stm32-targets) | USB HID | Four-bit SDMMC, SPI, or none |
+| [ESP32-S3-DevKitC-1 N16R8](#esp32-s3-devkitc-1-n16r8) | USB-UART bridge | Wi-Fi and public BLE device information |
+| [Pico, Pico 2](#raspberry-pi-pico-targets) | USB BOOTSEL | None |
+| [Pico W, Pico 2 W](#raspberry-pi-pico-targets) | USB BOOTSEL | Wi-Fi |
+| [Blackpill F411CE, NUCLEO-H753ZI](#stm32-targets) | SWD | None |
 
 For storage, follow [SD-card wiring](sd-card-wiring.md), then [prepare and use the card](../guides/sd-card.md).
 
@@ -36,7 +39,8 @@ see [wireless setup](../guides/wireless.md).
 
 The SoC has 512 KiB internal SRAM and no on-chip flash. The module's flash and PSRAM are external; PSRAM is volatile
 RAM, not extra flash. Flash runs in DIO at 80 MHz. Octal PSRAM runs at 40 MHz with a boot-time memory test and a
-separate 1 MB shared multi-heap. The kernel heap and Wi-Fi/BLE buffers stay in internal RAM.
+separate 1 MB shared multi-heap. The kernel heap stays in internal RAM.
+[SSH images](../guides/console.md#ssh) use PSRAM for Wi-Fi network buffers.
 The [settings reference](../reference/boot-settings.md#flash-reservation) defines the reserved flash region.
 
 GPIO33-37 serve octal PSRAM and are unavailable on N16R8. Leave flash/PSRAM and boot-strapping pins alone; check
@@ -71,20 +75,15 @@ reserved for [settings](../reference/boot-settings.md#flash-reservation).
 | --- | --- |
 | Micro-USB | HID management, MSC when built in, and UF2 flashing in BOOTSEL mode |
 | GP0 TX (pin 1), GP1 RX (pin 2), GND (pin 3) | UART0 console at 115200 baud, 8N1 |
-| GP2-GP8, 3V3(OUT) (pin 36), GND (pin 38) | SD wiring in storage-enabled images |
+| [SD connector pins](sd-card-wiring.md#raspberry-pi-pico-family) | Storage-enabled images only |
 
 There is no USB-UART bridge. Connect a 3.3 V adapter's RX to GP0, TX to GP1, and ground to GND; leave its supply
 output disconnected. Install firmware with the
 [BOOTSEL procedure](../guides/flashing.md#raspberry-pi-pico-release-image).
 
-All four boards use USB management. W boards also support
-[Wi-Fi scans and temporary joins](../guides/wireless.md), not BLE.
-The CYW43439 radio uses PIO0 with GP23 enable, GP24 shared data/host wake, GP25 chip select, and GP29 clock.
-Native SD uses PIO1.
-
-Pico images do not control the onboard LED or, by default, save settings. They keep the build clock: 125 MHz on RP2040,
-150 MHz on RP2350. SD-enabled images reserve GP2-GP8 and disable default I2C0 (GP4/GP5) and I2C1 (GP6/GP7)
-assignments. Card detect is active-high with no MCU pull; the breakout must drive or bias it.
+Pico and Pico 2 use GP25 for the onboard GPIO LED. W variants have no direct LED GPIO: the CYW43439 radio
+uses PIO0 with GP23 enable, GP24 shared data/host wake, GP25 chip select and GP29 clock.
+The build clock is 125 MHz on RP2040 and 150 MHz on RP2350.
 
 ## STM32 targets
 
@@ -93,9 +92,8 @@ assignments. Card detect is active-high with no MCU pull; the breakout must driv
 | WeAct Blackpill F411CE | `blackpill_f411ce/stm32f411xe` | 96 MHz | 128 KiB | 512 KiB |
 | NUCLEO-H753ZI | `nucleo_h753zi/stm32h753xx` | 480 MHz | 512 KiB AXI SRAM | 2 MiB |
 
-Use the exact MCU variant: F401 Blackpill images are not compatible. Both boards use native USB HID, with optional
-MSC in storage images, and have no Wi-Fi/BLE or addressable LED control. Python, .NET and Direct use the same
-USB report contract. The CPU clock is fixed by the build.
+Use the exact MCU variant: F401 Blackpill images are not compatible. Blackpill uses PC13 for its GPIO LED;
+NUCLEO uses PB0. The CPU clock is fixed by the build.
 The H753's other SRAM, DTCM and ITCM banks are not included in the dashboard's reservation accounting.
 
 Blackpill uses its USB connector for management and USART2 PA2 TX / PA3 RX for a 115200 baud, 8N1 console.

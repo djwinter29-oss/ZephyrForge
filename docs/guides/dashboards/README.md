@@ -2,15 +2,13 @@
 
 [Documentation](../../README.md) / Dashboards
 
-| Dashboard | Connection to the board | What runs on your computer |
-| --- | --- | --- |
-| [Direct](direct.md) | Browser-native USB HID | Desktop Chrome or Edge; hosted page or optional local server |
-| [Python](python.md) | USB HID | Python 3.10+ host serving a local web page |
-| [.NET](dotnet.md) | USB HID | Packaged host with runtime, or .NET 10 SDK for a source checkout |
+All dashboards use the board's [native USB HID connection](../../hardware/README.md). Direct talks to the board
+in the browser. Python and .NET serve the same dashboard through a local USB bridge.
 
-Use Direct for a no-install hosted page. Use Python or .NET for a local USB bridge; they serve the
-same dashboard. Direct is independent. Check [board connections](../../hardware/README.md) before choosing a
-transport.
+| Launch guide | Choose it for |
+| --- | --- |
+| [Direct](direct.md) | No-install hosted page or local WebHID app |
+| [Python](python.md) | Local dashboard and command-line tools |
+| [.NET](dotnet.md) | Self-contained host with a bundled runtime |
 
-Launch instructions are in each dashboard's guide. Once it is running, use the shared
-[connection, controls, and recovery guide](../dashboard-use.md).
+After launch, [connect the board and check live status](../dashboard-use.md#connect-over-usb).

@@ -2,17 +2,17 @@
 
 [Documentation](../README.md) / Validation
 
-The [manual checks](firmware-qualification.md) cover the supplied SD card and SSH over Wi-Fi. Dashboard review
-is visual only. Results apply to the recorded setup, not to other cards, boards or images. Software checks and
-successful builds do not establish hardware behavior. No target is production qualified.
+Use the [manual checks](firmware-qualification.md) to plan a run or [browse the dated records](records/)
+to see what was actually tested.
 
 ## Board coverage
 
-| Target | Recorded checks | Not yet recorded |
-| --- | --- | --- |
-| ESP32-S3-DevKitC-1 N16R8 | [SSH over Wi-Fi](records/2026-12-21-esp32s3-sdmmc-ssh.md) | SD mount, benchmark, USB MSC export and return, optional card reinsertion and visual dashboard check on this image |
-| Pico family and STM32 | No manual results here | Supplied-card and visual dashboard checks; SSH is outside the supported scope |
+Match the board, image and setup in the record. The storage profile identifies the firmware, not the tests
+performed: an SSH check on an SDMMC image does not establish that a card mounted. Treat checks without recorded
+results as unverified. Software tests and successful builds are not hardware evidence. No target is production
+qualified.
 
 ## Validation records
 
-- 2026-12-21: [ESP32-S3 SDMMC image: SSH over Wi-Fi](records/2026-12-21-esp32s3-sdmmc-ssh.md)
+The [records directory](records/) is the index. Sort by filename descending for the latest test dates.
+Use the [recording rules](firmware-qualification.md#record-the-run) to add a run.

@@ -2,9 +2,7 @@
 
 [Documentation](../../README.md) / [Dashboards](README.md) / .NET
 
-The .NET 10 host monitors the ZephyrForge vendor HID interface (`0xCAFE:0x4021`) and serves the shared local dashboard
-at `http://127.0.0.1:8002/` by default. Override the port with `--port PORT`; only one dashboard server can bind to a
-port at a time.
+The .NET host monitors the board over USB HID and serves the dashboard on loopback.
 
 ## Run the host
 
@@ -20,6 +18,7 @@ dotnet run --project host/dotnet/ZephyrForge/ZephyrForge.csproj
 
 Alternatively, run `bash tools/host/run-dotnet.sh` from the repository root; the wrapper also checks HID permissions.
 Open **http://127.0.0.1:8002/**, then [connect a board](../dashboard-use.md#connect-over-usb).
+If the port is busy, start the host with `--port PORT` and open that port instead.
 On Linux, set up [HID permissions](../dashboard-use.md#linux-usb-permissions) if needed.
 
 ## Select a board

@@ -2,34 +2,20 @@
 
 [Documentation](../README.md) / Guides / Wireless
 
-Wireless features depend on the board:
-
-| Board | Wi-Fi setup | Bluetooth LE |
-| --- | --- | --- |
-| ESP32-S3 | Scan, test, and save over USB | Public device information |
-| Pico W / Pico 2 W | Scan, test, and save over USB | Not supported |
-| Pico / Pico 2 | No radio | Not supported |
-| Blackpill F411CE / NUCLEO-H753ZI | Not supported | Not supported |
-
-Wi-Fi joins automatically at boot when an SSID is configured. Bluetooth starts when a Bluetooth credential is
-configured, although its current public services do not use that credential for authentication.
-Configured credentials are not evidence of a working connection.
-
-Wireless Pico release artifacts are [currently withheld](../development/releases.md#component-distribution-decisions).
-The default build uses the driver's Australia country setting.
-Use a locally built image configured for your regulatory region before enabling W-board Wi-Fi; see the
-[Pico build instructions](../development/manual-builds.md#raspberry-pi-pico-family).
+Check [which radios your board supports](../hardware/README.md). The dashboard only offers radios included
+in the installed image. Before enabling Wi-Fi on a Pico W variant, verify the
+[build's country setting](../development/manual-builds.md#raspberry-pi-pico-family) matches your regulatory region.
 
 ## Open radio settings
 
-On ESP32-S3, Pico W or Pico 2 W, connect over USB and select **Device information** to access the Wi-Fi and
-Bluetooth settings. In Python/.NET, select a radio's checkbox to show its settings; clearing it hides the
-settings while retaining untested local drafts. Any required Wi-Fi cleanup or recovery remains available.
+Connect over USB and select **Device information**. In Python/.NET, select a radio's checkbox to show its
+settings; clearing it hides them without losing untested local drafts. Wi-Fi cleanup and recovery remain available.
 In Direct, choose **Configure…** beside Wi-Fi to provision without writing flash.
 
 ## Wi-Fi
 
 Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterprise networks are not supported.
+With a saved SSID the board joins automatically at boot. Confirm connection by checking for an IPv4 address.
 
 1. In Python/.NET, select **Enable Wi-Fi**, enter the network name (SSID), or choose **Scan for networks** and
    select a result. In Direct, choose **Other network…** to enter a network name.

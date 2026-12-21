@@ -14,9 +14,8 @@ Jump to [ESP32-S3](#esp32-s3-devkitc-1-n16r8), [Pico](#raspberry-pi-pico-family)
 [STM32](#stm32-targets), then
 [prepare and use the card](../guides/sd-card.md).
 
-Requested bus ceilings below are configuration values, not measured runtime clocks or throughput.
-The [SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration) explains controller limits;
-see [qualification coverage](../validation/README.md) for tested board/card combinations.
+For controller limits and clock negotiation, see the
+[SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration).
 
 ## ESP32-S3-DevKitC-1 N16R8
 
@@ -37,9 +36,8 @@ For SDMMC, use a socket with bidirectional access to all four data lines; an SPI
 level shifter is unsuitable. Connect the insertion switch from GPIO8 to GND, closing when inserted. A switch that
 drives 3.3 V on insertion needs polarity adaptation. There is no card power-control GPIO.
 
-The SDMMC image requests a 40 MHz ceiling and uses about 10 mA pad drive on CLK, CMD and DAT0-DAT3. The SPI image
-requests 25 MHz on SPI3; SPI2 remains reserved for the onboard RGB LED. GPIO33-37 serve octal PSRAM. Leave flash,
-PSRAM and boot-strapping pins unchanged.
+SDMMC uses about 10 mA pad drive on CLK, CMD and DAT0-DAT3. SPI storage uses SPI3; SPI2 remains reserved for the
+onboard RGB LED. Leave [flash, PSRAM and boot-strapping pins](README.md#memory-and-reserved-pins) unchanged.
 
 ## Raspberry Pi Pico family
 
@@ -63,8 +61,7 @@ means absent. The Adafruit microSD SPI/SDIO breakout (P4682) grounds DET without
 inserted. An unconnected GP8 can float and read as inserted; a switch that closes to GND on insertion needs
 polarity adaptation.
 
-The native image's PIO host requests up to 50 MHz, limited by the system clock divider; SPI0 requests 25 MHz.
-Both default I2C0 and I2C1 pin assignments are disabled because their default GPIOs overlap the storage allocation.
+Storage disables the default I2C0 (GP4/GP5) and I2C1 (GP6/GP7) assignments because they overlap the SD pins.
 For custom native wiring, DAT0-DAT3 must be four ascending consecutive GPIOs below GPIO32, CLK must be two GPIOs
 below DAT0 (modulo 32), and CMD must be another GPIO below GPIO32. Custom SPI wiring must use the selected
 controller's SCK, MOSI and MISO functions; CS is an ordinary GPIO.
@@ -90,7 +87,6 @@ An unwired detect input prevents mounting. There is no card power-control GPIO. 
 the external pull-ups described above and a socket with bidirectional access to all four data lines.
 The F411 uses exposed alternate SDIO pins, not the PC8-PC12 allocation unavailable on this package.
 
-Native images configure a 24 MHz transfer clock; SPI images request a 25 MHz ceiling. These are not measured
-throughput results. Native transfers use interrupts rather than DMA. The NUCLEO Ethernet peripherals are disabled.
+The NUCLEO Ethernet peripherals are disabled.
 On Blackpill, PA4 is held high to deselect an optional SPI flash sharing SPI1; confirm the footprint's chip select
 against the exact board revision before populating or using it. Keep USB, console, SWD and oscillator pins unchanged.

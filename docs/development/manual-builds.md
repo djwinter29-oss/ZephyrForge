@@ -122,8 +122,9 @@ west build -p always -b rpi_pico/rp2040/w zephyrforge/firmware \
 
 For Pico 2 W, use target `rpi_pico2/rp2350a/m33/w` and replace the SoC overlay with
 `boards/rpi_pico/soc/rp2350.overlay`. The build wrapper does not accept country customization. Use a wrapper-built
-or available release image only where its Australia country setting is appropriate. Wireless Pico release artifacts
-are [currently withheld](releases.md#component-distribution-decisions). For a manual SPI build, replace the final
+or available release image only where its Australia country setting is appropriate. Check
+[distribution restrictions](releases.md#component-distribution-decisions) before sharing binaries.
+For a manual SPI build, replace the final
 overlay path with [`boards/rpi_pico/storage/sd_spi.overlay`](../../firmware/boards/rpi_pico/storage/sd_spi.overlay).
 
 ## STM32 family

@@ -33,10 +33,10 @@ room for the hyphen and five serial characters within both the configured Blueto
 
 ## Security properties
 
-The public service does not initiate pairing, require encryption, or authenticate clients. Anyone nearby can
-observe the advertised name and read the public characteristics. Do not treat the name or serial as a secret or
-an authenticated identity. Bluetooth can be disabled by clearing its saved credential over USB.
+The [saved credential](boot-settings.md#record-format) enables Bluetooth at boot. Clear it over USB to disable
+Bluetooth. It does not authenticate clients. The public service neither initiates pairing nor requires encryption.
+Anyone nearby can observe the name and read public characteristics. Neither the name nor the serial is secret or
+proof of identity.
 
-Bluetooth starts at boot when a credential is present, but the current public service does not use it to authenticate
-clients. See [boot settings](boot-settings.md#record-format). Future BLE management must require LE Secure Connections
-encryption and Control-key authorization; the current firmware offers neither.
+Future BLE management must require LE Secure Connections encryption and Control-key authorization; the current
+firmware offers neither.

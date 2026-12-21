@@ -37,17 +37,16 @@ The Python/.NET checkout wrappers check permissions before starting.
 | Area | What it shows |
 | --- | --- |
 | Device information | Product, serial, firmware, system clock, and module memory; opens next-boot radio settings |
-| Pin configuration | Management UART, storage, and card-detect allocation |
+| Pin configuration | Console UART, storage, and card-detect pins |
 | Live diagnostics | Uptime, core load, temperature, and wireless state |
 | Storage | Card identity, bus speed, capacity, filesystem, ownership, and available actions |
 
-Hover or focus Product for board/MCU details, Module memory for SRAM/PSRAM reservations and flash capacity,
-or System clock for reset cause. Hover or focus the card Manufacturer for product
-details. An invalid settings record or flash read failure means the board
-started with defaults; inspect the [settings recovery rules](../reference/boot-settings.md#boot-sequence) before
-saving or rebooting.
-Click/tap toggles the details; Escape closes them. RAM reservation is boot-stable linked accounting, not live heap
-usage. Flash capacity is physical capacity, not free space.
+Hover or focus **Product** for board/MCU details, **Module memory** for RAM reservations and flash capacity,
+**System clock** for reset cause or **Manufacturer** for card details. Click or tap to toggle; Escape closes
+the details. RAM reservation is not live heap usage. Flash capacity is not free space.
+
+If settings are invalid or unreadable, the board starts with defaults. Check the
+[settings recovery rules](../reference/boot-settings.md#boot-sequence) before saving or rebooting.
 
 Unavailable values display `--`, never a fabricated zero. Stale data is not current data, and unknown card presence
 is not confirmed absence. Per-core load shows Core 0 / Core 1; an unused core remains unavailable. Storage appears
@@ -73,8 +72,8 @@ become available merely because the physical board has that peripheral.
 - **Reboot:** **Reboot** / **Reboot Board** uses already saved settings, not unsaved edits. Cancel or Escape sends nothing.
 - **Provision wireless:** follow [wireless setup](wireless.md).
 - **Use an SD card:** follow the [card export and benchmark procedures](sd-card.md), including OS eject before return.
-- **Set RGB color:** the Device information dropdown sends a volatile, low-intensity color request on supported
-  boards. It needs a working reported driver and does not save a setting.
+- **Set the onboard LED:** Device information offers on/off or RGB colors according to the reported LED type.
+  This requires a working driver and does not save a setting.
 - **Network diagnostics:** use an external client for optional [SSH diagnostics](console.md#ssh).
 
 Save confirmation identifies the board and summarizes boot/radio changes and whether credentials are unchanged,

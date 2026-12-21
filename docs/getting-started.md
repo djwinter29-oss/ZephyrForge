@@ -2,7 +2,7 @@
 
 [Documentation](README.md) / Getting started
 
-Install firmware and verify live telemetry with Direct in desktop Chrome or Edge.
+Already have firmware installed? Skip to [Connect with Direct](#3-connect-with-direct).
 
 ## 1. Choose your board and image
 
@@ -12,20 +12,14 @@ with no card.
 
 ## 2. Install firmware
 
-- Use a [matching release image](guides/flashing.md#flash-a-release-image) if one is
-  published. Otherwise, make a [source build](development/firmware-build.md) and follow the
-  [source upload steps](guides/flashing.md#from-a-source-build).
+Use a [matching release image](guides/flashing.md#flash-a-release-image) if available. Otherwise,
+[build from source](development/firmware-build.md) and [upload the image](guides/flashing.md#from-a-source-build).
 
 ## 3. Connect with Direct
 
-Open [Direct](guides/dashboards/direct.md) in desktop Chrome or Edge. Use the hosted page for a matching release;
-for a source build or an image variant the hosted page does not support, run Direct from the matching checkout.
-Close other management clients and choose the connection for your board:
-
-- **ESP32-S3 or Pico family:** connect the ESP32-S3 port labeled **USB** or the Pico's micro-USB port.
-  Choose **USB**, then **Select board**, and grant browser access.
-- **STM32:** connect the Blackpill USB port or the NUCLEO native MCU USB port, not the ST-LINK connector.
-  Choose **USB**, then **Select board**, and grant browser access.
+Open [Direct](guides/dashboards/direct.md) for your firmware version. Close other management clients.
+Connect a data cable to the board's native USB port, not a serial bridge or debug probe.
+Choose **USB**, then **Select board**, and grant browser access.
 
 For local, offline, or USB-bridge options, [choose a dashboard](guides/dashboards/README.md).
 

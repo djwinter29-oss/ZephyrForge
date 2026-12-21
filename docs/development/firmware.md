@@ -7,18 +7,16 @@ This guide covers application changes and the checks to run before submitting th
 
 - [Place a change](#where-to-put-a-change)
 - [Run portable unit tests](#host-native-unit-tests) and [feature-gate checks](#storage-feature-gates)
-- [Run Zephyr native tests](#zephyr-native-wi-fi-tests)
+- [Run native runtime, transport and filesystem tests](#zephyr-native-runtime-transport-and-filesystem-tests)
+  or [Wi-Fi tests](#zephyr-native-wi-fi-tests)
 - [Check builds and tooling](#build-and-tooling-checks)
 - [Board-specific ESP32-S3 LED integration](#esp32-s3-rgb-led-integration)
 
 ## Where to put a change
 
-Keep portable policy separate from Zephyr drivers and callbacks. Product-specific work belongs in its own service,
-not in the management loop or under the application lock. Read the
-[architecture](architecture.md) before changing startup, concurrency, or resource ownership.
-
-Group code by the service that owns it, not by the transport that uses it. Keep board wiring in hardware
-configuration, and portable policy independent of USB framing and Zephyr drivers.
+Group code by the service that owns it. Keep board wiring in hardware configuration and portable policy
+independent of USB framing and Zephyr drivers. Run product work in its own service, not in the management loop
+or under the application lock. See [architecture](architecture.md) for startup, locking and ownership rules.
 
 | Directory under `firmware/` | Responsibility |
 | --- | --- |
@@ -29,7 +27,7 @@ configuration, and portable policy independent of USB framing and Zephyr drivers
 | `src/led/` | LED feature service and build-selected RGB/GPIO backends |
 | `src/settings/` | Shared boot-settings cache, record persistence and recovery |
 | `src/management/`, `src/protocol/` | Control and wire encoding |
-| `src/shell/` | Authenticated SSH shell backend and future shell transports |
+| `src/shell/` | Authenticated SSH diagnostic shell |
 | `src/usb/` | Native USB device, HID and mass-storage integration |
 | `src/wifi/`, `src/bluetooth/`, `src/storage/`, `src/benchmark/` | Feature services and their adapters |
 | `src/drivers/` | Zephyr API implementations, grouped by hardware family when target-specific |
@@ -183,19 +181,10 @@ west build -b native_sim/native/64 firmware/tests/ztest/native/wifi-recovery -d 
 build/native-wifi-recovery/zephyr/zephyr.exe
 ```
 
-- The AIROC-style worker suite checks blocking request isolation, DHCP-bound completion, candidate replacement,
-  delayed interface loss from a previous connection, queued versus dispatched scan timeouts, scan completion
-  during link-event bursts, and wakeup-driven dispatch after a request becomes idle.
-- The ESP32-style suite checks disconnected, inactive and disabled interface observations, retained-address and
-  query-failure guards, scan progress during verification retries, and delayed or missing link notifications.
-- The driver-event suites register a Wi-Fi network manager and prove that direct scans use its operation table.
-  They also check that AIROC uses synchronous join and leave results, ignores delayed duplicates
-  and waits for DHCP before verifying a join. ESP32 checks cover asynchronous join failures, known disconnect
-  reasons, and conservative handling of errors, unknown reasons and incomplete status data. Both suites check
-  that scan bursts go directly to the station without using the network event queue.
-- The recovery suite checks AIROC cleanup after interface loss, including link-event bursts, join failures with
-  concurrent or delayed interface-down notifications, and late disconnect errors. Cleanup excludes joins and scans
-  without advancing either generation. A dispatched scan blocks saved-network joins until the driver releases it.
+The worker suites cover join verification, candidate replacement, scan timeouts and delayed link events.
+Driver tests cover network-manager dispatch, direct scan callbacks, synchronous AIROC results and asynchronous
+ESP32 failures. Recovery tests check that cleanup blocks new work and a dispatched scan retains the station
+until the driver releases it.
 
 These are not radio tests: RF, radio firmware, the Pico shared SPI bus, and real DHCP behavior remain untested here.
 With `ZEPHYR_BASE` pointing to patched Zephyr, run the radio boundary tests with:
@@ -225,12 +214,10 @@ overlaps.
 and optional-feature compile/link tests. The reusable [target builds](../../.github/workflows/firmware-build.yml)
 produce the standard board and storage images.
 
-## Target qualification
+## Manual hardware checks
 
-Use the [manual firmware checks](../validation/firmware-qualification.md) for the supplied SD card and SSH over Wi-Fi.
-
-Builds and software tests do not flash boards, write cards, or perform fault injection. Record physical results
-separately in dated [validation records](../validation/README.md#validation-records).
+Builds and software tests do not flash boards, write cards or perform fault injection. For physical testing and
+recording results, follow the [manual firmware checks](../validation/firmware-qualification.md).
 
 ## ESP32-S3 RGB LED integration
 

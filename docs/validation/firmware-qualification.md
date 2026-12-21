@@ -24,17 +24,17 @@ for visual checks only. No automated runner, card matrix or repeated stress runs
    otherwise choose a smaller size. Keep power and the card connected. Watch for write and read/verify progress,
    then check for a successful final result, no verification or cleanup errors and a return to mounted status.
    Record the size and displayed rates, not a speed target.
-3. **USB mass storage (MSC), if enabled:** With the card idle, follow [Export or return a card](../guides/sd-card.md#export-or-return-a-card)
-   once. Choose **Enable USB drive** and reconnect the dashboard to the same board after the brief USB disconnect
-   if needed. Wait for Storage to show USB ownership, then check that the host can open the drive and list its
-   contents. **Safely eject the drive in the operating system** before choosing **Return to firmware**. Confirm
-   that firmware owns the same card and the volume mounts again.
+3. **USB mass storage (MSC), if enabled:** With the card idle,
+   [export it once](../guides/sd-card.md#export-or-return-a-card).
+   Wait for Storage to show USB ownership, then check that the host can list the drive's contents.
+   **Safely eject the drive in the operating system** before choosing **Return to firmware**. Confirm that
+   firmware owns the same card and the volume mounts again.
 4. **Optional removal and reinsertion:** Only when idle, with no I/O, USB export or handoff in progress, remove
    the card once. Check that Storage shows no card. Reinsert the same card and check that it mounts again under
    firmware ownership without a reboot or automatic USB export.
 
-If a check fails, times out or disconnects unexpectedly, stop. Do not repeat the command or pull the card to recover. Follow
-[dashboard recovery](../guides/dashboard-use.md#recover-after-a-timeout) and the
+If a check fails, times out or disconnects unexpectedly, stop. Do not repeat the command or pull the card.
+Follow [dashboard recovery](../guides/dashboard-use.md#recover-after-a-timeout) and the
 [benchmark cleanup instructions](../guides/sd-card.md#cancel-or-clean-up).
 
 ## SSH over Wi-Fi
@@ -47,14 +47,16 @@ If a check fails, times out or disconnects unexpectedly, stop. Do not repeat the
 
 ## Record the run
 
-Save each run in `docs/validation/records/YYYY-MM-DD-<board>-<storage>-<topic>.md`. Use the test date and the
-installed image's [build options](../development/firmware-build.md#build-with-the-wrapper): copy the `--board`
-identifier exactly (including underscores) and use `sdmmc`, `sd-spi` or `none` for `--storage`, even for SSH
-checks. Use lowercase letters and digits for the topic, with hyphens between words.
+Save each run in `docs/validation/records/YYYY-MM-DD-<board>-<storage>-<topic>.md`.
+
+- Use the test date and the installed image's [build options](../development/firmware-build.md#build-with-the-wrapper).
+- Copy the `--board` and `--storage` values exactly, including underscores and hyphens. Include the storage
+  profile even for SSH and use the resolved defaults when the options were omitted.
+- Use lowercase letters and digits for the topic, with hyphens between words.
 
 Examples: `2026-12-21-esp32s3-sdmmc-ssh.md` and `2026-12-21-pico_w-sd-spi-sd-card-msc.md`.
 If the filename already exists, append `-2`, `-3`, etc. before `.md` rather than overwriting an earlier result.
 
-Link the new record from [Validation records](README.md#validation-records), newest first. Include the board,
-image identity, supplied card and bus if used, dashboard or SSH client, and each check's outcome. Distinguish
+Add only the new file to the [records directory](records/). Include the board, image identity, supplied card
+and bus if used, dashboard or SSH client, and each check's outcome. Distinguish
 passed, failed, inconclusive and not run. Note errors and recovery steps. Omit credentials and key material.

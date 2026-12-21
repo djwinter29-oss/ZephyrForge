@@ -2,11 +2,8 @@
 
 [Documentation](../README.md) / Development / Architecture
 
-ZephyrForge is a Zephyr foundation for applications across ESP32-S3, Raspberry Pi Pico and STM32 boards.
-All supported targets use USB HID for management. Other services depend on the board and image; Bluetooth LE,
-when included, exposes public device information rather than management. This page owns service boundaries and
-concurrency rules. For board connections see [hardware](../hardware/README.md); for extension and test commands
-see [firmware development](firmware.md).
+All boards use USB HID for management. Python and .NET serve the same dashboard and own their USB connections.
+Direct uses WebHID in the browser. Bluetooth LE, when included, exposes public device information only.
 
 ```mermaid
 flowchart LR
@@ -31,7 +28,6 @@ flowchart LR
     SSH["SSH client"] --> Shell
 ```
 
-Python and .NET serve the same dashboard and own their USB connections. Direct is an independent browser frontend.
 Dashed connections and services marked optional are present only when supported and selected.
 The [USB HID](../reference/usb-hid.md), [Bluetooth LE](../reference/bluetooth-le.md), and
 [HTTP API](../reference/http-api.md) references define their interfaces.
@@ -51,36 +47,19 @@ The [USB HID](../reference/usb-hid.md), [Bluetooth LE](../reference/bluetooth-le
 | Storage and benchmark, when built | Card detection, disk/FAT lifecycle, exclusive ownership and media jobs |
 | Diagnostic shells, when built | UART and authenticated SSH inspection without application mutations |
 
-Board configuration defines hardware identity and wiring; build-time module selection determines available services.
-Settings are loaded at boot, and every image includes the settings writer. An omitted radio is not advertised
-and cannot be restored by a runtime switch. Hosts use reported capabilities, including runtime MSC availability,
-rather than assuming every board has the same services. Storage mounts existing FAT volumes without automatic
-formatting and grants exclusive card ownership to firmware or USB. See [build options](firmware-build.md#optional-modules)
-for dependencies and [storage ownership](../reference/sd-storage.md#safety-and-ownership) for application filesystem
-users.
+[Build options](firmware-build.md#optional-modules) determine which services can start. Hosts must use reported
+capabilities because availability can also change at runtime, notably for USB mass storage. Application filesystem
+users must respect [exclusive card ownership](../reference/sd-storage.md#safety-and-ownership).
 
 ## Platform integration
 
-Board overlays own wiring and peripheral selection. The build selects one SoC family for identity, memory and clock
-information, plus one board implementation for board facts. The board implementation uses the selected SoC family's
-decoders to interpret pinctrl. Common board code owns startup, reset handling, serial formatting and snapshots.
-Reuse the family implementation for new boards with the same hardware conventions, but add a board implementation
-that selects the required decoder.
+Board overlays select peripherals and wiring. Each board reports its pin assignments using the SoC family's
+pinctrl decoder. Reuse the family implementation for identity, memory and clock information when adding a board
+with the same hardware conventions. Common code handles startup, reset, serial formatting and snapshots.
 
-Board integration connects services to Zephyr drivers and board-specific hardware. The
-[board guide](../hardware/README.md) defines supported hardware and the
-[SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration) describes controller choices.
-
-- **ESP32-S3-DevKitC-1 N16R8:** Runs the application on PROCPU; Wi-Fi, public BLE and the onboard RGB LED can
-  be included. Storage uses native SDMMC or SPI.
-- **Pico and Pico 2 families:** Share the USB and service interfaces. W variants can include Wi-Fi; the non-W
-  variants have no radio. Native SD uses the Pico PIO host; SPI storage is also supported.
-- **Blackpill F411CE and NUCLEO-H753ZI:** Use the same USB and service interfaces with no Wi-Fi or BLE.
-  Storage uses the STM32 native SD memory-card driver or SPI.
-
-The storage-free profile omits the SD stack on every target. Settings-save support, telemetry features, USB mass
-storage, benchmarks and diagnostic shells are independently subject to their build and hardware dependencies;
-consult the [module table](firmware-build.md#optional-modules) rather than assuming a board's default image.
+See [supported boards](../hardware/README.md),
+[storage controllers](../reference/sd-storage.md#driver-and-filesystem-configuration) and
+[firmware development](firmware.md) for target details and tests.
 
 ## Lifecycle and failure handling
 
@@ -91,8 +70,7 @@ and initialize the services included in the image. When storage is built, its wo
 transports and handles card detection and mounting. A mount failure is logged without stopping management or radios.
 Settings-load failure is recoverable with defaults. Storage, Wi-Fi and Bluetooth retain their own service error/retry
 state without blocking the remaining image. USB initialization failure is logged and the service loop continues with
-other available paths; it is not treated as a successful management transport. SSH failure leaves SSH unavailable
-without disabling USB management.
+other available services; it is not treated as a successful management connection.
 
 ### Threads and locking
 

@@ -2,12 +2,8 @@
 
 [Documentation](../README.md) / Guides / Diagnostic shells
 
-ZephyrForge offers optional UART diagnostics and an authenticated SSH shell on Wi-Fi-capable images with a
-dedicated SSH key partition. Both are disabled by default. USB HID remains mandatory dashboard management;
-SSH is for diagnostics, not dashboard management.
-
-The plaintext TCP shell and its browser relays have been removed. Use an ordinary SSH client, not the dashboard,
-for network diagnostics.
+Both shells are disabled by default. Use a serial terminal for [UART](#uart) or an SSH client for
+[Wi-Fi diagnostics](#ssh). Dashboard management uses USB HID.
 
 ## UART
 
@@ -20,46 +16,50 @@ UART access is unauthenticated and requires trusted physical access.
 
 ## SSH
 
-The initial supported SSH target is ESP32-S3. Native Zephyr SSH is Apache-2.0 licensed and remains an experimental
+SSH is supported on ESP32-S3. Native Zephyr SSH is Apache-2.0 licensed and remains an experimental
 upstream subsystem. It uses public-key authentication only, with one client and one shell channel at a time.
 There is no password login, file transfer, or browser SSH terminal.
 
 ### Prepare an authorized client key
 
-Keep the private key on your computer. Export only the RSA public key in PEM format for the firmware build:
+One client key can authorize access to multiple boards. Keep the private key on your computer. If you already
+have an RSA key, skip generation and substitute its path for `~/.ssh/zephyrforge` throughout.
 
 ```sh
 ssh-keygen -t rsa -b 3072 -f ~/.ssh/zephyrforge
-ssh-keygen -e -m PKCS8 -f ~/.ssh/zephyrforge.pub > /tmp/zephyrforge-authorized.pem
-bash tools/firmware/build.sh --board esp32s3 --with ssh-shell \
-  --ssh-authorized-key /tmp/zephyrforge-authorized.pem
 ```
 
-The build requires the explicit public-key file. Never pass a private key or use shared sample credentials.
-The authorized public key is part of the image; changing authorized access requires building and flashing a new
-image. Firmware built with the same public key authorizes that client on each device.
-Retain the exported public key with the build inputs so that the image can be rebuilt.
+Export only the public key as PEM. Use a new output filename to avoid overwriting an existing file.
+From the repository root:
+
+```sh
+ssh-keygen -e -m PKCS8 -f ~/.ssh/zephyrforge.pub > ~/.ssh/zephyrforge-authorized.pem
+bash tools/firmware/build.sh --board esp32s3 --with ssh-shell \
+  --ssh-authorized-key ~/.ssh/zephyrforge-authorized.pem
+```
+
+[Flash the custom build](flashing.md#esp32-s3) using `build/firmware-with-ssh-shell` as `BUILD_DIR`.
+The authorized public key is embedded in the image. Retain it for rebuilds; changing it requires rebuilding
+and flashing. Never pass a private key or use shared sample credentials.
 
 ### Connect
 
-Provision Wi-Fi through USB HID and wait for an IPv4 address in the dashboard. Connect with:
+[Set up Wi-Fi](wireless.md#wi-fi) through USB HID. Replace `BOARD_IP` with the IPv4 address shown in the
+dashboard. On first use, establish trust on a trusted network. Keep host-key checking enabled and investigate
+unexpected key changes rather than deleting saved entries.
 
 ```sh
 ssh -i ~/.ssh/zephyrforge zephyrforge@BOARD_IP
 ```
 
-The server listens on port **22**, including while a temporary Wi-Fi test is active. The Wi-Fi switch controls
-connectivity, not whether SSH is compiled. UART and SSH may be enabled together.
+The server listens on port **22**, including during a temporary Wi-Fi test. Enabling Wi-Fi cannot add SSH to
+an image built without it. UART and SSH may be enabled together. At `ZephyrForge>`, try `help`. To disconnect
+in OpenSSH, press Enter, then type `~.`.
 
-Each device generates a unique 2048-bit RSA host key after its first IPv4 connection in an SSH-enabled image.
-Initialization and key generation run outside the management loop. On ESP32-S3, SSH images disable Wi-Fi modem
-sleep so the RF entropy source remains active; SSH waits for an IPv4 link before initializing cryptographic keys.
-This increases wireless power consumption. Images without SSH retain the normal Wi-Fi power-saving policy.
-The key persists across reboots and ordinary firmware uploads.
-On the N16R8 target, SSH images place network buffers in PSRAM to leave internal heap space for cryptography.
-The first SSH connection uses the client's normal trust-on-first-use host-key workflow: establish that trust on
-a trusted connection. Keep host-key checking enabled, and investigate unexpected key changes rather than deleting
-known-host entries automatically.
+SSH may not be ready immediately. After the first IPv4 connection, each device generates a unique 2048-bit RSA
+host key outside the management loop. The key persists across reboots and ordinary firmware uploads.
+SSH images disable Wi-Fi modem sleep to keep the RF entropy source active, increasing power consumption.
+On N16R8 they use PSRAM for network buffers to leave internal heap space for cryptography.
 
 ### Key storage and recovery
 

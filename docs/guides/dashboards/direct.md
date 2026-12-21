@@ -28,6 +28,4 @@ The version tooltip shows the source commit. For version rules and development c
 
 ## Connect a board
 
-Follow [USB connection](../dashboard-use.md#connect-over-usb).
-The shared [dashboard guide](../dashboard-use.md) covers status, settings, and recovery.
-Optional [SSH diagnostics](../console.md#ssh) use an external SSH client, not the dashboard.
+Follow the [dashboard guide](../dashboard-use.md#connect-over-usb) for USB access, controls and recovery.

@@ -150,25 +150,21 @@ Each nonzero board model requires the MCU listed under [board models](#board-mod
 | `0x0003` | ZephyrForge |
 | Other | Not a supported project identity |
 
-| Capability bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
-| ---: | --- | --- | --- |
-| 0 | Onboard LED control | Set when selected | Clear |
-| 1 | Confirmed standalone reboot | Set | Set |
-| 2 | Persistent boot-settings save | Set | Set |
-| 3 | SPI storage transport | SD-over-SPI only | SD-over-SPI only |
-| 4 | Native SDMMC storage transport | Native image only | Native image only |
-| 5 | Storage benchmark | Optional | Optional |
-| 6 | USB mass-storage ownership control | Optional | Optional |
-| 7 | Wireless capability | Set | W boards only |
-
-STM32 has bits 0 and 7 clear, bits 1 and 2 set, and bits 3-6 according to
-the selected storage transport and optional modules.
+| Capability bit | Meaning | Set when |
+| ---: | --- | --- |
+| 0 | Onboard LED control | GPIO or RGB LED control is built in |
+| 1 | Confirmed standalone reboot | All current images |
+| 2 | Persistent boot-settings save | All current images |
+| 3 | SPI storage transport | SD-over-SPI is selected |
+| 4 | Native SDMMC storage transport | Native storage is selected |
+| 5 | Storage benchmark | The benchmark is built in |
+| 6 | USB mass-storage ownership control | MSC is built in and the USB disk registered successfully |
+| 7 | Wireless capability | At least one radio is built in |
 
 Exactly one storage capability is set in SD-enabled images; both bits are clear when storage is omitted.
-Capability bit 6 independently advertises USB mass-storage ownership control; it is clear when MSC is omitted or
-its USB disk could not register at boot, in which case USB HID management continues without mass storage.
-Custom builds clear wireless bit 7 when both radios are omitted; Report `2` masks next-boot radio flags to services
-built into the image. Identity `capabilities_extension` bit 0 advertises Report `13`; other bits are reserved.
+If USB disk registration fails at boot, HID management continues without mass storage.
+Report `2` masks next-boot radio flags to services built into the image.
+Identity `capabilities_extension` bit 0 advertises Report `13`; other bits are reserved.
 Hosts also accept older firmware without RGB or memory inventory. Reserved extension bit 1 was used by the legacy
 Report `14`; current hosts ignore it. Unassigned extension bits MUST be transmitted as zero and ignored by hosts.
 Firmware version is diagnostic information, not a substitute for capabilities.
@@ -204,9 +200,8 @@ opcode `8` (Control-key staging) returns Unsupported/error `4` before argument v
 | `8` | `6` STM32H753 | Configured NUCLEO-H753ZI target |
 | `9`-`255` | Unassigned | Reserved |
 
-The board model is the configured build target, not automatic hardware detection.
-Pico W and Pico 2 W builds enable Wi-Fi scans and temporary candidate joins; BLE remains unavailable.
-They advertise both wireless and settings-save capabilities.
+The board model identifies the configured build target, not detected hardware. Check the reported capabilities
+before enabling controls; a custom image can omit services available on the board.
 
 ### Firmware RAM reservation
 
@@ -245,29 +240,23 @@ reconnect after reboot to see what boot loaded.
 | 16 | 1 | `card_detect_gpio` | Card-detect input in the board's GPIO encoding; `255` when unallocated or not reported by older firmware |
 | **Total** | **17** | | **18 bytes including report ID** |
 
-| Board flag bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
-| ---: | --- | --- | --- |
-| 0 | Card detect configured | Set with storage | Set with storage |
-| 1 | LED GPIO allocated | Set when present | Set when present |
-| 2 | Monitor UART enabled | Set | Set |
-| 3 | Wi-Fi configured for next boot | SSID present | SSID present on W boards; clear on non-W |
-| 4 | BLE configured for next boot | Bluetooth credential present | Clear |
-| 5 | Reserved | Clear | Clear |
-| 6 | Native USB MSC with explicit ownership handoff | Set when MSC is available | Set when MSC is available |
-| 7 | LED uses RGB bitmask commands | Set for addressable RGB; clear for binary GPIO | Clear |
+| Board flag bit | Meaning when set |
+| ---: | --- |
+| 0 | Card detect configured for storage |
+| 1 | LED GPIO allocated |
+| 2 | Monitor UART enabled (all current boards) |
+| 3 | Wi-Fi built in and SSID present for next boot |
+| 4 | BLE built in and Bluetooth credential present for next boot |
+| 5 | Reserved; clear |
+| 6 | Native USB MSC available with explicit ownership handoff |
+| 7 | LED uses RGB bitmask commands; clear for binary GPIO |
 
 Older firmware cleared bit 7. Current hosts infer RGB only for the legacy ESP32-S3 board model, which was the
 only older image with LED capability. New GPIO-capable boards report an allocated LED but leave bit 7 clear.
 
-The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44 and an RGB LED on GPIO48. Pico and Pico 2 report UART0
-TX GPIO0 / RX GPIO1 and a binary LED on GPIO25; W variants have no onboard GPIO LED allocation. Card detect is
-active-low on Espressif boards and active-high on the Pico boards.
-STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO. Blackpill's binary LED uses PC13 (45);
-NUCLEO's selected binary LED uses PB0 (16). Card detect remains active-low.
-For STM32, bit 0 follows storage, bit 2 is set, and bit 6 follows storage/MSC availability. Bits 3-5 and 7 reflect
-saved radios and LED type: GPIO LEDs clear bit 7, while only addressable RGB LEDs set it.
-GPIO values are signal numbers, not physical header positions. The
-[SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
+GPIO values are signal numbers, not physical header positions. Read the reported allocation rather than inferring
+it from the board model. For physical connections see [UART and LED pins](../hardware/README.md) and
+[SD pins and detection polarity](../hardware/sd-card-wiring.md).
 Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
 `0`-`29` for the RP2040 and
 board models `4` and `5`, and `0`-`47` for an RP2350 without a board claim.
