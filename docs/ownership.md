@@ -48,6 +48,6 @@ records describe only the setup and results recorded at the time.
 | Topic | Authoritative document | Owns |
 | --- | --- | --- |
 | Evidence and gaps | [Validation](validation/README.md) | Coverage overview and index of dated records |
-| Qualification | [Firmware qualification](validation/firmware-qualification.md) | Test procedures, proposed budgets and run-record requirements |
+| Manual checks | [Manual firmware checks](validation/firmware-qualification.md) | SD card, visual dashboard and SSH checks and how to record them |
 
 For contributing and documentation conventions, see [Contributing](../CONTRIBUTING.md).

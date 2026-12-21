@@ -227,10 +227,7 @@ produce the standard board and storage images.
 
 ## Target qualification
 
-Use the [firmware qualification procedure](../validation/firmware-qualification.md) for USB, storage,
-BLE, and Wi-Fi checks. See the [USB runner](../validation/firmware-qualification.md#runnable-usb-target-checks)
-for installed-image checks and [runner unit tests](../validation/firmware-qualification.md#runner-unit-tests)
-for software-only checks.
+Use the [manual firmware checks](../validation/firmware-qualification.md) for the supplied SD card and SSH over Wi-Fi.
 
 Builds and software tests do not flash boards, write cards, or perform fault injection. Record physical results
 separately in dated [validation records](../validation/README.md#validation-records).

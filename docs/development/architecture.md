@@ -115,9 +115,7 @@ The saved network and a candidate test do not own the station simultaneously: ca
 candidate before a saved-network retry. An admitted scan takes priority over background link checks, but not
 disconnect cleanup. Only scans dispatched to the driver remain exclusive after timeout, until the driver finishes.
 
-Do not reduce thread stacks without workload-specific high-water measurements on the target. The
-[qualification procedure](../validation/firmware-qualification.md#resource-and-responsiveness-budgets) defines
-resource and responsiveness checks.
+Do not reduce thread stacks without workload-specific high-water measurements on the target.
 
 ### Command completion and recovery
 

@@ -21,7 +21,7 @@ Before a production deployment, its owner must approve physical-access policy, r
 credential protection, required interrupted-save behavior, settings write rate/field lifetime, and firmware
 update/recovery requirements. If these exceed the current contracts, implement and test appropriate native
 platform mechanisms before qualifying that deployment. An engineering review score is not security approval.
-The release owner also approves the [qualification envelope and budgets](../validation/firmware-qualification.md).
+The release owner also approves the qualification scope and resource and responsiveness budgets.
 
 ## Management links
 

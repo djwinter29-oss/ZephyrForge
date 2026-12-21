@@ -189,8 +189,7 @@ new SET requests while the operation is pending or that result is unread.
 
 Flash operations that reach erase/program emit an informational duration entry. It spans erase, programming and
 verification; it excludes lock acquisition, flash-area opening and transport response delivery. This is observability,
-not a response-time guarantee; measure complete host response and concurrent read delay using the
-[qualification procedure](../validation/firmware-qualification.md).
+not a response-time guarantee; measure complete host response and concurrent read delay separately.
 
 ### Power loss and write lifetime
 

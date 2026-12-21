@@ -76,7 +76,6 @@ number of filesystem operations.
 For a lean image without changing the defaults, use `--without usb-msc --without benchmark`. Compare it with
 the default for each target using fresh builds and their generated linker memory reports, configurations and
 receipts; do not infer stack headroom from linked RAM. Measure stack and heap peaks under the intended workload
-using the [resource qualification procedure](../validation/firmware-qualification.md#resource-and-responsiveness-budgets)
 before reducing stack allocations.
 
 Telemetry Report `3` remains available in every image because hosts use its uptime to track device freshness.

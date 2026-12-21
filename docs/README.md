@@ -34,6 +34,6 @@ The [ownership map](ownership.md) identifies the authoritative home for each top
 
 ### Validation
 
-[Evidence and gaps](validation/README.md), [Firmware qualification](validation/firmware-qualification.md)
+[Evidence and gaps](validation/README.md), [Manual firmware checks](validation/firmware-qualification.md)
 
 For contributing and documentation conventions, see [Contributing](../CONTRIBUTING.md).
