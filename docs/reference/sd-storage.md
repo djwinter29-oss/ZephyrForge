@@ -59,8 +59,8 @@ enabled together with Zephyr's RP DMA driver, which does not coordinate channel 
 
 The generic Zephyr SD stack starts native SDMMC with a one-bit bus at the probing clock and negotiates capabilities.
 Cards that accept High Speed mode can use the board's native ceiling; cards without that support remain at the
-legacy clock, at most 25 MHz requested. Zephyr's SD stack widens the bus to four bits only after a card accepts
-High Speed, so a card without High Speed transfers data on DAT0 alone.
+legacy clock, at most 25 MHz requested. When both card and host support four-bit native transfers, the patched
+Zephyr SD stack selects four bits independently of High Speed.
 The ESP32 driver divides a 160 MHz source: a 25 MHz request produces about
 22.9 MHz, while 40 MHz is exact. Requesting 50 MHz would still select 40 MHz with this driver.
 The Pico host divides the system clock: High Speed runs at one quarter of it, and a 25 MHz legacy request produces
@@ -71,7 +71,7 @@ storage profile: a failed or timed-out transfer may already have accepted blocks
 A card's write-speed class does not determine its negotiated bus clock.
 Keep the configured ESP32-S3 pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
 set `max-bus-freq = <25000000>` in the native board overlay and rebuild rather than replaying failed writes.
-On the Pico boards that setting withdraws High Speed, leaving cards on the one-bit legacy bus.
+On the Pico boards that setting withdraws High Speed while retaining four-bit transfers when supported.
 The STM32 HAL-backed native disk path separately initializes the card and configures four-bit, standard-speed
 24 MHz transfers; it does not depend on the generic stack's High Speed widening rule.
 

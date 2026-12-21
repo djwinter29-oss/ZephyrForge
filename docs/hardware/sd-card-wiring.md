@@ -58,13 +58,57 @@ shared 40-pin Pico header. Native SDMMC uses PIO1; PIO0 remains available for W-
 The native bus needs a 3.3 V socket with bidirectional access to all four data lines. GP5 and GP6 do not carry SPI
 data and may remain connected to DAT1 and DAT2. Card detect must be driven or biased: 3.3 V means inserted and low
 means absent. The Adafruit microSD SPI/SDIO breakout (P4682) grounds DET without a card and pulls it high when
-inserted. An unconnected GP8 can float and read as inserted; a switch that closes to GND on insertion needs
-polarity adaptation.
+inserted. An unconnected GP8 can float and read as inserted.
 
 Storage disables the default I2C0 (GP4/GP5) and I2C1 (GP6/GP7) assignments because they overlap the SD pins.
 For custom native wiring, DAT0-DAT3 must be four ascending consecutive GPIOs below GPIO32, CLK must be two GPIOs
 below DAT0 (modulo 32), and CMD must be another GPIO below GPIO32. Custom SPI wiring must use the selected
 controller's SCK, MOSI and MISO functions; CS is an ordinary GPIO.
+
+### Pico card-detect polarity
+
+Adapters can use opposite detect polarities. Check the adapter's documentation or measure GP8 against GND in both
+card states; disconnect power before inserting or removing the card. Do not infer detection from the power LED.
+The default above expects high when inserted and low when absent. A switch that closes to GND on insertion instead
+needs active-low detection and a pull-up to hold GP8 high when absent. An adapter with its own pull-up may not need
+the MCU pull-up; do not connect conflicting driven outputs.
+
+Polarity is a build-time hardware setting, not a dashboard setting. For a switch to GND without an external pull-up,
+save this example as an overlay, such as `/absolute/path/to/pico-card-detect.overlay`:
+
+```dts
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+&{/zephyr,user} {
+	sd-detect-gpios = <&gpio0 8 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+};
+```
+
+In the [manual Pico build](../development/manual-firmware-builds.md#raspberry-pi-pico-family), append that absolute
+overlay path after the selected SDMMC or SPI storage overlay in `DTC_OVERLAY_FILE`, separated by a semicolon. For
+example, the Pico W SDMMC command's overlay argument becomes:
+
+```sh
+-DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;/absolute/path/to/pico-card-detect.overlay"
+```
+
+For SPI, replace the `sdmmc.overlay` entry with `sd_spi.overlay`. Use the matching SoC overlay and Wi-Fi country for
+the board. Rebuild and flash the custom image, then verify both absent and inserted states before using the card.
+If the adapter supplies the pull-up, omit `GPIO_PULL_UP`; choose the polarity and bias to match the actual circuit.
+Rebuild without the custom overlay to restore the default. Correct detection alone does not establish that the SD bus
+or filesystem works.
+
+For an active-low switch to GND and a conservative native SDMMC clock, append the supplied
+`boards/rpi_pico/storage/sdmmc-active-low-legacy.overlay` after `sdmmc.overlay` instead of the example above. It
+selects the MCU pull-up and a 25 MHz requested ceiling; compatible cards still use four-bit transfers. For Pico W,
+the manual build's overlay argument is:
+
+```sh
+-DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/storage/sdmmc-active-low-legacy.overlay"
+```
+
+Apply the project's Zephyr patches before building. Standard builds and GitHub Actions release images retain
+active-high detection and the default clock; the custom overlay is configured by CI but is not in those images.
 
 ## STM32 targets
 

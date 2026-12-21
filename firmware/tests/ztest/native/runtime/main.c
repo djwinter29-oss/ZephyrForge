@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "app/runtime.h"
 #include "management/control.h"
+#include "sd_init.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
 #include "storage/storage_export.h"
@@ -296,6 +297,161 @@ ZTEST(runtime, test_sd_partial_write_is_not_replayed_and_reads_keep_their_retry_
 	zassert_equal(write_attempts, 2);
 	zassert_ok(sdmmc_read_blocks(&card, data, 0, 1));
 	zassert_equal(read_retries, CONFIG_SD_DATA_RETRIES);
+}
+
+static struct {
+	bool card_four_bit;
+	bool card_high_speed;
+	bool spi;
+	int width_command_error;
+	int width_io_error;
+	unsigned int width_commands;
+	unsigned int width_io_calls;
+	unsigned int speed_switches;
+} sd_init_fake;
+
+static int sd_init_request(const struct device *dev, struct sdhc_command *cmd, struct sdhc_data *data)
+{
+	ARG_UNUSED(dev);
+	memset(cmd->response, 0, sizeof(cmd->response));
+	switch (cmd->opcode) {
+	case SD_APP_CMD:
+		cmd->response[0] = sd_init_fake.spi ? 0 : SD_R1_APP_CMD;
+		break;
+	case SD_APP_SEND_OP_COND:
+		cmd->response[0] = sd_init_fake.spi ? 0 : SD_OCR_PWR_BUSY_FLAG | SD_OCR_CARD_CAP_FLAG;
+		break;
+	case SD_SPI_READ_OCR:
+		cmd->response[1] = SD_OCR_CARD_CAP_FLAG;
+		break;
+	case SD_SEND_RELATIVE_ADDR:
+		cmd->response[0] = 0x12340000;
+		break;
+	case SD_APP_SEND_SCR:
+		memset(data->data, 0, data->block_size);
+		sys_put_be32(0x02018000 | (sd_init_fake.card_four_bit ? 0x00040000 : 0), data->data);
+		break;
+	case SD_SWITCH:
+		if (data == NULL) {
+			++sd_init_fake.width_commands;
+			zassert_equal(cmd->arg, 2);
+			return sd_init_fake.width_command_error;
+		}
+		memset(data->data, 0, data->block_size);
+		((uint8_t *)data->data)[13] = sd_init_fake.card_high_speed ? HIGH_SPEED_BUS_SPEED : 0;
+		if ((cmd->arg & BIT(31)) != 0) {
+			++sd_init_fake.speed_switches;
+			((uint8_t *)data->data)[16] = 1;
+		}
+		break;
+	case SD_ALL_SEND_CID:
+	case SD_SEND_CID:
+	case SD_SEND_CSD:
+		if (data != NULL) {
+			memset(data->data, 0, data->block_size);
+		}
+		break;
+	case SD_SELECT_CARD:
+		break;
+	default:
+		zassert_unreachable("unexpected SD initialization command %u", cmd->opcode);
+	}
+	return 0;
+}
+
+static int sd_init_set_io(const struct device *dev, struct sdhc_io *io)
+{
+	ARG_UNUSED(dev);
+	if (io->bus_width == SDHC_BUS_WIDTH4BIT) {
+		++sd_init_fake.width_io_calls;
+		return sd_init_fake.width_io_error;
+	}
+	return 0;
+}
+
+static DEVICE_API(sdhc, sd_init_api) = {
+	.request = sd_init_request,
+	.set_io = sd_init_set_io,
+};
+DEVICE_DEFINE(test_sd_init, "test_sd_init", NULL, NULL, NULL, NULL, POST_KERNEL,
+	      CONFIG_KERNEL_INIT_PRIORITY_DEVICE, &sd_init_api);
+
+static struct sd_card sd_init_card(bool host_four_bit, bool host_high_speed)
+{
+	struct sd_card card = {
+		.sdhc = DEVICE_GET(test_sd_init),
+		.flags = SD_SDHC_FLAG,
+		.host_props = {
+			.f_max = host_high_speed ? 50000000 : 25000000,
+			.bus_4_bit_support = host_four_bit,
+			.host_caps = {.high_spd_support = host_high_speed},
+		},
+		.bus_io = {.bus_width = SDHC_BUS_WIDTH1BIT},
+	};
+
+	return card;
+}
+
+ZTEST(runtime, test_sd_bus_width_is_independent_of_high_speed)
+{
+	const struct {
+		bool host_four_bit;
+		bool card_four_bit;
+		bool host_high_speed;
+		bool card_high_speed;
+		bool expect_four_bit;
+	} cases[] = {
+		{true, true, false, true, true},
+		{true, true, true, false, true},
+		{true, false, false, true, false},
+		{false, true, false, true, false},
+		{true, true, true, true, true},
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(cases); ++i) {
+		struct sd_card card = sd_init_card(cases[i].host_four_bit, cases[i].host_high_speed);
+
+		memset(&sd_init_fake, 0, sizeof(sd_init_fake));
+		sd_init_fake.card_four_bit = cases[i].card_four_bit;
+		sd_init_fake.card_high_speed = cases[i].card_high_speed;
+		zassert_ok(sdmmc_card_init(&card), "case %zu", i);
+		zassert_equal(sd_init_fake.width_commands, cases[i].expect_four_bit, "case %zu", i);
+		zassert_equal(sd_init_fake.width_io_calls, cases[i].expect_four_bit, "case %zu", i);
+		zassert_equal(card.bus_io.bus_width,
+			      cases[i].expect_four_bit ? SDHC_BUS_WIDTH4BIT : SDHC_BUS_WIDTH1BIT, "case %zu", i);
+		zassert_equal(sd_init_fake.speed_switches,
+			      cases[i].host_high_speed && cases[i].card_high_speed, "case %zu", i);
+	}
+}
+
+ZTEST(runtime, test_sd_legacy_width_errors_are_propagated)
+{
+	struct sd_card card = sd_init_card(true, false);
+
+	memset(&sd_init_fake, 0, sizeof(sd_init_fake));
+	sd_init_fake.card_four_bit = true;
+	sd_init_fake.width_command_error = -EIO;
+	zassert_equal(sdmmc_card_init(&card), -EIO);
+	zassert_equal(sd_init_fake.width_io_calls, 0);
+
+	card = sd_init_card(true, false);
+	sd_init_fake.width_command_error = 0;
+	sd_init_fake.width_io_error = -ENOTSUP;
+	zassert_equal(sdmmc_card_init(&card), -ENOTSUP);
+	zassert_equal(sd_init_fake.width_io_calls, 1);
+}
+
+ZTEST(runtime, test_sd_spi_does_not_negotiate_native_bus_width)
+{
+	struct sd_card card = sd_init_card(true, false);
+
+	memset(&sd_init_fake, 0, sizeof(sd_init_fake));
+	sd_init_fake.spi = true;
+	sd_init_fake.card_four_bit = true;
+	card.host_props.is_spi = true;
+	zassert_ok(sdmmc_card_init(&card));
+	zassert_equal(sd_init_fake.width_commands, 0);
+	zassert_equal(card.bus_io.bus_width, SDHC_BUS_WIDTH1BIT);
 }
 
 static void assert_settings_busy(void)

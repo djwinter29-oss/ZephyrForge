@@ -107,6 +107,11 @@ jobs:
               -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
               -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay"
           done
+          zephyrforge/.venv/bin/python -m west build --cmake-only -b rpi_pico/rp2040/w zephyrforge/firmware \
+            -d "$RUNNER_TEMP/pico-w-active-low-legacy" -- \
+            -DZEPHYR_SDK_INSTALL_DIR="$sdk" \
+            -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
+            -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/storage/sdmmc-active-low-legacy.overlay"
 
       - name: Collect firmware, build identity and dependency licenses
         if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')

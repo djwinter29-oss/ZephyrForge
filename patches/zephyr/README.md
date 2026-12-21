@@ -28,3 +28,4 @@ Patch series for each Zephyr version are continuously numbered and applied in fi
 | [ESP32 pin drive](v4.5.0/0002-pinctrl-esp32-drive-strength.patch) | Allow pin configuration to specify output drive strength. |
 | [STM32 SDMMC](v4.5.0/0003-stm32-sdmmc-cid-and-bounded-waits.patch) | Expose CID and bound transfer and card-ready waits. |
 | [Wi-Fi scans](v4.5.0/0004-wifi-scan-failure-and-ssid.patch) | Preserve AIROC SSID bytes and report AIROC aborts and ESP32 scan retrieval errors. |
+| [SD bus width](v4.5.0/0005-sdmmc-standard-speed-four-bit.patch) | Backport [upstream bus-width negotiation](https://github.com/zephyrproject-rtos/zephyr/commit/a89371997080751bedae9660322819b482c2e581) independently of High Speed. |
