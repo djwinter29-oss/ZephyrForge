@@ -79,6 +79,8 @@ def link_failure(source: Path, target: str) -> str | None:
 
 def ownership_failures(ownership: Path, topics: list[Path]) -> list[str]:
     rows = ownership.read_text(encoding="utf-8").splitlines()
+    if "## Documentation ownership" in rows:
+        rows = rows[rows.index("## Documentation ownership") + 1:]
     owners = Counter(
         destination.resolve()
         for row in rows if row.startswith("|") and row.count("|") >= 3
@@ -94,18 +96,18 @@ def ownership_failures(ownership: Path, topics: list[Path]) -> list[str]:
 def main() -> int:
     root = ROOT
     docs = root / "docs"
-    ownership = docs / "ownership.md"
+    ownership = docs / "README.md"
     records = docs / "validation" / "records"
     topics = [
         page for page in docs.rglob("*.md")
-        if page not in (ownership, docs / "README.md") and records not in page.parents
+        if page != ownership and records not in page.parents
     ]
     topics.extend((root / "host").rglob("README.md"))
     topics.append(root / "patches" / "zephyr" / "README.md")
     failures = ownership_failures(ownership, topics)
     count = 0
     files = [root / "README.md", root / "CONTRIBUTING.md", root / "SECURITY.md"]
-    files.extend([docs / "README.md", ownership, *topics, *records.rglob("*.md")])
+    files.extend([ownership, *topics, *records.rglob("*.md")])
     for file in files:
         for target in LINK.findall(file.read_text(encoding="utf-8")):
             failure = link_failure(file, target)

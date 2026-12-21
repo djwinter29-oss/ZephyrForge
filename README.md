@@ -9,13 +9,12 @@
 ZephyrForge is a starting point for MCU applications built on Zephyr. It handles board diagnostics, boot settings,
 wireless setup, and optional SD storage. You add your application's peripherals and processing.
 
-The dashboards connect over USB HID; the ESP32-S3 also offers public Bluetooth LE device information. UART carries console
-logs and a diagnostic shell, not dashboard management; Espressif boards also use it for flashing, while Pico boards
-flash UF2 over USB. STM32 boards use SWD for source-build flashing.
+The dashboards connect over USB HID; the ESP32-S3 also offers public Bluetooth LE device information. UART carries
+console logs and, in opt-in images, a diagnostic shell; it is not dashboard management. Exact connection and
+flashing choices belong to each board.
 
-The primary target is ESP32-S3-DevKitC-1 N16R8; Raspberry Pi Pico, Blackpill F411CE and
-NUCLEO-H753ZI variants are also available.
-Check [boards and connections](docs/hardware/README.md) for exact models, memory requirements, and supported links.
+The primary target is ESP32-S3-DevKitC-1 N16R8. See
+[boards and connections](docs/hardware/README.md) for the supported targets, memory variants and physical links.
 
 ## Start here
 

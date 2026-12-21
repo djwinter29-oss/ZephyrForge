@@ -139,7 +139,11 @@ firmware build cache identifies it as the previous application source. They do n
 checkout. A relocated build cache is cleaned only in the selected build directory, never at its old cached path.
 West's automatic pristine handling covers a moved application source.
 
-## [Manual workspace setup](manual-firmware-builds.md#manual-workspace-setup)
+## Related manual builds
+
+These entries preserve established build-guide links while keeping the procedures in their authoritative guide.
+
+### [Manual workspace setup](manual-firmware-builds.md#manual-workspace-setup)
 
 ### [Manual builds](manual-firmware-builds.md#manual-builds)
 

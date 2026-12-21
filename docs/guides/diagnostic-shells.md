@@ -1,16 +1,20 @@
-# Diagnostic shells: UART and SSH
+# Diagnostics: UART console, shell and SSH
 
 [Documentation](../README.md) / Guides / Diagnostic shells
 
-Both shells are disabled by default. Use a serial terminal for [UART](#uart) or an SSH client for
-[Wi-Fi diagnostics](#ssh). Dashboard management uses USB HID.
+UART console output and the UART shell are separate capabilities. Console logs are enabled in normal builds;
+interactive UART and SSH commands must be built explicitly. Use a serial terminal for [UART](#uart) or an SSH
+client for [Wi-Fi diagnostics](#ssh). Dashboard management uses USB HID.
 
 ## UART
 
-Enable `--with uart-shell`. Open the board's console at **115200 baud, 8N1**, without flow control or local echo.
-Pico boards need a 3.3 V USB-UART adapter; see the [hardware guide](../hardware/README.md#raspberry-pi-pico-targets).
-The prompt is `ZephyrForge> `. Logs share the UART and may interrupt it. Close the terminal before UART flashing.
-The native USB interface is HID, plus optional MSC, not a CDC serial shell.
+Open the board's console at **115200 baud, 8N1**, without flow control or local echo. Normal console output is
+available without enabling an interactive shell. Pico boards need a 3.3 V USB-UART adapter; see the
+[hardware guide](../hardware/README.md#raspberry-pi-pico-targets).
+
+To enter commands, build with `--with uart-shell`. The prompt is `ZephyrForge> `. Logs share the UART and may
+interrupt an interactive prompt. Close the terminal before UART flashing. The native USB interface is HID, plus
+optional MSC, not a CDC serial shell.
 
 UART access is unauthenticated and requires trusted physical access.
 

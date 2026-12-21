@@ -21,7 +21,7 @@ dated validation results unchanged except for link maintenance. Internal refacto
 only when an interface or operating procedure changes. Write for the reader's task: explain why a constraint
 matters, state each limitation in its authoritative home, and avoid repeated closing disclaimers.
 
-Choose the content's home from the [documentation ownership map](docs/ownership.md).
+Choose the content's home from the [documentation ownership section](docs/README.md#documentation-ownership).
 Host READMEs own client-specific setup and operation. Link to them rather than duplicating their instructions.
 List each topic once in the map's authoritative document column. Dated records share one directory entry.
 When moving a page, update incoming links, including absolute GitHub links used on PyPI.

@@ -21,6 +21,15 @@ Malformed diagnostics show a warning. The dashboard keeps the last known storage
 stale; disconnecting clears detection. The page shows the age of the last successful status fetch. Failed polls
 remain visible in open wireless dialogs.
 
+Known card details remain visible during benchmarks and temporary status gaps. The dashboard marks an active
+run as **Busy (benchmarking)** and labels retained stale details; neither indicates readiness for another
+operation. Receiving fresh status without an initialized card clears those details.
+
+The USB drive button changes label only after confirmed ownership and is disabled while status is stale or a
+handoff is in progress. Benchmark progress gives equal weight to writing and read/verify. Rates are cumulative
+averages for each phase, based on fresh reports rather than instantaneous speeds. Missing or stale values show
+`--`.
+
 ## Wireless settings
 
 In **Device information**, select a radio's checkbox to show its settings. Clearing it hides them without
