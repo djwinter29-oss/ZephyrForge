@@ -94,6 +94,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash zephyrforge/tools/firmware/build.sh --board "$BOARD" --storage "$STORAGE"
 
+      - name: Verify Pico hardware configuration
+        if: startsWith(matrix.board, 'pico')
+        run: |
+          case "$BOARD" in
+            pico|pico_w|pico2|pico2_w) clock=200000000 ;;
+            *) exit 1 ;;
+          esac
+          grep -Fx "CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC=$clock" "$FIRMWARE_BUILD/zephyr/.config"
+          header="$FIRMWARE_BUILD/zephyr/include/generated/zephyr/devicetree_generated.h"
+          grep -Fx "#define DT_N_S_clocks_S_clk_sys_P_clock_frequency $clock" "$header"
+          grep -Fx "#define DT_N_S_clocks_S_clk_peri_P_clock_frequency $clock" "$header"
+          grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_fb_div 100' "$header"
+          grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_post_div1 6' "$header"
+          grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_post_div2 1' "$header"
+          grep -Fx '#define DT_N_S_clocks_S_clk_usb_P_clock_frequency 48000000' "$header"
+          if [[ "$STORAGE" != none ]]; then
+            grep -Fx '#define DT_N_S_zephyr_user_P_sd_detect_gpios_IDX_0_VAL_flags 17' "$header"
+          fi
+          if [[ "$STORAGE" == sdmmc ]]; then
+            if [[ "$BOARD" == pico || "$BOARD" == pico_w ]]; then
+              grep -Fx 'CONFIG_SPEED_OPTIMIZATIONS=y' "$FIRMWARE_BUILD/zephyr/.config"
+            fi
+            grep -Fx '#define DT_N_S_soc_S_pio_50300000_S_sdhc_P_max_bus_freq 50000000' "$header"
+          fi
+
       - name: Configure manual Pico W examples
         if: matrix.board == 'pico_w' && matrix.storage == 'sd-spi'
         run: |
@@ -107,11 +132,6 @@ jobs:
               -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
               -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay"
           done
-          zephyrforge/.venv/bin/python -m west build --cmake-only -b rpi_pico/rp2040/w zephyrforge/firmware \
-            -d "$RUNNER_TEMP/pico-w-active-low-legacy" -- \
-            -DZEPHYR_SDK_INSTALL_DIR="$sdk" \
-            -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
-            -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/storage/sdmmc-active-low-legacy.overlay"
 
       - name: Collect firmware, build identity and dependency licenses
         if: inputs.release-inputs || (matrix.board != 'pico_w' && matrix.board != 'pico2_w')

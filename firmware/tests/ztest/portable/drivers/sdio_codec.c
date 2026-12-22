@@ -164,6 +164,83 @@ ZTEST(sdio_codec, test_four_bit_decode_rejects_payload_and_crc_corruption)
 	zassert_true(zf_sdio_decode(image, NULL, 512u, 4u));
 }
 
+ZTEST(sdio_codec, test_four_bit_crc_matches_bit_reference_for_varied_inputs)
+{
+	static const size_t sizes[] = {4u, 8u, 12u, 16u, 64u, 256u, 508u, 512u};
+	static uint8_t bits[1024];
+
+	for (size_t s = 0u; s < ARRAY_SIZE(sizes); s++) {
+		size_t size = sizes[s];
+
+		for (unsigned int pattern = 0u; pattern < 4u; pattern++) {
+			uint32_t seed = 0x12345678u;
+
+			for (size_t index = 0u; index < size; index++) {
+				seed = seed * 1103515245u + 12345u;
+				block[index] = pattern == 0u ? 0u : pattern == 1u ? 0xffu :
+					       pattern == 2u ? (uint8_t)index : (uint8_t)(seed >> 16u);
+			}
+			zassert_true(zf_sdio_encode(block, size, 4u, image));
+			for (unsigned int lane = 0u; lane < 4u; lane++) {
+				for (size_t pos = 0u; pos < size * 2u; pos++) {
+					uint8_t nibble = (pos % 2u) == 0u ? block[pos / 2u] >> 4u :
+									   block[pos / 2u] & 0x0fu;
+
+					bits[pos] = (uint8_t)((nibble >> lane) & 1u);
+				}
+				uint16_t crc = crc16_bits(bits, size * 2u);
+
+				for (size_t bit = 0u; bit < 16u; bit++) {
+					zassert_equal((crc >> (15u - bit)) & 1u,
+						      (image_nibble(size * 2u + bit) >> lane) & 1u);
+				}
+			}
+		}
+	}
+}
+
+ZTEST(sdio_codec, test_four_bit_crc_for_every_byte_in_each_unrolled_position)
+{
+	uint8_t bits[8];
+
+	for (size_t position = 0u; position < 4u; position++) {
+		for (unsigned int value = 0u; value < 256u; value++) {
+			memset(block, 0, 4u);
+			block[position] = (uint8_t)value;
+			zassert_true(zf_sdio_encode(block, 4u, 4u, image));
+			for (uint8_t lane = 0u; lane < 4u; lane++) {
+				for (size_t bit = 0u; bit < sizeof(bits); bit++) {
+					bits[bit] = (uint8_t)((image_nibble(bit) >> lane) & 1u);
+				}
+				uint16_t crc = crc16_bits(bits, sizeof(bits));
+
+				for (size_t bit = 0u; bit < 16u; bit++) {
+					zassert_equal((crc >> (15u - bit)) & 1u,
+						      (image_nibble(8u + bit) >> lane) & 1u);
+				}
+			}
+		}
+	}
+}
+
+ZTEST(sdio_codec, test_four_bit_codec_handles_every_byte_alignment)
+{
+	_Alignas(uint32_t) uint8_t input[515];
+	_Alignas(uint32_t) uint8_t wire[523];
+	_Alignas(uint32_t) uint8_t output[515];
+
+	zassert_true(zf_sdio_encode(block, sizeof(block), 4u, image));
+	for (size_t offset = 0u; offset < sizeof(uint32_t); offset++) {
+		memcpy(input + offset, block, sizeof(block));
+		zassert_true(zf_sdio_encode(input + offset, sizeof(block), 4u, wire + offset));
+		zassert_mem_equal(image, wire + offset, sizeof(block) + 8u);
+		zassert_true(zf_sdio_decode(wire + offset, output + offset, sizeof(block), 4u));
+		zassert_mem_equal(block, output + offset, sizeof(block));
+		wire[offset + 100u] ^= 0x04u;
+		zassert_false(zf_sdio_decode(wire + offset, output + offset, sizeof(block), 4u));
+	}
+}
+
 ZTEST(sdio_codec, test_one_bit_image_drives_dat0_only)
 {
 	static uint8_t bits[4096];
@@ -215,6 +292,12 @@ ZTEST(sdio_codec, test_clock_plan_matches_rp2040_and_rp2350_limits)
 	zassert_true(zf_sdio_plan_clock(150000000u, 25000000u, true, &ticks, &actual));
 	zassert_equal(768u, ticks);
 	zassert_equal(25000000u, actual);
+	zassert_true(zf_sdio_plan_clock(200000000u, 25000000u, false, &ticks, &actual));
+	zassert_equal(1024u, ticks);
+	zassert_equal(25000000u, actual);
+	zassert_true(zf_sdio_plan_clock(200000000u, 50000000u, true, &ticks, &actual));
+	zassert_equal(512u, ticks);
+	zassert_equal(50000000u, actual);
 }
 
 ZTEST(sdio_codec, test_clock_plan_rejects_untimeable_requests)

@@ -342,4 +342,8 @@ config BT_SHELL
 	default n
 endif
 
+choice COMPILER_OPTIMIZATIONS
+	default SPEED_OPTIMIZATIONS if SOC_RP2040 && ZF_SDHC_RPI_PICO_PIO && !DEBUG && !COVERAGE
+endchoice
+
 source "Kconfig.zephyr"

@@ -30,7 +30,7 @@ keep hardware configuration and reported allocation consistent; validate the new
 | Native image controller | Espressif SDHC slot 0, compatible `espressif,esp32-sdhc-slot`, four-bit bus | ZephyrForge PIO SD host on PIO1, compatible `zephyrforge,rpi-pico-pio-sdhc`, four-bit bus |
 | SPI image controller | SPI3, compatible `zephyr,sdhc-spi-slot` | SPI0, compatible `zephyr,sdhc-spi-slot` |
 | Native Kconfig driver | `CONFIG_SDHC_ESP32` | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
-| Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
+| Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock |
 | Requested SPI ceiling | 25 MHz | 25 MHz |
 | Native image pads | [SDMMC pad drive](../hardware/sd-card-wiring.md#esp32-s3-devkitc-1-n16r8) | Default drive; Schmitt-trigger inputs |
 
@@ -54,6 +54,8 @@ The Pico native host is ported from PicoForge's PIO SDIO engine and implements t
 same SD stack, disk and filesystem layers run above it. It owns PIO1, using two state machines and the instruction
 memory, which it reloads between reads and writes, plus one DMA channel claimed through pico-sdk. It cannot be
 enabled together with Zephyr's RP DMA driver, which does not coordinate channel claims with pico-sdk.
+RP2040 native storage builds default to speed optimization rather than size optimization, including the SDK's C
+library. Debug and coverage builds retain their respective optimization defaults.
 
 ### Clock negotiation
 
@@ -63,8 +65,9 @@ legacy clock, at most 25 MHz requested. When both card and host support four-bit
 Zephyr SD stack selects four bits independently of High Speed.
 The ESP32 driver divides a 160 MHz source: a 25 MHz request produces about
 22.9 MHz, while 40 MHz is exact. Requesting 50 MHz would still select 40 MHz with this driver.
-The Pico host divides the system clock: High Speed runs at one quarter of it, and a 25 MHz legacy request produces
-about 20.8 MHz on RP2040 and 25 MHz on RP2350. The Pico images do not change the system clock.
+The Pico host divides the system clock: High Speed runs at up to one quarter of it, and a 25 MHz legacy request
+produces 25 MHz on both RP2040 and RP2350. Both
+[build clocks are overclocked](../hardware/README.md#raspberry-pi-pico-targets).
 There is no UHS/1.8 V mode or automatic clock reduction after CRC errors.
 Read and initialization-command retries follow Zephyr's configured limits. SD writes are submitted once on every
 storage profile: a failed or timed-out transfer may already have accepted blocks, so it is not automatically replayed.

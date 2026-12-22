@@ -1,9 +1,0 @@
-#include <zephyr/dt-bindings/gpio/gpio.h>
-
-&{/zephyr,user} {
-	sd-detect-gpios = <&gpio0 8 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
-};
-
-&zephyrforge_sd {
-	max-bus-freq = <25000000>;
-};

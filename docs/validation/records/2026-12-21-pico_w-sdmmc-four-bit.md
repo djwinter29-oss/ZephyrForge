@@ -32,6 +32,26 @@ time was 25.9 s in CRC calculation and 11.3 s copying. During the write phase, t
 and 2.9 s for copying. These differences identify where time accumulates but do not establish why reads are slower or
 demonstrate a performance fix.
 
+## CRC microbenchmark, 2026-12-22
+
+A temporary standalone, non-storage image measured four-lane CRC prototypes on the same Pico W at 200 MHz. It used
+the 2 KiB byte lookup, checked variants against a bit-serial reference for block sizes from 4 to 512 bytes and all
+four byte alignments, and timed 4,096 iterations of a 512-byte block per measurement. The image had no Wi-Fi or
+filesystem, and the card was removed. Medians of three rounds were:
+
+| Variant | CRC only | CRC and copy |
+|---|---:|---:|
+| Current byte loop, separate tables and `memcpy` | 201.36 ms | 218.28 ms |
+| Four-byte unrolling, separate tables and `memcpy` | 171.65 ms | 188.75 ms |
+| Paired table, byte loop and `memcpy` | 210.75 ms | 227.83 ms |
+| Byte loop with fused byte copy | 252.72 ms | 263.21 ms |
+| Paired table and four-byte unrolling with `memcpy` | 181.93 ms | 199.02 ms |
+| Paired table, four-byte unrolling and fused byte copy | 255.57 ms | 281.79 ms |
+| Paired table, four-byte unrolling and fused four-byte copy | 232.02 ms | 489.04 ms |
+
+These are isolated codec timings from one boot, not SD or filesystem throughput. They do not measure DMA, Wi-Fi
+contention, or RP2350 behavior. The previous firmware was restored and verified after the test.
+
 ## Coverage
 
 - Four-bit initialization, mount, write/read verification and cleanup: **Passed** for this setup.

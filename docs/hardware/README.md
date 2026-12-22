@@ -83,7 +83,9 @@ output disconnected. Install firmware with the
 
 Pico and Pico 2 use GP25 for the onboard GPIO LED. W variants have no direct LED GPIO: the CYW43439 radio
 uses PIO0 with GP23 enable, GP24 shared data/host wake, GP25 chip select and GP29 clock.
-The build clock is 125 MHz on RP2040 and 150 MHz on RP2350.
+The build clock is 200 MHz on both RP2040 and RP2350. Both settings are overclocks outside the
+manufacturer's rated frequency; stability depends on the individual board, power supply and temperature. Back up
+data and validate the actual hardware before relying on it.
 
 ## STM32 targets
 
