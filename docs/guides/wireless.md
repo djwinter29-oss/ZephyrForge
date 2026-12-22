@@ -16,6 +16,8 @@ Connect over USB and open **Device information**. For the controls in your clien
 
 Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterprise networks are not supported.
 With a saved SSID the board joins automatically at boot. Confirm connection by checking for an IPv4 address.
+Pico W uses an experimental entropy source for its network random generator, even when SSH is disabled. This source
+has not been security validated.
 
 1. Select a scanned network or enter its name (SSID).
 2. Enter a password if required, then choose **Test connection**.

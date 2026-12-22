@@ -70,9 +70,10 @@ the repository root, with no other program using the board's flashing port.
 
 ### ESP32-S3
 
-**Custom builds:** If you used `--with`, `--without` or `--benchmark-chunk-size`, the flash wrapper selects
-the default image instead. Verify the board and [build directory](../development/firmware-build.md#optional-modules),
-then run this from the repository root in the initialized Zephyr environment. Replace `BUILD_DIR` and `PORT`:
+**Custom builds:** If you used `--with`, `--without` other than `--without ssh-shell`, or
+`--benchmark-chunk-size`, the flash wrapper selects the default image instead. Verify the board and
+[build directory](../development/firmware-build.md#optional-modules), then run this from the repository root in
+the initialized Zephyr environment. Replace `BUILD_DIR` and `PORT`:
 
 ```sh
 west flash -d BUILD_DIR --no-rebuild --runner esp32 --esp-device PORT --no-erase
@@ -89,6 +90,9 @@ bash tools/firmware/flash.sh --port PORT
 
 # Examples for other images
 bash tools/firmware/flash.sh --board esp32s3 --storage none --port PORT
+
+# Select the SSH-disabled image
+bash tools/firmware/flash.sh --without ssh-shell --port PORT
 ```
 
 Without `--port`, the wrapper detects a likely USB-UART port, preferring Silicon Labs CP210x devices. If several
@@ -96,7 +100,9 @@ ports are equally likely, it requires an explicit choice. Use `python -m serial.
 venv to identify ports on Linux; fix serial permissions rather than running the flasher as root.
 
 The wrapper checks the board, storage profile, artifacts, and flash limits. Missing or empty artifacts cause a
-build, **including during `--dry-run`**. A complete existing build is reused, so rebuild after changing source.
+build, **including during `--dry-run`**. When building an SSH-enabled image, pass
+`--ssh-authorized-key /path/to/authorized.pem`; the same option forces a rebuild if an image already exists.
+A complete existing build is otherwise reused, so rebuild after changing source.
 Uploads replace image sectors without requesting a full-chip erase. Saved
 [boot settings](../reference/boot-settings.md#flash-reservation) survive normal uploads; the wrapper does not access
 the SD card.

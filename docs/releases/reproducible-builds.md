@@ -42,8 +42,8 @@ export ZEPHYRFORGE_VERSION=0.1.0
 export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
 export VENV_DIR="$PWD/build/repro-venv"
 export ZEPHYRFORGE_RELEASE_BUILD=1
-bash tools/firmware/build.sh --board esp32s3 --storage sdmmc
-sha256sum build/firmware/zephyr/zephyr.bin
+bash tools/firmware/build.sh --board esp32s3 --storage sdmmc --without ssh-shell
+sha256sum build/firmware-no-ssh-shell/zephyr/zephyr.bin
 ```
 
 Retain both hosts' image hashes, receipts, dependency inputs, frozen manifests, generated configuration/DTS and

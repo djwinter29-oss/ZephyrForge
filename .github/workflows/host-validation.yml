@@ -232,13 +232,13 @@ jobs:
         # build.sh fails when the resolved Kconfig does not honor a requested module switch.
         include:
           - {args: "--board esp32s3 --without wifi", title: "ESP32-S3 without Wi-Fi"}
-          - {args: "--board esp32s3 --without bluetooth", title: "ESP32-S3 without Bluetooth"}
-          - {args: "--board esp32s3 --without usb-msc", title: "ESP32-S3 without USB MSC"}
-          - {args: "--board esp32s3 --without benchmark", title: "ESP32-S3 without benchmark"}
-          - {args: "--board esp32s3 --without led --without cpu-load --without temperature",
+          - {args: "--board esp32s3 --without ssh-shell --without bluetooth", title: "ESP32-S3 without Bluetooth"}
+          - {args: "--board esp32s3 --without ssh-shell --without usb-msc", title: "ESP32-S3 without USB MSC"}
+          - {args: "--board esp32s3 --without ssh-shell --without benchmark", title: "ESP32-S3 without benchmark"}
+          - {args: "--board esp32s3 --without ssh-shell --without led --without cpu-load --without temperature",
              title: "ESP32-S3 without LED and telemetry sensors"}
-          - {args: "--board esp32s3 --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
-          - {args: "--board esp32s3 --with ssh-shell --with uart-shell
+          - {args: "--board esp32s3 --without ssh-shell --with uart-shell", title: "ESP32-S3 with UART and kernel shells"}
+          - {args: "--board esp32s3 --with uart-shell
                     --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
              title: "ESP32-S3 with SSH and UART diagnostics (test public key)"}
           - {args: "--board esp32s3 --storage none --without wifi --without bluetooth --without led

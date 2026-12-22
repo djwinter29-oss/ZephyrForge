@@ -3,8 +3,8 @@
 [Documentation](../README.md) / Guides / Diagnostic shells
 
 UART console output and the UART shell are separate capabilities. Console logs are enabled in normal builds;
-interactive UART and SSH commands must be built explicitly. Use a serial terminal for [UART](#uart) or an SSH
-client for [Wi-Fi diagnostics](#ssh). Dashboard management uses USB HID.
+the interactive UART shell is opt-in. Wi-Fi builds enable SSH by default and require an authorized public key.
+Use a serial terminal for [UART](#uart) or an SSH client for [Wi-Fi diagnostics](#ssh). Dashboard management uses USB HID.
 
 ## UART
 
@@ -20,9 +20,12 @@ UART access is unauthenticated and requires trusted physical access.
 
 ## SSH
 
-SSH is supported on ESP32-S3. Native Zephyr SSH is Apache-2.0 licensed and remains an experimental
-upstream subsystem. It uses public-key authentication only, with one client and one shell channel at a time.
-There is no password login, file transfer, or browser SSH terminal.
+SSH is supported on ESP32-S3, available experimentally on Pico W without SD storage, and build-tested on Pico 2 W.
+The Pico W random source
+has not been security validated; use its experimental image only on a trusted network, not for production.
+Native Zephyr SSH is Apache-2.0 licensed and remains an experimental upstream subsystem. It uses public-key
+authentication only, with one client and one shell channel at a time. There is no password login, file transfer,
+or browser SSH terminal.
 
 ### Prepare an authorized client key
 
@@ -38,13 +41,24 @@ From the repository root:
 
 ```sh
 ssh-keygen -e -m PKCS8 -f ~/.ssh/zephyrforge.pub > ~/.ssh/zephyrforge-authorized.pem
-bash tools/firmware/build.sh --board esp32s3 --with ssh-shell \
+bash tools/firmware/build.sh --board esp32s3 \
   --ssh-authorized-key ~/.ssh/zephyrforge-authorized.pem
 ```
 
-[Flash the custom build](flashing.md#esp32-s3) using `build/firmware-with-ssh-shell` as `BUILD_DIR`.
+[Flash the build](flashing.md#esp32-s3).
 The authorized public key is embedded in the image. Retain it for rebuilds; changing it requires rebuilding
 and flashing. Never pass a private key or use shared sample credentials.
+
+For an experimental Pico W image, use the same public key with:
+
+```sh
+bash tools/firmware/build.sh --board pico_w --storage none \
+  --ssh-authorized-key ~/.ssh/zephyrforge-authorized.pem
+```
+
+This image has no SD-card support. Check the
+[Pico W country setting](../development/manual-firmware-builds.md#raspberry-pi-pico-family) before use, then
+[flash the UF2](flashing.md#raspberry-pi-pico). Pico W SSH with SDMMC or SPI is not currently supported.
 
 ### Connect
 
@@ -61,13 +75,15 @@ an image built without it. UART and SSH may be enabled together. At `ZephyrForge
 in OpenSSH, press Enter, then type `~.`.
 
 SSH may not be ready immediately. After the first IPv4 connection, each device generates a unique 2048-bit RSA
-host key outside the management loop. The key persists across reboots and ordinary firmware uploads.
-SSH images disable Wi-Fi modem sleep to keep the RF entropy source active, increasing power consumption.
+host key outside the management loop. Pico W provisioning may take several minutes; keep the board powered until
+it finishes. The key persists across reboots and ordinary firmware uploads.
+ESP32-S3 SSH images disable Wi-Fi modem sleep to keep the RF entropy source active, increasing power consumption.
 On N16R8 they use PSRAM for network buffers to leave internal heap space for cryptography.
 
 ### Key storage and recovery
 
 The ESP32-S3 reserves flash `0xFB1000` through `0xFB3FFF` for SSH keys, separate from the boot-settings sector.
+Pico W and Pico 2 W SSH images reserve `0x101000` through `0x103FFF` for SSH keys, after their boot-settings sector.
 NVS stores the private host key with data-integrity checks; it is **not encrypted at rest**. Protect physical
 flash, UART-download and JTAG access. Keys never enter dashboard reports or application logs.
 

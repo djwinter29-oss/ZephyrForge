@@ -22,7 +22,7 @@ systems, install the prerequisites it reports with your package manager.
 
 | Board and default storage | Command | Primary image |
 | --- | --- | --- |
-| ESP32-S3 N16R8, SDMMC | `bash tools/firmware/build.sh --board esp32s3` | `build/firmware/zephyr/zephyr.bin` |
+| ESP32-S3 N16R8, SDMMC | `bash tools/firmware/build.sh --board esp32s3 --ssh-authorized-key /path/to/authorized.pem` | `build/firmware/zephyr/zephyr.bin` |
 | Pico family, SDMMC | `bash tools/firmware/build.sh --board pico` | `build/firmware-pico/zephyr/zephyr.uf2` |
 | Blackpill F411CE, SDMMC | `bash tools/firmware/build.sh --board blackpill_f411ce` | `build/firmware-blackpill_f411ce/zephyr/zephyr.bin` |
 | NUCLEO-H753ZI, SDMMC | `bash tools/firmware/build.sh --board nucleo_h753zi` | `build/firmware-nucleo_h753zi/zephyr/zephyr.bin` |
@@ -30,12 +30,13 @@ systems, install the prerequisites it reports with your package manager.
 The defaults are `--board esp32s3 --storage sdmmc`.
 For Pico W, Pico 2, or Pico 2 W, replace `pico` with `pico_w`, `pico2`, or `pico2_w` in the command
 and output directory. For W boards, check the [Wi-Fi country setting](manual-firmware-builds.md#raspberry-pi-pico-family)
-before use.
+before use. Wi-Fi builds enable SSH by default and require an authorized public key; use `--without ssh-shell` to
+build without SSH. Pico W SSH currently requires `--storage none`.
 
 ### Configuration and storage profiles
 
 Pass `--storage` to select a profile and its board-specific overlay. For example, build an ESP32-S3 SPI image
-with `bash tools/firmware/build.sh --storage sd-spi`.
+with `bash tools/firmware/build.sh --storage sd-spi --without ssh-shell`.
 
 | Profile | Storage on all supported boards | Output directory suffix |
 | --- | --- | --- |
@@ -55,7 +56,7 @@ The table lists wrapper names and corresponding `ZephyrForge modules` Kconfig sy
 | --- | --- | --- | --- |
 | `wifi` | `CONFIG_ZF_WIFI` | Boards with Wi-Fi | No Wi-Fi stack; `ssh-shell` cannot be enabled |
 | `bluetooth` | `CONFIG_ZF_BLUETOOTH` | Boards with a supported BLE controller | No BLE peripheral |
-| `ssh-shell` | `CONFIG_ZF_SSH_SHELL` | Off | No SSH diagnostic shell |
+| `ssh-shell` | `CONFIG_ZF_SSH_SHELL` | Wi-Fi builds | No SSH diagnostic shell |
 | `uart-shell` | `CONFIG_ZF_UART_SHELL` | Off | No UART diagnostic shell |
 | `cpu-load` | `CONFIG_ZF_CPU_LOAD` | On | Runtime accounting disabled; CPU load unavailable |
 | `temperature` | `CONFIG_ZF_TEMPERATURE` | Boards with a temperature sensor node | Sampling disabled; temperature unavailable |
@@ -75,9 +76,11 @@ before reducing stack allocations.
 Telemetry Report `3` remains available in every image because hosts use its uptime to track device freshness.
 CPU-load and die-temperature fields independently report unavailable when their modules are omitted.
 
-`--with ssh-shell` requires Wi-Fi, a dedicated SSH key partition and `--ssh-authorized-key PEM_FILE`; see
-[SSH provisioning](../guides/diagnostic-shells.md#ssh). A UART-shell build without SSH also includes the kernel shell;
-its `kernel thread stacks` command reports each thread's unused stack.
+SSH requires Wi-Fi, a dedicated SSH key partition and `--ssh-authorized-key PEM_FILE`; see
+[SSH provisioning](../guides/diagnostic-shells.md#ssh). Pico W SSH requires `--storage none`; builds with SDMMC or
+SPI must use `--without ssh-shell`. A UART-shell build without SSH also includes the kernel shell; its
+`kernel thread stacks` command reports each thread's unused stack. Published images explicitly disable SSH because
+they cannot contain a user's authorized public key.
 
 USB HID management is always built and needs the board overlay's HID node; the build fails without it. SD storage
 (`CONFIG_ZF_STORAGE`) follows the storage overlay selected by `--storage`. Storage never enables FAT formatting;
@@ -87,7 +90,7 @@ Omitted radios cannot be enabled at runtime. Removing a module does not erase sa
 omitted the image advertises no wireless support; with Bluetooth alone it still reports BLE and credential status.
 
 Each explicit choice appends `-no-MODULE` or `-with-MODULE` to the build directory in table order, followed by
-`-benchmark-BYTES` if specified. These builds are separate from the defaults used by the flash and release wrappers.
+`-benchmark-BYTES` if specified. These builds are separate from the defaults.
 
 Kconfig owns module dependencies and hardware availability. The wrapper configures first and stops before
 compiling when the resolved configuration does not honor a `--with`, `--without` or chunk-size choice, for example
@@ -97,9 +100,9 @@ Examples:
 
 ```sh
 bash tools/firmware/build.sh --without wifi --without bluetooth
-bash tools/firmware/build.sh --without usb-msc --without benchmark
-bash tools/firmware/build.sh --with uart-shell --without cpu-load
-bash tools/firmware/build.sh --benchmark-chunk-size 8192
+bash tools/firmware/build.sh --without ssh-shell --without usb-msc --without benchmark
+bash tools/firmware/build.sh --without ssh-shell --with uart-shell --without cpu-load
+bash tools/firmware/build.sh --without ssh-shell --benchmark-chunk-size 8192
 ```
 
 After building, follow the [source upload steps](../guides/flashing.md#from-a-source-build).
