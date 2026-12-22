@@ -23,6 +23,7 @@
   --header-muted: #b6d1ca;
   --button-text: #ffffff;
   --input-border: #cbd6d3;
+  --control-border: #788581;
   --selection-surface: #e8f4f1;
   --hover-surface: #e8eeeb;
   --disabled-surface: #f2f5f4;
@@ -108,6 +109,18 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .button:disabled { cursor: wait; opacity: .55; }
 .button-secondary { background: var(--paper); border-color: var(--input-border); color: var(--teal-ink); }
 .button-secondary:hover:not(:disabled) { background: var(--hover-surface); }
+.actions select {
+  min-height: 38px;
+  min-width: 0;
+  max-width: min(330px, 100%);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 12px var(--mono);
+}
+.actions select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .identity {
   position: relative;
@@ -184,7 +197,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .heading-link:not(:disabled):hover { border-bottom-width: 2px; }
 .heading-link:focus-visible { border-radius: 3px; outline: 3px solid var(--focus); outline-offset: 3px; }
 .heading-link:disabled { color: var(--ink); cursor: default; opacity: 1; }
-.settings-icon { display: inline-block; width: 16px; height: 16px; margin-left: 4px; vertical-align: -2px; }
+.heading-icon { display: inline-block; width: 16px; height: 16px; margin-left: 4px; vertical-align: -2px; }
 .sample-time { margin: 0; color: var(--muted); font: 12px var(--mono); font-variant-numeric: tabular-nums; }
 .runtime-grid {
   display: grid;
@@ -342,6 +355,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
     --header-muted: #c1d9d5;
     --button-text: #ffffff;
     --input-border: #526568;
+    --control-border: #8b9b98;
     --selection-surface: #24413f;
     --hover-surface: #29383a;
     --disabled-surface: #202e30;
@@ -353,7 +367,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 
 @media (prefers-contrast: more) {
   :root { --muted: #40545a; --line: #9aa8a6; }
-  .button, .wireless-dialog input, .settings-controls select, .pin-map-disclosure { border-width: 2px; }
+  .button, .wireless-dialog input, .settings-controls select, .actions select, .pin-map-disclosure { border-width: 2px; }
 }
 
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
@@ -361,10 +375,10 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 }
 
 @media (forced-colors: active) {
-  .button, .wireless-dialog input, .benchmark-controls input, .settings-controls select, .pin-map-disclosure,
-  .wifi-network, .confirmation-dialog { border: 1px solid ButtonText; }
+  .button, .wireless-dialog input, .benchmark-controls input, .settings-controls select, .actions select,
+  .pin-map-disclosure, .wifi-network, .confirmation-dialog { border: 1px solid ButtonText; }
   .button:focus-visible, .wireless-dialog input:focus-visible, .benchmark-controls input:focus-visible,
-  .settings-controls select:focus-visible,
+  .settings-controls select:focus-visible, .actions select:focus-visible,
   .wifi-network:focus-visible, .heading-link:focus-visible, .identity-details > summary:focus-visible,
   .pin-map-disclosure > summary:focus-visible,
   .brand:focus-visible {

@@ -57,10 +57,11 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   };
 
   for (const control of settingsRadios) {
+    // Record the draft before wireless-form change handlers can schedule a render.
     control.addEventListener("change", () => {
       const settings = getSession().state.settings;
       setUi({ settings_dirty: selectedRadios() !== (settings?.radios ?? 0) });
-    });
+    }, { capture: true });
   }
   settingsSave.addEventListener("click", () => {
     if (settingsSave.disabled) return;

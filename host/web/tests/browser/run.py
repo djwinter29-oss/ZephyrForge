@@ -1104,7 +1104,11 @@ def check_benchmark_dialog(page: Page, origin: str, host_name: str) -> None:
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
     page.wait_for_function("!document.querySelector('#storage-open').disabled")
-    page.locator("#storage-open").click()
+    opener = page.get_by_role("button", name="Storage: open storage benchmark")
+    icon = opener.locator("svg")
+    expect(icon).to_be_visible()
+    assert icon.get_attribute("aria-hidden") == "true"
+    icon.click()
     dialog = page.locator("#benchmark-dialog")
     expect(dialog).to_be_visible()
     expect(page.locator("#benchmark-state")).to_have_text("Writing")

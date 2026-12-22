@@ -192,7 +192,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 650; }
 .heading-link:not(:disabled):hover { border-bottom-width: 2px; }
 .heading-link:focus-visible { border-radius: 3px; outline: 3px solid var(--focus); outline-offset: 3px; }
 .heading-link:disabled { color: var(--ink); cursor: default; opacity: 1; }
-.settings-icon { display: inline-block; width: 16px; height: 16px; margin-left: 4px; vertical-align: -2px; }
+.heading-icon { display: inline-block; width: 16px; height: 16px; margin-left: 4px; vertical-align: -2px; }
 .sample-time { margin: 0; color: var(--muted); font: 12px var(--mono); font-variant-numeric: tabular-nums; }
 .runtime-grid {
   display: grid;
