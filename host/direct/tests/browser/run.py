@@ -132,7 +132,7 @@ def check_focus_contrast(browser: Browser, origin: str, errors: list[str]) -> No
                     ['.topbar .button:focus-visible', '--lime', '--teal-dark'],
                     ['.identity-details > summary:focus-visible', '--focus', '--paper'],
                     ['.pin-map-disclosure > summary:focus-visible', '--focus', '--paper'],
-                    ['.wireless-dialog input:focus-visible', '--focus', '--paper'],
+                    ['.settings-dialog input:focus-visible', '--focus', '--paper'],
                     ['.settings-controls select:focus-visible', '--focus', '--paper'],
                     ['.wifi-network:focus-visible', '--teal', '--paper'],
                 ].map(([selector, foreground, background]) => {

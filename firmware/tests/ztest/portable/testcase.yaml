@@ -12,6 +12,17 @@ tests:
     extra_args:
       - ZF_TEST_BENCHMARK_ONLY=1
       - ZF_TEST_BENCHMARK_BUFFER_ALIGNMENT=1
+  zephyrforge.portable.benchmark_heap:
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - unit
+    extra_args:
+      - ZF_TEST_BENCHMARK_ONLY=1
+      - ZF_TEST_BENCHMARK_BUFFER_ALIGNMENT=1
+      - ZF_TEST_BENCHMARK_HEAP_BUFFER=1
+    extra_configs:
+      - CONFIG_HEAP_MEM_POOL_SIZE=65536
   zephyrforge.portable.benchmark_4096:
     platform_allow:
       - native_sim/native/64

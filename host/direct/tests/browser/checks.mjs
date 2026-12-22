@@ -92,32 +92,27 @@ await run("Wi-Fi selection and cancellation failure/retry keep accurate state", 
 
   const wifi = document.querySelector("#direct-settings-wifi");
   const dialog = document.querySelector("#direct-wifi-dialog");
-  wifi.focus();
-  wifi.value = "configure";
-  wifi.dispatchEvent(new Event("input", { bubbles: true }));
+  wifi.checked = true;
+  wifi.dispatchEvent(new Event("change", { bubbles: true }));
+  document.querySelector("#direct-wifi-scan").click();
   check(dialog.open, "Wi-Fi dialog did not open");
   check(dialog.contains(document.activeElement), "focus did not move into the Wi-Fi dialog");
-  document.querySelector("#direct-wifi-scan").click();
   await waitFor(() => document.querySelector("#direct-wifi-networks").children.length === 2, "scan did not finish");
   const networks = document.querySelector("#direct-wifi-networks").children;
-  networks[0].click();
   networks[1].click();
   check(networks[0].getAttribute("aria-pressed") === "false"
     && networks[1].getAttribute("aria-pressed") === "true", "selected network state is incorrect");
   check(!networks[1].hasAttribute("role"), "network choice overrides native button semantics");
+  document.querySelector("#direct-wifi-scan").click();
+  await waitFor(() => !form.operationBusy(), "second scan did not finish");
   document.querySelector("#direct-wifi-other").click();
-  check(networks[1].getAttribute("aria-pressed") === "false", "manual selection kept a scanned network selected");
   const ssid = document.querySelector("#direct-wifi-ssid");
   ssid.value = "browser-check";
   ssid.dispatchEvent(new Event("input", { bubbles: true }));
   document.querySelector("#direct-wifi-connect").click();
-  await waitFor(() => !dialog.open, "Wi-Fi test did not finish and close the dialog");
-  check(document.activeElement === wifi, "focus was not restored after Wi-Fi test");
+  await waitFor(() => !form.operationBusy(), "Wi-Fi test did not finish");
   check(form.canSave(), "successful Wi-Fi test should allow saving");
 
-  wifi.focus();
-  wifi.value = "configure";
-  wifi.dispatchEvent(new Event("input", { bubbles: true }));
   testFails = true;
   ssid.value = "replacement";
   ssid.dispatchEvent(new Event("input", { bubbles: true }));
@@ -128,29 +123,24 @@ await run("Wi-Fi selection and cancellation failure/retry keep accurate state", 
   check(document.querySelector("#direct-wireless-summary").textContent === form.saveBlockReason(),
     "failed staging does not show its Save blocker");
   testFails = false;
-  const cancel = new Event("cancel", { cancelable: true });
-  dialog.dispatchEvent(cancel);
+  document.querySelector("#direct-wifi-cancel").click();
   await waitFor(() => document.querySelector("#direct-wireless-summary").textContent.includes("temporary failure"),
     "failed cancellation was not reported");
-  check(cancel.defaultPrevented && dialog.open, "failed keyboard cancellation closed the dialog");
   check(!form.canSave(), "saving remained enabled after cancellation failed");
   check(document.querySelector("#direct-wifi-cancel").textContent === "Retry clearing test", "retry is not offered");
 
   document.querySelector("#direct-wifi-cancel").click();
-  await waitFor(() => !dialog.open, "retry did not close the dialog");
+  await waitFor(() => !form.operationBusy(), "retry did not finish");
   check(cancelAttempts === 2, "cancellation retry was not attempted");
   check(form.canSave(), "saving remained blocked after cancellation succeeded");
-  check(document.activeElement === wifi, "focus was not restored after cancellation retry");
-  wifi.value = "configure";
-  wifi.dispatchEvent(new Event("input", { bubbles: true }));
   ssid.value = "tested";
   ssid.dispatchEvent(new Event("input", { bubbles: true }));
   document.querySelector("#direct-wifi-connect").click();
   await waitFor(() => !form.operationBusy() && form.request()?.use_tested_wifi, "second test did not finish");
   wifi.blur();
   wifi.focus();
-  wifi.value = "0";
-  wifi.dispatchEvent(new Event("input", { bubbles: true }));
+  wifi.checked = false;
+  wifi.dispatchEvent(new Event("change", { bubbles: true }));
   await waitFor(() => Boolean(completeCancel), "cancellation did not start");
   form.reset();
   const before = notifications;
@@ -224,20 +214,19 @@ await run("fake WebHID board connects, reports and saves through the production 
       "reboot is not beside live diagnostics");
     hid.reports();
     const bluetooth = page.querySelector("#direct-settings-ble");
-    bluetooth.value = "1";
+    bluetooth.checked = true;
     bluetooth.dispatchEvent(new Event("change"));
     await Promise.resolve();
-    page.querySelector("#settings-save").click();
-    page.querySelector("#confirm-configuration").click();
-    await waitFor(() => page.querySelector("#settings-note").textContent.includes("Invalid wireless configuration"),
-      "enabling Bluetooth without a credential was not rejected");
+    check(page.querySelector("#settings-save").disabled, "enabling Bluetooth without a key must block save");
+    check(page.querySelector("#direct-wireless-summary").textContent.includes("Generate a Bluetooth key"),
+      "missing Bluetooth key was not explained");
     check(hid.sent.length === 0, "invalid radio override sent a control command");
     hid.reports();
-    bluetooth.value = "0";
+    bluetooth.checked = false;
     bluetooth.dispatchEvent(new Event("change"));
     const wifi = page.querySelector("#direct-settings-wifi");
     wifi.focus();
-    wifi.value = "0";
+    wifi.checked = false;
     wifi.dispatchEvent(new Event("input", { bubbles: true }));
     wifi.dispatchEvent(new Event("change"));
     await Promise.resolve();
@@ -290,8 +279,9 @@ await run("save completion preserves newer drafts", async () => {
       });
       await Promise.resolve();
       const bluetooth = page.querySelector("#direct-settings-ble");
-      bluetooth.value = "1";
+      bluetooth.checked = true;
       bluetooth.dispatchEvent(new Event("change"));
+      page.querySelector("#direct-ble-generate").click();
       await Promise.resolve();
       page.querySelector("#settings-save").click();
       page.querySelector("#confirm-configuration").click();
@@ -299,12 +289,12 @@ await run("save completion preserves newer drafts", async () => {
       await fixture.client.disconnect();
       await Promise.resolve();
       await fixture.ready();
-      page.querySelector("#direct-settings-ble").value = "1";
+      page.querySelector("#direct-settings-ble").checked = true;
       page.querySelector("#direct-settings-ble").dispatchEvent(new Event("change"));
       if (outcome === "reject") rejectSave(new Error("Old save failed"));
       else resolveSave(null);
       await new Promise(resolve => setTimeout(resolve, 0));
-      check(page.querySelector("#direct-settings-ble").value === "1", `${outcome}: a newer draft was cleared`);
+      check(page.querySelector("#direct-settings-ble").checked === true, `${outcome}: a newer draft was cleared`);
       const note = page.querySelector("#settings-note").textContent;
       check(!/Settings saved|Old save failed/.test(note), `${outcome}: obsolete save changed the UI`);
     });

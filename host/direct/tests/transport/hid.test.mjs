@@ -15,6 +15,27 @@ function padded(report, length) {
   return new DataView(buffer.buffer, 1, length);
 }
 
+test("WebHID feature reports with report IDs work through connection and commands", async () => {
+  for (const maximum of [false, true]) {
+    const { client, device, sent } = fakeConnection({ moduleMemory: memoryInventory() });
+    const receive = device.receiveFeatureReport;
+    device.receiveFeatureReport = async id => {
+      const report = await receive(id);
+      const bytes = new Uint8Array(maximum ? 69 : report.byteLength + 1);
+      bytes[0] = id;
+      bytes.set(report, 1);
+      return padded(bytes, bytes.length);
+    };
+    await client.connect();
+    assert.equal(client.state.connected, true);
+    assert.equal(client.state.hardware.flash_total_bytes, 16 << 20);
+    await client.readWireless();
+    await client.command(OP.SCAN);
+    assert.equal(sent.length, 1);
+    await client.disconnect();
+  }
+});
+
 test("maximum-sized Windows feature and input buffers work through connection and commands", async () => {
   const { client, device, sent } = fakeConnection({ capabilities: CAPABILITIES | 32, moduleMemory: memoryInventory() });
   const receive = device.receiveFeatureReport;
@@ -54,7 +75,27 @@ test("unexpected feature lengths and nonzero padding remain invalid", async () =
     };
     await client.connect();
     assert.equal(client.state.connected, false, `length ${length}, dirty ${dirty}`);
-    assert.match(describe(client.state.error), /exactly 26/);
+    assert.match(describe(client.state.error), /exactly 26|Unsupported HID layout version/);
+    client.dispose();
+  }
+});
+
+test("framed feature reports reject a wrong ID, nonzero padding and unexpected lengths", async () => {
+  for (const [length, reportId, dirty] of [[27, 2, false], [69, 2, false], [69, 1, true], [28, 1, false]]) {
+    const { client, device } = fakeConnection();
+    const receive = device.receiveFeatureReport;
+    device.receiveFeatureReport = async id => {
+      const report = await receive(id);
+      if (id !== 1) return report;
+      const bytes = new Uint8Array(length);
+      bytes[0] = reportId;
+      bytes.set(report.subarray(0, length - 1), 1);
+      if (dirty) bytes[length - 1] = 1;
+      return padded(bytes, length);
+    };
+    await client.connect();
+    assert.equal(client.state.connected, false, `length ${length}, ID ${reportId}, dirty ${dirty}`);
+    assert.match(describe(client.state.error), new RegExp(`exactly 26 HID payload bytes; received ${dirty ? 68 : length}`));
     client.dispose();
   }
 });

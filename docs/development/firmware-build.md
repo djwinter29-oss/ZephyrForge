@@ -65,8 +65,9 @@ The table lists wrapper names and corresponding `ZephyrForge modules` Kconfig sy
 | `led` | `CONFIG_ZF_LED` | Board with a supported onboard LED | No onboard LED control |
 
 Use `--benchmark-chunk-size BYTES` to set the benchmark's aligned transfer buffer from 4 to 32 KiB
-(default 4 KiB on Blackpill F411CE and Pico W with SSH and storage, and 32 KiB elsewhere). Smaller values
-reduce static RAM use and increase the number of filesystem operations.
+(default 4 KiB on Blackpill F411CE and 32 KiB elsewhere). Smaller values reduce buffer memory use and increase
+the number of filesystem operations. On RP2040 with SSH, the buffer uses shared system heap only during a benchmark;
+on other configurations it reserves static RAM.
 
 For a lean image without changing the defaults, use `--without usb-msc --without benchmark`. Compare it with
 the default for each target using fresh builds and their generated linker memory reports, configurations and

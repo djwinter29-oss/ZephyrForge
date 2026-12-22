@@ -92,7 +92,7 @@ export function renderControls(state, ui, environment) {
   element("msc-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.MSC);
   if (model.settingsValues) {
     ["direct-settings-wifi", "direct-settings-ble"].forEach((id, bit) => {
-      queryElement(`select#${id}`).value = String(model.settingsValues.radios >> bit & 1);
+      queryElement(`input#${id}`).checked = Boolean(model.settingsValues.radios >> bit & 1);
     });
   }
   setText(model.text);

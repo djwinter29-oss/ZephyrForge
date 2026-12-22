@@ -134,6 +134,9 @@ Free-space checks reserve the requested size plus one
 [configured chunk](../development/firmware-build.md#optional-modules). The final transfer is shortened to match
 the file length exactly. The internal-RAM buffer is aligned for the block driver so full chunks remain eligible
 for direct DMA rather than sector-sized bounce transfers.
+On RP2040 with SSH enabled, the buffer is allocated from the shared system heap for the duration of a run.
+If allocation fails, the benchmark reports an I/O failure before creating the file. This temporary heap use
+reduces memory available to Wi-Fi and SSH and is not reflected in linker-unallocated RAM.
 
 ### Admission, progress and timing
 

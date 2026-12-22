@@ -20,7 +20,7 @@ keyInput.value = 32;
 // @ts-expect-error Untagged lookups do not promise input or dialog methods.
 queryElement("#unknown").showModal();
 // @ts-expect-error A select is not a dialog.
-queryElement("select#direct-settings-ble").showModal();
+queryElement("input#direct-settings-ble").showModal();
 queryElement("dialog#direct-wifi-dialog").showModal();
 
 const board = createDashboardStore();

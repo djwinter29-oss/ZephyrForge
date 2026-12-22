@@ -85,15 +85,16 @@ or [result decoding](#get-result).
 ### Wire framing
 
 On the USB HID wire, each report begins with its nonzero report ID. In the tables below, offset `0` is the first
-payload byte after that ID. HIDAPI buffers include the ID at index `0`; WebHID supplies the ID separately and
-exposes only the payload. Other adapters MUST follow their library's documented framing and normalize before
-decoding.
+payload byte after that ID. HIDAPI buffers include the ID at index `0`. WebHID Input events provide the ID
+separately; Chromium Feature reads can include it in the returned data. Adapters MUST normalize API framing
+before decoding.
 
 Some APIs add framing or fixed-size padding. Hosts MUST remove only framing documented by that API, never a
 payload byte based solely on its value, and MUST validate the exact normalized payload length.
-Windows may return zero-padded reports at the collection's maximum input or feature size. WebHID and HIDAPI
-adapters normalize these fixed-size buffers by report ID before decoding; shorter or otherwise malformed
-buffers remain invalid.
+Windows may return zero-padded reports at the collection's maximum input or feature size. WebHID, HIDAPI and
+HidSharp adapters normalize these buffers by report ID before decoding and reject nonzero padding. Direct
+accepts a Feature report ID prefix only when the length identifies a complete report or a maximum-sized
+buffer and the ID matches the request.
 Feature `20` uses a 69-byte HIDAPI buffer; Feature `12` uses 49 bytes. These are control transfers, which can
 span multiple 64-byte packets; they do not require oversized interrupt endpoints.
 

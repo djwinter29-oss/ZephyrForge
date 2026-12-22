@@ -57,6 +57,15 @@ function normalizeReport(data, size, maximum) {
   const tail = new Uint8Array(data.buffer, data.byteOffset + size, maximum - size);
   return tail.every(byte => byte === 0) ? new DataView(data.buffer, data.byteOffset, size) : data;
 }
+/** @param {DataView} data @param {number} id */
+function normalizeFeatureReport(data, id) {
+  const size = featureSizes[id];
+  if (size !== undefined && (data.byteLength === size + 1 || data.byteLength === 69)
+    && data.getUint8(0) === id) {
+    data = new DataView(data.buffer, data.byteOffset + 1, data.byteLength - 1);
+  }
+  return normalizeReport(data, size, 68);
+}
 /**
  * @brief WebHID byte pipe for one opened ZephyrForge device: Feature reports by ID and Input report events.
  * @implements {Transport}
@@ -153,7 +162,7 @@ export class HidTransport extends EventTarget {
     const value = await device.receiveFeatureReport(id);
     signal.throwIfAborted();
     if (device !== this.device) throw new BoardError(REASON.USB_CHANGED);
-    return normalizeReport(value, featureSizes[id], 68);
+    return normalizeFeatureReport(value, id);
   }
 
   /** @brief Write Feature report `id` (payload without the report ID) with the same identity fencing. */

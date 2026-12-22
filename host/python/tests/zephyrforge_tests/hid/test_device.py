@@ -85,6 +85,20 @@ class HidDeviceTests(unittest.TestCase):
         with patch("zephyrforge.hid.device.sys.platform", "win32"), self.assertRaises(ProtocolError):
             client.read_input_report()
 
+    def test_windows_benchmark_command_and_maximum_sized_input(self):
+        report = bytearray(35)
+        report[:5] = bytes((11, 1, 9, 3, 3))
+        struct.pack_into("<IIIIII", report, 5, 1048576, 524288, 0, 500, 0, 0)
+        client = self.connection([report, report[:-1] + b"\1"])
+        client.identity["capabilities"] |= 0x20
+        client._device.feature_reports = {20: [control_result(opcode=4)]}
+        with patch("zephyrforge.hid.device.sys.platform", "win32"):
+            self.assertEqual(client.benchmark(True, 32)["status"], "completed")
+            self.assertEqual(client._device.sent[0][:10], bytes((20, 2, 1, 4, 0, 1, 32, 0, 0, 0)))
+            self.assertEqual(client.read_input_report()["data"]["progress_percent"], 25)
+            with self.assertRaises(ProtocolError):
+                client.read_input_report()
+
     def test_failed_save_without_reboot_warns_cache_may_differ_from_flash(self):
         result = parse_control_result_report(control_result(opcode=5, status=6, error=6))
         with self.assertRaisesRegex(BoardConflict, "Flash may differ from the cache; reboot"):

@@ -36,8 +36,9 @@ test("save completions own their original draft", async () => {
         environment: { secure: true, hid: true, now: Date.now, clipboard: null } });
       try {
         await null;
-        el("#direct-settings-ble").value = "1";
+        el("#direct-settings-ble").checked = true;
         await fire("#direct-settings-ble", "change");
+        await fire("#direct-ble-generate", "click");
         await null;
         await fire("#settings-save", "click");
         const saving = fire("#confirm-configuration", "click");
@@ -46,7 +47,11 @@ test("save completions own their original draft", async () => {
         await null;
         if (outcome === "dispose") dashboard.dispose();
         else await ready();
-        if (outcome !== "dispose") await fire("#direct-ble-generate", "click");
+        if (outcome !== "dispose") {
+          el("#direct-settings-ble").checked = true;
+          await fire("#direct-settings-ble", "change");
+          await fire("#direct-ble-generate", "click");
+        }
         await null;
         const key = el("#direct-ble-secret").value;
         if (outcome === "resolve") resolveSave(null);
@@ -74,7 +79,7 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     secure: Object.getOwnPropertyDescriptor(globalThis, "isSecureContext"),
     sessionStorage: Object.getOwnPropertyDescriptor(globalThis, "sessionStorage"),
   };
-  const prototypes = new Map(["connect", "saveSettings", "reboot"].map(name =>
+  const prototypes = new Map(["connect", "saveWireless", "reboot"].map(name =>
     [name, BoardSession.prototype[name]]));
   const { document, element: el, fire } = createDocument();
   const windowHandlers = new Map();
@@ -95,12 +100,13 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     const hardware = decodeIdentityReport(identity());
     patchState(this, { connected: true, hardware, settings: decodeConfigReport(config(), hardware),
       settings_supported: true, freshness: { 3: "fresh", 10: "fresh" },
-      memory: { sample_valid: true, initialized: true } });
+      memory: { sample_valid: true, initialized: true },
+      wireless: { ssid: "", wifi_enabled: false, ble_enabled: false, ble_key_configured: false } });
   };
-  BoardSession.prototype.saveSettings = async function (settings) {
-    commands.push(["save", settings]);
-    patchState(this, { settings: { ...this.state.settings, ...settings } });
-    return true;
+  BoardSession.prototype.saveWireless = async function (intent) {
+    commands.push(["save", intent]);
+    patchState(this, { settings: { ...this.state.settings, ...intent.board } });
+    return { ...this.state.wireless, ble_enabled: intent.ble_enabled, ble_key_configured: true };
   };
   BoardSession.prototype.reboot = async confirmed => { commands.push(["reboot", confirmed]); };
   try {
@@ -122,9 +128,11 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     assert.equal(el("#status-message").textContent, "Pending command result confirmed after reconnect.");
     await sync({ recovery_message: null });
     assert.equal(el("#settings-save").disabled, true);
-    el("#direct-settings-ble").value = "1"; await fire("#direct-settings-ble", "change"); await null;
+    el("#direct-settings-ble").checked = true; await fire("#direct-settings-ble", "change"); await null;
     await sync({ error: null });
-    assert.equal(el("#direct-settings-ble").value, "1");
+    assert.equal(el("#direct-settings-ble").checked, true);
+    await fire("#direct-ble-generate", "click");
+    await null;
     await fire("#settings-save", "click");
     assert.deepEqual(commands, []);
     assert.equal(el("#configuration-dialog").open, true);
@@ -134,7 +142,9 @@ test("Direct UI preserves radio drafts and separates confirmed reboot", async co
     assert.deepEqual(commands, []);
     await fire("#settings-save", "click");
     await fire("#confirm-configuration", "click");
-    assert.deepEqual(commands, [["save", { system_clock_mhz: 0, sdcard_profile: 0, radios: 2 }]]);
+    assert.equal(commands[0][0], "save");
+    assert.deepEqual(commands[0][1].board, { system_clock_mhz: 0, sdcard_profile: 0, radios: 2 });
+    assert.match(commands[0][1].ble_key, /^[0-9a-f]{64}$/);
     await fire("#settings-reboot", "click");
     assert.equal(commands.length, 1);
     assert.equal(el("#reboot-dialog").open, true);

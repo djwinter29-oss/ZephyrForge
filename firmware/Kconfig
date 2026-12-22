@@ -79,13 +79,12 @@ config ZF_STORAGE_BENCHMARK
 
 config ZF_STORAGE_BENCHMARK_CHUNK_SIZE
 	int "Storage benchmark transfer size"
-	default 4096 if SOC_SERIES_RP2040 && ZF_SSH_SHELL
 	default 4096 if SOC_STM32F411XE
 	default 32768
 	range 4096 32768
 	depends on ZF_STORAGE_BENCHMARK
 	help
-	  Size in bytes of the aligned verification buffer. Smaller values reduce static RAM at the cost of more
+	  Size in bytes of the aligned verification buffer. Smaller values reduce buffer memory at the cost of more
 	  filesystem calls.
 
 config ZF_WIFI

@@ -33,8 +33,8 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   const settingsSave = button("settings-save");
   const settingsReboot = button("settings-reboot");
   const settingsRadios = [
-    queryElement("select#direct-settings-wifi"),
-    queryElement("select#direct-settings-ble"),
+    queryElement("input#direct-settings-wifi"),
+    queryElement("input#direct-settings-ble"),
   ];
   const configurationDialog = queryElement("dialog#configuration-dialog");
   const rebootDialog = queryElement("dialog#reboot-dialog");
@@ -53,7 +53,7 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
   const selectedRadios = () => {
     const session = getSession();
     return session.state.hardware?.capabilities & CAP.WIRELESS
-      ? Number(settingsRadios[0].value) | Number(settingsRadios[1].value) << 1 : 0;
+      ? Number(settingsRadios[0].checked) | Number(settingsRadios[1].checked) << 1 : 0;
   };
 
   for (const control of settingsRadios) {
@@ -66,8 +66,9 @@ export function mountSettingsDialogs({ getSession, run, setUi, ui, wirelessForm,
     if (settingsSave.disabled) return;
     const session = getSession();
     const wirelessWarning = element("direct-configuration-wireless-warning");
-    wirelessWarning.textContent = UI_TEXT.wirelessSaveWarning;
-    wirelessWarning.hidden = !wirelessForm.dirty();
+    const warnings = wirelessForm.saveWarnings();
+    wirelessWarning.textContent = warnings.join(" ");
+    wirelessWarning.hidden = warnings.length === 0;
     const wifiEnabled = session.state.hardware?.capabilities & CAP.WIRELESS
       ? Boolean(selectedRadios() & RADIOS.WIFI) : null;
     const bleEnabled = wifiEnabled === null ? false : Boolean(selectedRadios() & RADIOS.BLE);
