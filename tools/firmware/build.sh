@@ -130,10 +130,6 @@ if "$experimental_pico_ssh"; then
 		exit 1
 	fi
 fi
-if [[ "$board" == pico_w && "$storage" != none ]] && "$ssh_shell"; then
-	printf 'Error: Pico W SSH does not currently support SD storage; use --storage none or --without ssh-shell.\n' >&2
-	exit 1
-fi
 [[ "$board" != pico* ]] || family=rpi_pico
 # Overlays describe hardware: family board, Pico SoC flash layout, then SD card wiring. Kconfig enables each module
 # whose hardware the devicetree describes.

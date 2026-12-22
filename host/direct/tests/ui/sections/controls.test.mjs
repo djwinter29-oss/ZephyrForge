@@ -12,6 +12,17 @@ const ui = (state, changes = {}) => ({ eligibility: deriveOperationEligibility(s
   ...changes });
 const environment = { secure: true, hid: true };
 
+test("Pico W LED control is shown only when the firmware advertises it", () => withDocument(element => {
+  const state = snapshot();
+  state.hardware = { ...state.hardware, board_model: 3, transport: null, capabilities: 0x86 };
+  renderControls(state, ui(state), environment);
+  assert.equal(element("#led-control").hidden, true);
+  state.hardware.capabilities |= 1;
+  renderControls(state, ui(state), environment);
+  assert.equal(element("#led-control").hidden, false);
+  assert.equal(element("select#led-colour").options.find(option => option.value === "1").textContent, "On");
+}));
+
 test("USB button shows the default Bluetooth ID with an accessible connection label", () => {
   const state = { ...snapshot(), link: "usb",
     hardware: { ...snapshot().hardware, board_model: 1, serial_number: "50787d173e8c0000" } };

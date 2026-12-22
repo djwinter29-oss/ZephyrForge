@@ -593,7 +593,7 @@ export function bindWirelessForm({
     update: refresh,
     /** @param {WirelessConfiguration} fresh */
     initialize(fresh) {
-      if (!supported() || !ready() || fresh.stale || busy || wifiCanceling || configurationConflict) return;
+      if (!supported() || fresh.stale || busy || wifiCanceling || configurationConflict) return;
       const stagedPair = fresh.ssid_staged === true || fresh.password_staged === true || fresh.pair_tested === true;
       foreignStage = fresh.key_staged === true || stagedPair && !wifiAttempt;
       if (foreignStage) { refresh(); return; }

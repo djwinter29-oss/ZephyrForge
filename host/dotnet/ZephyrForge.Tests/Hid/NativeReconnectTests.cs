@@ -21,6 +21,34 @@ public sealed class NativeReconnectTests
     }
 
     [Fact]
+    public void MaximumSizedInputBufferPreservesTelemetryAndRejectsBadPadding()
+    {
+        var device = new Device();
+        using var client = new ZephyrForgeHid(device);
+        var report = new byte[HidProtocol.StoragePayloadSize + 1];
+        report[0] = HidProtocol.TelemetryReportId;
+        report[1] = 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(17), 240000000);
+        device.Stream.Input = report;
+        Assert.Equal(240000000u, client.ReadInputReport()!.Runtime!.SystemClockHz);
+        report[^1] = 1;
+        Assert.Throws<InvalidDataException>(() => client.ReadInputReport());
+    }
+
+    [Fact]
+    public void NativeFeatureControlUsesFullReportAndCorrelatesTheResult()
+    {
+        var device = new Device();
+        device.Stream.DetachOnWrite = false;
+        using var client = new ZephyrForgeHid(device);
+        client.Reboot();
+        Assert.Equal(HidProtocol.ControlFeatureSize, device.Stream.LastWrite!.Length);
+        Assert.Equal(new byte[] { HidProtocol.ControlReportId, 2, 1, (byte)Opcode.Reboot, 1 },
+            device.Stream.LastWrite[..5]);
+        Assert.False(client.CommandOutcomeUncertain);
+    }
+
+    [Fact]
     public void LegacySettingsHealthFlagDoesNotTriggerAFeatureRead()
     {
         var device = new Device();
@@ -138,8 +166,10 @@ public sealed class NativeReconnectTests
     private sealed class NativeStream(Device device) : HidStream(device)
     {
         public Func<byte[]> Identity { get; set; } = IdentityReport;
+        public byte[]? Input { get; set; }
         public Exception? CloseError { get; set; }
         public bool DetachOnWrite { get; set; } = true;
+        public byte[]? LastWrite { get; private set; }
         public int Writes { get; private set; }
         public int Closes { get; private set; }
         public List<int> FeatureReadLengths { get; } = [];
@@ -175,10 +205,11 @@ public sealed class NativeReconnectTests
             {
                 report = new byte[HidProtocol.ControlFeatureSize];
                 report[0] = HidProtocol.ControlReportId;
-                report[1] = report[2] = 1;
-                report[3] = (byte)Opcode.SaveSettings;
+                report[1] = 2;
+                report[2] = LastWrite?[2] ?? 1;
+                report[3] = LastWrite?[3] ?? (byte)Opcode.SaveSettings;
                 report[4] = (byte)ControlStatus.Completed;
-                report[6] = 240;
+                if (report[3] == (byte)Opcode.SaveSettings) report[6] = 240;
             }
             report.CopyTo(buffer, offset + prefix);
         }
@@ -186,8 +217,14 @@ public sealed class NativeReconnectTests
         {
             Writes++;
             if (DetachOnWrite) throw new IOException("detached after SET");
+            LastWrite = buffer.AsSpan(offset, count).ToArray();
         }
-        public override int Read(byte[] buffer, int offset, int count) => 0;
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Input is null) return 0;
+            Input.CopyTo(buffer, offset);
+            return Input.Length;
+        }
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         protected override void Dispose(bool disposing)
         {

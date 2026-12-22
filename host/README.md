@@ -60,6 +60,8 @@ select SDMMC, SPI, or no storage when [building the image](../docs/development/f
 For an active ESP32-S3, the dashboards show the expected default Bluetooth name derived from its serial, or **Disabled**
 when Bluetooth is disabled. Short board IDs can still appear when Bluetooth is disabled. The actual
 Bluetooth name is not reported over USB and may differ, for example if the firmware uses a custom prefix.
+The bridge board selector uses the same short-ID style for other boards; the full serial remains available, and
+colliding short IDs are shown with their full identities.
 
 ## Make changes
 

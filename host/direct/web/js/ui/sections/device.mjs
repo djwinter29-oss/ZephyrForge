@@ -58,7 +58,8 @@ export function deriveDeviceViewModel(state, dashboard = deriveDashboardViewMode
       storage: [signals, storagePins],
     },
     text: {
-      "product-name": hardware ? `${hardware.product_name} (${transport})` : "--",
+      "product-name": hardware ? `${hardware.product_name}${hardware.transport === "spi" ? " (SPI)"
+        : hardware.transport === "sdmmc" ? " (SDMMC)" : hardware.transport === null ? " (No storage)" : ""}` : "--",
       "board-model": hardware ? hardware.board_name ?? unknown("board", hardware.board_model) : "--",
       "board-mcu": hardware ? hardware.mcu ?? unknown("MCU", hardware.mcu_id) : "--",
       "firmware-version": hardware?.firmware_version ?? "Unknown",

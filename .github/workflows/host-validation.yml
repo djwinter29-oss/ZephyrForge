@@ -189,6 +189,17 @@ jobs:
           west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/ssh-shell \
             -d build/native-ssh-shell -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-ssh-shell/zephyr/zephyr.exe --flash_in_ram
+          west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/ssh-shell \
+            -d build/native-ssh-heap -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
+            -DCONFIG_MBEDTLS_ENABLE_HEAP=y -DCONFIG_MBEDTLS_HEAP_SIZE=16384 \
+            -DCONFIG_MBEDTLS_PSA_STATIC_KEY_SLOTS=n
+          build/native-ssh-heap/zephyr/zephyr.exe --flash_in_ram
+          west build -b native_sim/native/64 zephyr/tests/net/lib/ssh/ssh_server \
+            -d build/native-ssh-exchange -- -DZEPHYR_TOOLCHAIN_VARIANT=host \
+            -DCONFIG_MBEDTLS_ENABLE_HEAP=y -DCONFIG_MBEDTLS_HEAP_SIZE=16384 \
+            -DCONFIG_MBEDTLS_PSA_STATIC_KEY_SLOTS=n -DCONFIG_SSH_SERVER_MAX_CLIENTS=1 \
+            -DCONFIG_SSH_CLIENT=n -DCONFIG_NET_IPV6=n
+          build/native-ssh-exchange/zephyr/zephyr.exe
           west build -b native_sim/native/64 zephyrforge/firmware/tests/ztest/native/filesystem-benchmark \
             -d build/native-filesystem-benchmark -- -DZEPHYR_TOOLCHAIN_VARIANT=host
           build/native-filesystem-benchmark/zephyr/zephyr.exe
@@ -248,6 +259,9 @@ jobs:
           - {args: "--board pico_w --storage none
                     --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
              title: "Pico W default SSH (test public key)"}
+          - {args: "--board pico_w --storage sdmmc
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+             title: "Pico W SDMMC and SSH (test public key)", check_pico_ssh_sdmmc: true}
           - {args: "--board pico2_w --storage sdmmc
                     --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
              title: "Pico 2 W SDMMC default SSH (test public key)"}
@@ -283,6 +297,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # BUILD_ARGS is a fixed matrix value; word splitting is intended.
         run: bash zephyrforge/tools/firmware/build.sh $BUILD_ARGS
+
+      - name: Verify Pico W SSH and SDMMC configuration
+        if: matrix.check_pico_ssh_sdmmc
+        run: |
+          config=zephyrforge/build/firmware-pico_w/zephyr/.config
+          for setting in ZF_WIFI ZF_SSH_SHELL ZF_STORAGE ZF_SDHC_RPI_PICO_PIO ZF_USB_MSC ZF_STORAGE_BENCHMARK ZF_LED; do
+            grep -Fx "CONFIG_${setting}=y" "$config"
+          done
+          grep -Fx 'CONFIG_ZF_STORAGE_BENCHMARK_CHUNK_SIZE=4096' "$config"
+          grep -Fx 'CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=20480' "$config"
+          grep -Fx 'CONFIG_HEAP_MEM_POOL_SIZE=65536' "$config"
+          grep -Fx '# CONFIG_MBEDTLS_PSA_STATIC_KEY_SLOTS is not set' "$config"
+          grep -Fx 'CONFIG_MBEDTLS_AES_ROM_TABLES=y' "$config"
+          elf=zephyrforge/build/firmware-pico_w/zephyr/zephyr.elf
+          ram_end=$(readelf -Ws "$elf" | awk '$8 == "__kernel_ram_end" {print $2}')
+          image_end=$(readelf -Ws "$elf" | awk '$8 == "_image_ram_end" {print $2}')
+          test -n "$ram_end" && test -n "$image_end"
+          free_ram=$((16#$ram_end - 16#$image_end))
+          echo "Unallocated RAM: $free_ram bytes"
+          test "$free_ram" -ge 20480
 
   docs:
     name: Documentation links

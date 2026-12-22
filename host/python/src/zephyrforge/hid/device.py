@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from functools import wraps
+import sys
 from threading import Event, RLock
 from time import monotonic, sleep
 from uuid import uuid4
@@ -57,7 +58,7 @@ from ..reports import (
     parse_status_report,
 )
 from ..reports.common import (
-    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID,
+    MEMORY_PAYLOAD_SIZE, MEMORY_REPORT_ID, SELF_TEST_INPUT_SIZE,
 )
 from ..reports.identity import parse_memory_inventory_report
 from ..reports.common import SELF_TEST_REPORT_ID, BoardConflict, InvalidRequest, is_object_dict, validate_settings
@@ -102,6 +103,12 @@ def _parse_report(parser: Callable[_P, _T], *args: _P.args, **kwargs: _P.kwargs)
         raise
     except ValueError as error:
         raise ProtocolError(str(error)) from error
+
+
+def _windows_report(report: bytes | bytearray | list[int], size: int, maximum: int) -> bytes | bytearray | list[int]:
+    if sys.platform == "win32" and size < maximum and len(report) == maximum and not any(report[size:]):
+        return report[:size]
+    return report
 
 
 def _matches_vendor_collection(info: dict[str, Any]) -> bool:
@@ -214,10 +221,10 @@ class ZephyrForgeHid:
     @_serialized
     def read_info(self) -> HardwareIdentity:
         self._require_open()
-        report = self._device.get_feature_report(IDENTITY_REPORT_ID, IDENTITY_FEATURE_SIZE)
+        report = self._get_feature_report(IDENTITY_REPORT_ID, IDENTITY_FEATURE_SIZE)
         identity = _parse_report(parse_identity_report, report)
         if identity["supported"] is True and identity["memory_report_supported"]:
-            memory_report = self._device.get_feature_report(MEMORY_REPORT_ID, MEMORY_PAYLOAD_SIZE + 1)
+            memory_report = self._get_feature_report(MEMORY_REPORT_ID, MEMORY_PAYLOAD_SIZE + 1)
             inventory = _parse_report(parse_memory_inventory_report, memory_report)
             identity["psram_total_bytes"] = inventory["psram_total_bytes"]
             identity["psram_reserved_bytes"] = inventory["psram_reserved_bytes"]
@@ -235,7 +242,7 @@ class ZephyrForgeHid:
     def read_configuration(self) -> BoardConfiguration:
         self._require_open()
         identity = self._supported_identity()
-        report = self._device.get_feature_report(CONFIGURATION_REPORT_ID, CONFIGURATION_FEATURE_SIZE)
+        report = self._get_feature_report(CONFIGURATION_REPORT_ID, CONFIGURATION_FEATURE_SIZE)
         configuration = _parse_report(parse_configuration_report, report, identity)
         self.configuration = configuration
         return configuration
@@ -248,6 +255,9 @@ class ZephyrForgeHid:
         report = self._device.read(max(TELEMETRY_INPUT_SIZE, STORAGE_INPUT_SIZE), timeout_ms)
         if not report:
             return None
+        sizes = {TELEMETRY_REPORT_ID: TELEMETRY_INPUT_SIZE, STORAGE_REPORT_ID: STORAGE_INPUT_SIZE,
+                 SELF_TEST_REPORT_ID: SELF_TEST_INPUT_SIZE}
+        report = _windows_report(report, sizes.get(report[0], STORAGE_INPUT_SIZE), STORAGE_INPUT_SIZE)
         identity = self._supported_identity()
         if report[0] == STORAGE_REPORT_ID:
             data = _parse_report(parse_memory_report, report, identity)
@@ -259,6 +269,10 @@ class ZephyrForgeHid:
         if report[0] == TELEMETRY_REPORT_ID:
             return {"kind": "runtime", "data": _parse_report(parse_status_report, report, identity)}
         raise ProtocolError(f"unexpected HID Input report ID {report[0]}")
+
+    def _get_feature_report(self, report_id: int, size: int) -> bytes | bytearray | list[int]:
+        requested = CONTROL_FEATURE_SIZE if sys.platform == "win32" else size
+        return _windows_report(self._device.get_feature_report(report_id, requested), size, CONTROL_FEATURE_SIZE)
 
     def _supported_identity(self) -> SupportedHardwareIdentity:
         identity = self.identity or self.read_info()
@@ -349,7 +363,7 @@ class ZephyrForgeHid:
         self._require(CAP_WIRELESS, "Wireless provisioning is unavailable on this firmware")
         report_status: WirelessReportStatus = _parse_report(
             parse_wireless_status_report,
-            self._device.get_feature_report(WIRELESS_REPORT_ID, WIRELESS_FEATURE_SIZE),
+            self._get_feature_report(WIRELESS_REPORT_ID, WIRELESS_FEATURE_SIZE),
         )
         configuration = self.configuration or self.read_configuration()
         status: WirelessStatus = {
@@ -611,7 +625,7 @@ class ZephyrForgeHid:
 
         control_result = None
         if command_reference is not None:
-            report = self._device.get_feature_report(CONTROL_REPORT_ID, CONTROL_FEATURE_SIZE)
+            report = self._get_feature_report(CONTROL_REPORT_ID, CONTROL_FEATURE_SIZE)
             control_result = _parse_report(
                 parse_control_result_report, report, self._supported_identity(),
             )
@@ -675,7 +689,7 @@ class ZephyrForgeHid:
             raise OSError(f"failed to send HID control opcode {opcode}")
         deadline = monotonic() + 5.0
         while True:
-            report = self._device.get_feature_report(CONTROL_REPORT_ID, CONTROL_FEATURE_SIZE)
+            report = self._get_feature_report(CONTROL_REPORT_ID, CONTROL_FEATURE_SIZE)
             result = _parse_report(parse_control_result_report, report, self._supported_identity())
             if result["transaction_id"] == transaction_id and result["opcode"] == opcode:
                 if result["status"] != "pending":

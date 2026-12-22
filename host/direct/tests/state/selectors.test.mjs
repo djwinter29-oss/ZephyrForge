@@ -21,6 +21,18 @@ const readyState = (changes = {}) => ({
   ...changes,
 });
 
+test("no-storage identity permits settings and wireless without a storage report", () => {
+  const state = readyState({ hardware: { capabilities: 0x86 }, freshness: { 10: "unavailable" }, memory: null });
+  for (const operation of ["settings", "wireless", "reboot"])
+    assert.equal(canRun(state, operation).allowed, true, operation);
+  for (const hardware of [null, {}, ...[8, 16, 32, 64].map(bit => ({ capabilities: 0x86 | bit }))])
+    assert.equal(canRun({ ...state, hardware }, "settings").allowed, false);
+  assert.equal(canRun({ ...state, settings: { board_flags: 0x40 } }, "settings").allowed, false);
+  assert.equal(canRun({ ...state, settings: { board_flags: 0x40 }, freshness: { 10: "fresh" },
+    memory: { sample_valid: true, msc: { enabled: false, transition_pending: false } } }, "settings").allowed, false);
+  assert.equal(canRun(state, "msc").allowed, false);
+});
+
 test("operation eligibility is one rule table for storage, settings and wireless gates", () => {
   assert.deepEqual(deriveOperationEligibility(readyState()), { blocked: false, storageReady: true,
     ledReady: false,

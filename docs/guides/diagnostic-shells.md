@@ -20,7 +20,7 @@ UART access is unauthenticated and requires trusted physical access.
 
 ## SSH
 
-SSH is supported on ESP32-S3, available experimentally on Pico W without SD storage, and build-tested on Pico 2 W.
+SSH is supported on ESP32-S3, available experimentally on Pico W, and build-tested on Pico 2 W.
 The RP2040 random source used by Pico W has not been security validated; use its experimental image only on a
 trusted network, not for production.
 Native Zephyr SSH is Apache-2.0 licensed and remains an experimental upstream subsystem. It uses public-key
@@ -56,9 +56,12 @@ bash tools/firmware/build.sh --board pico_w --storage none \
   --ssh-authorized-key ~/.ssh/zephyrforge-authorized.pem
 ```
 
-This image has no SD-card support. Check the
+This example has no SD-card support; omit `--storage none` to build with SDMMC. Pico W SSH with SD storage is
+build-tested but has not been physically validated. It uses a 20 KiB libc heap and dynamically allocated PSA key
+material. Its shared Wi-Fi packet pool is reduced from 20 to 16 buffers to leave more RAM available, potentially
+reducing capacity during bursts. Concurrent workload memory needs have not been measured. Check the
 [Pico W country setting](../development/manual-firmware-builds.md#raspberry-pi-pico-family) before use, then
-[flash the UF2](flashing.md#raspberry-pi-pico). Pico W SSH with SDMMC or SPI is not currently supported.
+[flash the UF2](flashing.md#raspberry-pi-pico).
 
 ### Connect
 

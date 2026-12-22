@@ -18,6 +18,8 @@ class ExperimentalPicoSshTests(unittest.TestCase):
             (["--board", "pico_w", "--storage", "none", "--without", "wifi"], "rp2040", True),
             (["--board", "pico_w", "--storage", "sd-spi", "--without", "ssh-shell"], "rp2040", True),
             (["--board", "pico_w", "--storage", "sdmmc", "--without", "ssh-shell"], "rp2040", True),
+            (["--board", "pico_w", "--storage", "sd-spi", "--ssh-authorized-key", FILE], "rp2040", True),
+            (["--board", "pico_w", "--storage", "sdmmc", "--ssh-authorized-key", FILE], "rp2040", True),
             (["--board", "pico_w", "--storage", "none", "--with", "ssh-shell",
               "--ssh-authorized-key", FILE, "--experimental-pico-ssh"], "rp2040", True),
             (["--board", "pico2_w", "--storage", "none", "--ssh-authorized-key", FILE], "rp2350", False),
@@ -54,17 +56,6 @@ class ExperimentalPicoSshTests(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("SSH requires --ssh-authorized-key", result.stderr)
-
-    def test_rejects_pico_w_ssh_with_storage(self):
-        for storage in ("sd-spi", "sdmmc"):
-            with self.subTest(storage=storage):
-                result = subprocess.run(
-                    ["bash", str(BUILD), "--board", "pico_w", "--storage", storage,
-                     "--ssh-authorized-key", FILE],
-                    cwd=ROOT, capture_output=True, text=True, check=False,
-                )
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Pico W SSH does not currently support SD storage", result.stderr)
 
     def test_rejects_key_when_ssh_is_disabled(self):
         for option in ("ssh-shell", "wifi"):

@@ -31,7 +31,7 @@ The defaults are `--board esp32s3 --storage sdmmc`.
 For Pico W, Pico 2, or Pico 2 W, replace `pico` with `pico_w`, `pico2`, or `pico2_w` in the command
 and output directory. For W boards, check the [Wi-Fi country setting](manual-firmware-builds.md#raspberry-pi-pico-family)
 before use. Wi-Fi builds enable SSH by default and require an authorized public key; use `--without ssh-shell` to
-build without SSH. Pico W SSH currently requires `--storage none`.
+build without SSH.
 
 ### Configuration and storage profiles
 
@@ -65,8 +65,8 @@ The table lists wrapper names and corresponding `ZephyrForge modules` Kconfig sy
 | `led` | `CONFIG_ZF_LED` | Board with a supported onboard LED | No onboard LED control |
 
 Use `--benchmark-chunk-size BYTES` to set the benchmark's aligned transfer buffer from 4 to 32 KiB
-(default 4 KiB on Blackpill F411CE, 32 KiB elsewhere). Smaller values reduce static RAM use and increase the
-number of filesystem operations.
+(default 4 KiB on Blackpill F411CE and Pico W with SSH and storage, and 32 KiB elsewhere). Smaller values
+reduce static RAM use and increase the number of filesystem operations.
 
 For a lean image without changing the defaults, use `--without usb-msc --without benchmark`. Compare it with
 the default for each target using fresh builds and their generated linker memory reports, configurations and
@@ -77,8 +77,7 @@ Telemetry Report `3` remains available in every image because hosts use its upti
 CPU-load and die-temperature fields independently report unavailable when their modules are omitted.
 
 SSH requires Wi-Fi, a dedicated SSH key partition and `--ssh-authorized-key PEM_FILE`; see
-[SSH provisioning](../guides/diagnostic-shells.md#ssh). Pico W SSH requires `--storage none`; builds with SDMMC or
-SPI must use `--without ssh-shell`. A UART-shell build without SSH also includes the kernel shell; its
+[SSH provisioning](../guides/diagnostic-shells.md#ssh). A UART-shell build without SSH also includes the kernel shell; its
 `kernel thread stacks` command reports each thread's unused stack. Published images explicitly disable SSH because
 they cannot contain a user's authorized public key.
 

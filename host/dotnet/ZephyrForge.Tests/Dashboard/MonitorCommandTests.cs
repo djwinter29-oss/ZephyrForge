@@ -162,6 +162,25 @@ public sealed class MonitorCommandTests
     }
 
     [Fact]
+    public void NoStorageIdentityAllowsSaveWithoutStorageReports()
+    {
+        var commands = new Commands();
+        using var monitor = Attached(commands, Ready(0x86) with { Memory = null, StorageStale = true });
+        Assert.Equal(Settings, monitor.SetSettings(Settings));
+        foreach (var capabilities in new byte[] { 0x8e, 0x96, 0xa6, 0xc6 })
+        {
+            monitor.Attach(commands, Ready(capabilities) with { Memory = null, StorageStale = true });
+            Assert.Throws<BoardStateException>(() => monitor.SetSettings(Settings));
+        }
+        monitor.Attach(commands, Ready(0x86) with
+        {
+            BoardConfiguration = Configuration with { BoardFlags = 0x40 }
+        });
+        Assert.Throws<BoardStateException>(() => monitor.SetSettings(Settings));
+        Assert.Equal(1, commands.Saves);
+    }
+
+    [Fact]
     public void DisconnectedOrUnconfiguredBoardRefusesSaveAndReboot()
     {
         var commands = new Commands();

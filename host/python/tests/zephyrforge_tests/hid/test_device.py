@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 
 import struct
+import sys
 import threading
 import unittest
 from unittest.mock import Mock, patch
@@ -48,6 +49,42 @@ class HidEnumerationTests(unittest.TestCase):
 
 
 class HidDeviceTests(unittest.TestCase):
+    def test_windows_maximum_reports_are_normalized_at_the_transport_boundary(self):
+        client = self.connection([telemetry().ljust(35, b"\0")])
+        client._expected_serial_number = None
+        report = bytearray(identity_report())
+        report[17] = 1
+        client._device.feature_reports = {
+            1: [bytes(report).ljust(69, b"\0")],
+            2: [configuration().ljust(69, b"\0")],
+            13: [(bytes((13, 1, 3, 0, 0)) + struct.pack("<III", 8 << 20, 1 << 20, 16 << 20)).ljust(69, b"\0")],
+            12: [status().ljust(69, b"\0")],
+            20: [control_result()],
+        }
+        with patch("zephyrforge.hid.device.sys.platform", "win32"):
+            self.assertEqual(client.read_info()["flash_total_bytes"], 16 << 20)
+            self.assertEqual(client._device.last_get, (13, 69))
+            self.assertEqual(client.read_configuration()["monitor_uart_index"], 0)
+            self.assertEqual(client._device.last_get, (2, 69))
+            self.assertEqual(client.read_input_report()["kind"], "runtime")
+            self.assertEqual(client.read_wireless()["wifi_state"], "connected")
+            self.assertEqual(client._device.last_get, (12, 69))
+            self.assertEqual(client.reboot()["status"], "completed")
+            self.assertEqual(len(client._device.sent), 1)
+
+    def test_windows_rejects_malformed_padding_and_short_reports(self):
+        for report in (identity_report()[:-1], identity_report() + bytes(3),
+                       identity_report().ljust(68, b"\0") + b"\1"):
+            with self.subTest(length=len(report)):
+                client = self.connection()
+                client._expected_serial_number = None
+                client._device.feature_reports = {1: [report]}
+                with patch("zephyrforge.hid.device.sys.platform", "win32"), self.assertRaises(ProtocolError):
+                    client.read_info()
+        client = self.connection([telemetry().ljust(34, b"\0") + b"\1"])
+        with patch("zephyrforge.hid.device.sys.platform", "win32"), self.assertRaises(ProtocolError):
+            client.read_input_report()
+
     def test_failed_save_without_reboot_warns_cache_may_differ_from_flash(self):
         result = parse_control_result_report(control_result(opcode=5, status=6, error=6))
         with self.assertRaisesRegex(BoardConflict, "Flash may differ from the cache; reboot"):
@@ -60,7 +97,7 @@ class HidDeviceTests(unittest.TestCase):
         report[17] = 2
         client._device.feature_reports = {1: [report]}
         self.assertTrue(client.read_info()["supported"])
-        self.assertEqual((1, 27), client._device.last_get)
+        self.assertEqual((1, 69 if sys.platform == "win32" else 27), client._device.last_get)
 
     def test_identity_reads_only_advertised_memory_inventory_and_rejects_bad_reports(self):
         client = self.connection()
@@ -71,10 +108,10 @@ class HidDeviceTests(unittest.TestCase):
             13: [bytes((13, 1, 3, 0, 0)) + struct.pack("<III", 8 << 20, 1 << 20, 16 << 20)],
         }
         self.assertEqual(client.read_info()["flash_total_bytes"], 16 << 20)
-        self.assertEqual(client._device.last_get, (13, 17))
+        self.assertEqual(client._device.last_get, (13, 69 if sys.platform == "win32" else 17))
         client._device.feature_reports[1] = [identity_report()]
         self.assertIsNone(client.read_info()["psram_total_bytes"])
-        self.assertEqual(client._device.last_get, (1, 27))
+        self.assertEqual(client._device.last_get, (1, 69 if sys.platform == "win32" else 27))
         client._device.feature_reports = {1: [report], 13: [bytes(17)]}
         with self.assertRaises(ProtocolError):
             client.read_info()

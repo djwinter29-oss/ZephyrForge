@@ -91,6 +91,9 @@ decoding.
 
 Some APIs add framing or fixed-size padding. Hosts MUST remove only framing documented by that API, never a
 payload byte based solely on its value, and MUST validate the exact normalized payload length.
+Windows may return zero-padded reports at the collection's maximum input or feature size. WebHID and HIDAPI
+adapters normalize these fixed-size buffers by report ID before decoding; shorter or otherwise malformed
+buffers remain invalid.
 Feature `20` uses a 69-byte HIDAPI buffer; Feature `12` uses 49 bytes. These are control transfers, which can
 span multiple 64-byte packets; they do not require oversized interrupt endpoints.
 
@@ -818,6 +821,8 @@ Features `1`, `2` and `12`.
 
 Report `10` refreshes receipt time for a worker snapshot, not a synchronous probe.
 Unknown presence MUST NOT be labeled confirmed absence. No report provides a file API or safe-unplug guarantee.
+When identity advertises no storage transport, benchmark or MSC capability, storage-dependent command admission
+does not require Report `10`; no storage status is synthesized. Conflicting storage indications must still block.
 
 ### Input freshness
 

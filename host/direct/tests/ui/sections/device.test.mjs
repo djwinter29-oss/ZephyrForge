@@ -81,6 +81,14 @@ test("SPI boards show four bus signals and retain card detection", () => withDoc
     [["SCK", "MOSI", "MISO", "CS", "Card detect"], ["GPIO12", "GPIO11", "GPIO13", "GPIO10", "GPIO8"]]);
 }));
 
+test("no-storage Pico W is labelled honestly", () =>
+  withDocument((el, renderStatus) => {
+    const state = snapshot();
+    state.hardware = { ...state.hardware, board_model: 3, transport: null, capabilities: 0x86 };
+    renderStatus(state);
+    assert.equal(el("#product-name").textContent, "ZephyrForge (No storage)");
+  }));
+
 test("identity RAM stays build accounting while stale inputs show no current values", () =>
   withDocument((el, renderStatus) => {
   const state = snapshot();

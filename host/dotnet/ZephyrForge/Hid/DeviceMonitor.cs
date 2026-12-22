@@ -411,6 +411,17 @@ internal sealed class DeviceMonitor : BackgroundService, IDeviceMonitor
     private void RequireFirmwareStorage()
     {
         var status = Snapshot;
+        const byte storageCapabilities = HidProtocol.CapabilitySpi | HidProtocol.CapabilitySdmmc
+            | HidProtocol.CapabilitySelfTest | HidProtocol.CapabilityMsc;
+        if (status.Connected && status.Hardware is { } hardware
+            && (hardware.Capabilities & storageCapabilities) == 0)
+        {
+            if (((status.BoardConfiguration?.BoardFlags ?? 0) & HidProtocol.BoardFlagMsc) == 0
+                && status.Memory?.Msc?.Enabled != true && status.Memory?.Msc?.TransitionPending != true
+                && status.SelfTest?.Active != true)
+                return;
+            throw new BoardStateException("Conflicting storage status; reconnect before sending commands");
+        }
         if (status.StorageStale || status.SelfTest?.Active == true
             || status.Memory is not { SampleValid: true, Msc: { Enabled: false, TransitionPending: false } })
             throw new BoardStateException("Wait for idle firmware-owned storage; safely eject and return the USB drive first");

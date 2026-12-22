@@ -13,6 +13,27 @@ const ready = {
   storage_stale: false, memory: { initialized: true },
 };
 
+test("no-storage identity permits settings and wireless without inventing a storage report", () => {
+  const state = { ...ready, hardware: { capabilities: 0x86 }, storage_stale: true, memory: null, msc: null,
+    self_test: null, settings_supported: true, settings: { system_clock_mhz: 0, sdcard_profile: 0, radios: 1 },
+    wireless: { stale: false } };
+  const operations = operationState(state, { settingsDirty: true });
+  assert.equal(operations.canSaveSettings, true);
+  assert.equal(operations.canProvisionWireless, true);
+  assert.equal(operations.canReboot, true);
+  assert.equal(operations.canEnableMsc, false);
+  assert.equal(state.memory, null);
+  for (const hardware of [null, {}, ...[8, 16, 32, 64].map(bit => ({ capabilities: 0x86 | bit }))]) {
+    const blocked = operationState({ ...state, hardware }, { settingsDirty: true });
+    assert.equal(blocked.canSaveSettings, false);
+    assert.equal(blocked.canProvisionWireless, false);
+  }
+  assert.equal(operationState({ ...state, board_configuration: { board_flags: 0x40 } },
+    { settingsDirty: true }).canSaveSettings, false);
+  assert.equal(operationState({ ...state, board_configuration: { board_flags: 0x40 }, storage_stale: false,
+    msc: { enabled: false, transition_pending: false } }, { settingsDirty: true }).canSaveSettings, false);
+});
+
 test("RGB controls require fresh known colour and remain independent of storage", () => {
   const state = { ...ready, hardware: { capabilities: 0xb7 }, telemetry_stale: false,
     runtime: { led_available: true, led_colour: 4 }, storage_stale: true,

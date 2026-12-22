@@ -81,6 +81,37 @@ class MonitorCommandTests(unittest.TestCase):
                 self.monitor.set_settings(settings)
             self.client.set_settings.assert_not_called()
 
+    def test_no_storage_identity_allows_save_and_wireless_without_storage_reports(self):
+        settings = {"system_clock_mhz": 0, "sdcard_profile": 0, "radios": 1}
+        self.monitor = make_monitor(self.client, {
+            "connected": True, "settings_supported": True,
+            "hardware": {"capabilities": 0x86, "wireless_supported": True},
+            "board_configuration": {"board_flags": 0}, "memory": None,
+        }, fresh=False)
+        self.client.scan_wireless.return_value = []
+        self.client.set_settings.return_value = settings
+        self.assertTrue(self.monitor.snapshot()["storage_stale"])
+        self.assertEqual(self.monitor.scan_wireless(), {"networks": []})
+        self.assertEqual(self.monitor.set_settings(settings), {"settings": settings})
+        for capabilities in (None, 0x8e, 0x96, 0xa6, 0xc6):
+            with self.subTest(capabilities=capabilities):
+                self.monitor._snapshot["hardware"]["capabilities"] = capabilities
+                with self.assertRaises(BoardConflict):
+                    self.monitor.set_settings(settings)
+                with self.assertRaises(BoardConflict):
+                    self.monitor.scan_wireless()
+        self.monitor._snapshot.update({
+            "hardware": {"capabilities": 0x86, "wireless_supported": True},
+            "board_configuration": {"board_flags": 0x40},
+            "memory": {"sample_valid": True, "msc": {"enabled": False, "transition_pending": False}},
+        })
+        self.monitor._input_received_at["memory"] = float("inf")
+        with self.assertRaises(BoardConflict):
+            self.monitor.set_settings(settings)
+        with self.assertRaises(BoardConflict):
+            self.monitor.scan_wireless()
+        self.assertEqual(self.client.set_settings.call_count, 1)
+
     def test_removed_feature_commands_are_not_exposed(self):
         for name in ("set_led", "set_self_test", "tcp_cli_auth_proof"):
             self.assertFalse(hasattr(self.monitor, name), name)

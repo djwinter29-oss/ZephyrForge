@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-import { DEVICE_FILTER, PRODUCT_IDS } from "../protocol/constants.mjs";
+import { DEVICE_FILTER, PRODUCT_IDS, REPORT } from "../protocol/constants.mjs";
 import { matchesZephyrForge, requireValid } from "../protocol/codec.mjs";
 import { BoardError, errorValue, REASON } from "../state/errors.mjs";
 
@@ -44,6 +44,19 @@ const isHidDeviceEvent = event => "device" in event && isHidDevice(event.device)
 const isHidInputReportEvent = event => isHidDeviceEvent(event)
   && "reportId" in event && typeof event.reportId === "number"
   && "data" in event && event.data instanceof DataView;
+
+/** @type {Readonly<Record<number, number>>} */
+const featureSizes = { [REPORT.IDENTITY]: 26, [REPORT.CONFIG]: 17, [REPORT.WIRELESS]: 48,
+  [REPORT.MEMORY]: 16, [REPORT.CONTROL]: 68 };
+/** @type {Readonly<Record<number, number>>} */
+const inputSizes = { [REPORT.TELEMETRY]: 22, [REPORT.STORAGE]: 34, [REPORT.BENCHMARK]: 32 };
+
+/** @param {DataView} data @param {number | undefined} size @param {number} maximum */
+function normalizeReport(data, size, maximum) {
+  if (size === undefined || size === maximum || data.byteLength !== maximum) return data;
+  const tail = new Uint8Array(data.buffer, data.byteOffset + size, maximum - size);
+  return tail.every(byte => byte === 0) ? new DataView(data.buffer, data.byteOffset, size) : data;
+}
 /**
  * @brief WebHID byte pipe for one opened ZephyrForge device: Feature reports by ID and Input report events.
  * @implements {Transport}
@@ -67,7 +80,7 @@ export class HidTransport extends EventTarget {
     this.onReport = event => {
       if (!isHidInputReportEvent(event)) return;
       if (event.device === this.device) this.dispatchEvent(Object.assign(new Event("report"),
-        { reportId: event.reportId, data: event.data }));
+        { reportId: event.reportId, data: normalizeReport(event.data, inputSizes[event.reportId], 34) }));
     };
     /** @param {Event} event */
     this.onDisconnect = event => {
@@ -140,7 +153,7 @@ export class HidTransport extends EventTarget {
     const value = await device.receiveFeatureReport(id);
     signal.throwIfAborted();
     if (device !== this.device) throw new BoardError(REASON.USB_CHANGED);
-    return value;
+    return normalizeReport(value, featureSizes[id], 68);
   }
 
   /** @brief Write Feature report `id` (payload without the report ID) with the same identity fencing. */
