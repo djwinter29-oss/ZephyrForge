@@ -33,12 +33,13 @@ Choose **USB**, then **Select board**, and grant browser access to ZephyrForge. 
 
 ## Wireless settings
 
-In **Device information**, choose **Configure…** beside Wi-Fi. Select a network or choose **Other network…**
-to enter a name. Follow the [Wi-Fi test and save steps](../../docs/guides/wireless.md#wi-fi).
+In **Device information**, open **Boot configuration**. Enable Wi-Fi, then enter a network name or scan for one.
+Follow the [Wi-Fi test and save steps](../../docs/guides/wireless.md#wi-fi). Bluetooth settings include key
+generation on supported images.
 
 A failed replacement test invalidates the previous tested pair. The form explains why Save is blocked and
 checks again on confirmation. Test successfully or cancel to clear temporary credentials. Canceling reloads
-flash and discards **all unsaved board settings**. If cancellation fails, the dialog stays open until cleanup
+flash and discards **all unsaved board settings**. If cancellation fails, saving remains blocked until cleanup
 is confirmed.
 
 ## Recovery in the browser

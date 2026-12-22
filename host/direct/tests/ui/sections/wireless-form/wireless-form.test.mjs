@@ -28,6 +28,33 @@ test("disabling Bluetooth clears its saved key", async () => {
   } finally { form.dispose(); globalThis.document = previous; }
 });
 
+test("Bluetooth key generation gates saving and retains unsaved drafts", async () => {
+  const previous = globalThis.document;
+  const { document, element: el, fire } = createDocument();
+  globalThis.document = document;
+  const form = bindWirelessForm({
+    supported: () => true, ready: () => true, scan: async () => [],
+    test: async () => ({ remaining_seconds: 60 }), cancelTest: async () => {},
+  });
+  try {
+    form.update({ wireless: { ssid: "", wifi_enabled: false, ble_enabled: false, ble_key_configured: false } });
+    el("#direct-settings-ble").checked = true;
+    await fire("#direct-settings-ble", "change");
+    assert.match(form.saveBlockReason(), /Generate a Bluetooth key/);
+    await fire("#direct-ble-generate", "click");
+    const key = el("#direct-ble-secret").value;
+    assert.match(key, /^[0-9a-f]{64}$/);
+    assert.equal(form.request().ble_key, key);
+    el("#direct-settings-ble").checked = false;
+    await fire("#direct-settings-ble", "change");
+    assert.equal(form.dirty(), true);
+    assert.match(form.saveWarnings().join(" "), /local only.*lost on reboot/);
+    assert.equal(Object.hasOwn(form.request(), "ble_key"), false);
+    form.reset();
+    assert.equal(el("#direct-ble-secret").value, "");
+  } finally { form.dispose(); globalThis.document = previous; }
+});
+
 test("dashboard form updates reuse gates but local input refreshes current readiness", async () => {
   const previous = globalThis.document;
   const { document, element: el, fire } = createDocument();
@@ -70,6 +97,9 @@ test("replacement tests invalidate the previous pair and require retry or cancel
     await fire("#direct-wifi-connect", "click");
     assert.equal(form.request().ssid, "first");
     assert.equal(form.request().use_tested_wifi, true);
+    el("#direct-wifi-password").value = "changed password";
+    await fire("#direct-wifi-password", "input");
+    assert.match(form.saveBlockReason(), /test the connection again/);
 
     fails = true;
     el("#direct-wifi-ssid").value = "replacement";
