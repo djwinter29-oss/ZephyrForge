@@ -52,6 +52,22 @@ filesystem, and the card was removed. Medians of three rounds were:
 These are isolated codec timings from one boot, not SD or filesystem throughput. They do not measure DMA, Wi-Fi
 contention, or RP2350 behavior. The previous firmware was restored and verified after the test.
 
+## Unrolled byte-LUT storage benchmark, 2026-12-22
+
+One 64 MiB write/read verification ran on the same Pico W and card with the four-byte-unrolled 2 KiB CRC lookup.
+The build used 16-sector batches, a 200 MHz system clock, a 50 MHz SD clock setting and the UK Wi-Fi country
+configuration. Its generated configuration matched the earlier byte-LUT benchmark build. The RP2040 clock is
+overclocked; this single run does not qualify its reliability.
+
+The test wrote 67,108,864 bytes in 10,747 ms (6.24 MB/s) and read and verified them in 12,854 ms (5.22 MB/s).
+It passed with zero mismatches, no reported error and no remaining test file. The firmware reported 228,664 bytes
+of static RAM in use. The UF2 SHA-256 was
+`4e2c0de52ae5fdad46bb60f56f6289f4e9e5102516abf9a02a1962551ba9f2c7`.
+
+The earlier non-unrolled byte-LUT build measured 5.75 MB/s write and 4.77 MB/s read in one 64 MiB run. These
+single-run results suggest higher throughput with the new image, but do not establish repeatability or isolate
+the cause of the difference.
+
 ## Coverage
 
 - Four-bit initialization, mount, write/read verification and cleanup: **Passed** for this setup.
