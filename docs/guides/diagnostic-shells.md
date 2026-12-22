@@ -21,8 +21,8 @@ UART access is unauthenticated and requires trusted physical access.
 ## SSH
 
 SSH is supported on ESP32-S3, available experimentally on Pico W without SD storage, and build-tested on Pico 2 W.
-The Pico W random source
-has not been security validated; use its experimental image only on a trusted network, not for production.
+The RP2040 random source used by Pico W has not been security validated; use its experimental image only on a
+trusted network, not for production.
 Native Zephyr SSH is Apache-2.0 licensed and remains an experimental upstream subsystem. It uses public-key
 authentication only, with one client and one shell channel at a time. There is no password login, file transfer,
 or browser SSH terminal.
@@ -83,7 +83,8 @@ On N16R8 they use PSRAM for network buffers to leave internal heap space for cry
 ### Key storage and recovery
 
 The ESP32-S3 reserves flash `0xFB1000` through `0xFB3FFF` for SSH keys, separate from the boot-settings sector.
-Pico W and Pico 2 W SSH images reserve `0x101000` through `0x103FFF` for SSH keys, after their boot-settings sector.
+All Pico-family images reserve an SSH key partition after the boot-settings sector; SSH builds use it for the host key.
+See the [flash layout](../reference/boot-settings.md#flash-reservation).
 NVS stores the private host key with data-integrity checks; it is **not encrypted at rest**. Protect physical
 flash, UART-download and JTAG access. Keys never enter dashboard reports or application logs.
 

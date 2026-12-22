@@ -141,10 +141,7 @@ overlay="boards/$family/board.overlay"
 [[ -z "${soc:-}" ]] || overlay+=";boards/$family/soc/$soc.overlay"
 [[ "$storage" == none ]] || overlay+=";boards/$family/storage/$mode.overlay"
 if [[ "$board" == pico_w ]]; then
-	overlay+=";boards/rpi_pico/wifi-entropy.overlay"
-fi
-if "$ssh_shell" && [[ "$board" == pico_w || "$board" == pico2_w ]]; then
-	overlay+=";boards/rpi_pico/ssh.overlay"
+	overlay+=";boards/rpi_pico/pico-w.overlay"
 fi
 if [[ "$board" == pico* ]]; then
 	build="${build/firmware/firmware-$board}"
@@ -298,7 +295,7 @@ python -m west build --cmake-only --pristine auto --no-sysbuild -b "$target" "$r
 # Kconfig owns module dependencies and hardware availability; it drops a requested value it cannot honor with
 # only a warning, so fail before compiling when the resolved configuration differs from the request.
 config="$build_dir/zephyr/.config"
-if "$experimental_pico_ssh" && ! grep -Fxq 'CONFIG_ZF_PICO_EXPERIMENTAL_ENTROPY=y' "$config"; then
+if "$experimental_pico_ssh" && ! grep -Fxq 'CONFIG_ZF_RP2040_EXPERIMENTAL_ENTROPY=y' "$config"; then
 	printf 'Error: experimental Pico entropy could not be enabled.\n' >&2
 	exit 1
 fi

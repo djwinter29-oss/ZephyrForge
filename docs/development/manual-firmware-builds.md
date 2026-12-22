@@ -66,9 +66,8 @@ modules that hardware supports. Paths in `CONF_FILE` and `DTC_OVERLAY_FILE` are 
   For SSH builds, pass `-DCONFIG_MBEDTLS_PSA_P256M_DRIVER_ENABLED=n` so SSH Curve25519 and Bluetooth P-256
   use the same software backend. The build wrapper sets this automatically.
 - **Pico family:** overlays `boards/rpi_pico/board.overlay`, the matching `boards/rpi_pico/soc/rp2040.overlay` or
-  `boards/rpi_pico/soc/rp2350.overlay`, `boards/rpi_pico/wifi-entropy.overlay` for Pico W, and, for storage,
-  `boards/rpi_pico/storage/sdmmc.overlay` or `boards/rpi_pico/storage/sd_spi.overlay`. Add
-  `boards/rpi_pico/ssh.overlay` when SSH is enabled on a W board.
+  `boards/rpi_pico/soc/rp2350.overlay`, `boards/rpi_pico/pico-w.overlay` for Pico W, and, for storage,
+  `boards/rpi_pico/storage/sdmmc.overlay` or `boards/rpi_pico/storage/sd_spi.overlay`.
 - **STM32:** overlays `boards/blackpill_f411ce/board.overlay` or `boards/nucleo_h753zi/board.overlay`, followed
   by that board's `storage/sdmmc.overlay` or `storage/sd_spi.overlay` when storage is selected.
 
@@ -102,8 +101,9 @@ west build -p always -b esp32s3_devkitc/esp32s3/procpu zephyrforge/firmware \
 Pico builds use the Arm toolchain. Non-W builds do not fetch radio blobs. W builds enable Wi-Fi and fetch the
 CYW43439 firmware and Murata-1YN CLM blob from the pinned Infineon HAL. Pico storage profiles use the project's
 PIO SD host for native four-bit SDMMC or SPI0 for SD-over-SPI. The `none` profile omits SD drivers and device-tree
-nodes. Pico W Wi-Fi uses Zephyr's non-cryptographic Xoshiro generator seeded by the experimental Pico entropy path,
-including in builds without SSH. Secure-random APIs use PSA instead of Xoshiro.
+nodes. RP2040 builds use Zephyr's non-cryptographic Xoshiro generator seeded by the experimental RP2040 entropy
+source, independently of Wi-Fi or SSH. Secure-random APIs use PSA instead of Xoshiro; the entropy source has not
+been security validated.
 
 Before a manual W-board build, fetch the pinned radio blobs:
 
@@ -126,11 +126,11 @@ west build -p always -b rpi_pico/rp2040/w zephyrforge/firmware \
   -d zephyrforge/build/firmware-pico-w-country -- \
   -DEXTRA_CONF_FILE="/absolute/path/to/pico-country.conf" \
   -DCONFIG_ZF_SSH_SHELL=n \
-  -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/wifi-entropy.overlay"
+  -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/pico-w.overlay"
 ```
 
 For Pico 2 W, use target `rpi_pico2/rp2350a/m33/w`, replace the SoC overlay with
-`boards/rpi_pico/soc/rp2350.overlay`, and omit `wifi-entropy.overlay`. The build wrapper does not accept country
+`boards/rpi_pico/soc/rp2350.overlay`, and omit `pico-w.overlay`. The build wrapper does not accept country
 customization. Use a wrapper-built
 or available release image only where its Australia country setting is appropriate. Check
 [distribution restrictions](../releases/README.md#component-distribution-decisions) before sharing binaries.
@@ -144,7 +144,7 @@ country fragment and an absolute path to the authorized PEM public key:
 west build -p always -b rpi_pico/rp2040/w zephyrforge/firmware \
   -d zephyrforge/build/firmware-pico-w-experimental-ssh -- \
   -DEXTRA_CONF_FILE="/absolute/path/to/pico-country.conf" \
-  -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/wifi-entropy.overlay;boards/rpi_pico/ssh.overlay" \
+  -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/pico-w.overlay" \
   -DCONFIG_MBEDTLS_PSA_P256M_DRIVER_ENABLED=n \
   -DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE='"/absolute/path/to/authorized.pem"'
 ```

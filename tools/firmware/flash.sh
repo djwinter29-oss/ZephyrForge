@@ -152,6 +152,13 @@ for artifact in zephyr.bin zephyr.elf .config runners.yaml; do
 done
 is_esp_image "$build/zephyr/zephyr.bin" ||
 	fail "Build did not produce a valid ESP image at $build/zephyr/zephyr.bin"
+if "$ssh_disabled"; then
+	if grep -Fxq 'CONFIG_ZF_SSH_SHELL=y' "$build/zephyr/.config"; then
+		fail "Build still enables SSH; rebuild with --without ssh-shell"
+	fi
+elif ! grep -Fxq 'CONFIG_ZF_SSH_SHELL=y' "$build/zephyr/.config"; then
+	fail "Build does not enable SSH; rebuild with --ssh-authorized-key PEM_FILE"
+fi
 grep -Fxq "CONFIG_BOARD_TARGET=\"$target\"" "$build/zephyr/.config" ||
 	fail "Build is not for $target; rebuild for the selected target"
 if [[ "$storage" == none ]]; then

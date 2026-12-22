@@ -140,6 +140,22 @@ public sealed class ProtocolTests
         Assert.Throws<InvalidDataException>(() => HidProtocol.ParseConfigurationReport(configuration, identity));
     }
 
+    [Fact]
+    public void PicoWLedCapabilityDoesNotClaimAnMcuGpio()
+    {
+        var report = IdentityReport();
+        report[15] = 1; report[16] = 3; report[18] = 0x87;
+        var identity = HidProtocol.ParseIdentityReport(report);
+        var configuration = ConfigurationReport();
+        configuration[2] = 0; configuration[3] = 0;
+        configuration[6] = 0; configuration[7] = 1;
+        Array.Fill(configuration, byte.MaxValue, 8, 6);
+        var decoded = HidProtocol.ParseConfigurationReport(configuration, identity);
+        Assert.NotEqual(0, identity.Capabilities & HidProtocol.CapabilityLed);
+        Assert.Equal(byte.MaxValue, decoded.LedGpio);
+        Assert.False(decoded.LedRgb);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(80)]

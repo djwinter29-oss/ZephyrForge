@@ -62,7 +62,7 @@ The table lists wrapper names and corresponding `ZephyrForge modules` Kconfig sy
 | `temperature` | `CONFIG_ZF_TEMPERATURE` | Boards with a temperature sensor node | Sampling disabled; temperature unavailable |
 | `usb-msc` | `CONFIG_ZF_USB_MSC` | Storage | Keeps storage but cannot export the card over USB; card-export commands report unsupported |
 | `benchmark` | `CONFIG_ZF_STORAGE_BENCHMARK` | Storage | No [storage benchmark](../guides/sd-card.md#run-a-benchmark) |
-| `led` | `CONFIG_ZF_LED` | Board with an addressable or GPIO LED node | No onboard LED control |
+| `led` | `CONFIG_ZF_LED` | Board with a supported onboard LED | No onboard LED control |
 
 Use `--benchmark-chunk-size BYTES` to set the benchmark's aligned transfer buffer from 4 to 32 KiB
 (default 4 KiB on Blackpill F411CE, 32 KiB elsewhere). Smaller values reduce static RAM use and increase the

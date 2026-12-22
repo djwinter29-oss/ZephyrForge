@@ -88,7 +88,7 @@ overlay path after the selected SDMMC or SPI storage overlay in `DTC_OVERLAY_FIL
 example, the Pico W SDMMC command's overlay argument becomes:
 
 ```sh
--DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;/absolute/path/to/pico-card-detect.overlay"
+-DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/pico-w.overlay;/absolute/path/to/pico-card-detect.overlay"
 ```
 
 For SPI, replace the `sdmmc.overlay` entry with `sd_spi.overlay`. Use the matching SoC overlay and Wi-Fi country for

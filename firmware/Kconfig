@@ -18,14 +18,19 @@ config ZF_USB_HID
 config ZF_LED
 	bool "Onboard LED"
 	default y
-	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED || DT_HAS_GPIO_LEDS_ENABLED
+	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED || DT_HAS_GPIO_LEDS_ENABLED || ZF_LED_CYW43_AVAILABLE
 	help
-	  Include the board's LED control. The devicetree-selected backend is either addressable RGB or a GPIO LED.
+	  Include the board's RGB or on/off LED control.
+
+config ZF_LED_CYW43_AVAILABLE
+	def_bool y
+	depends on BOARD_RPI_PICO_RP2040_W && ZF_WIFI && DT_HAS_INFINEON_CYW43_GPIO_ENABLED
 
 choice ZF_LED_TYPE
 	prompt "Onboard LED type"
 	depends on ZF_LED
 	default ZF_LED_RGB if DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED
+	default ZF_LED_CYW43 if ZF_LED_CYW43_AVAILABLE
 	default ZF_LED_GPIO if DT_HAS_GPIO_LEDS_ENABLED
 
 config ZF_LED_RGB
@@ -37,6 +42,10 @@ config ZF_LED_GPIO
 	bool "GPIO on/off"
 	depends on DT_HAS_GPIO_LEDS_ENABLED
 	select LED
+
+config ZF_LED_CYW43
+	bool "CYW43 on/off"
+	depends on ZF_LED_CYW43_AVAILABLE
 
 endchoice
 
@@ -207,16 +216,16 @@ config ZF_SDHC_RPI_PICO_PIO
 	  SD host for the zephyrforge,rpi-pico-pio-sdhc devicetree node. It runs the SD bus with PIO programs and
 	  one DMA channel, so cards work in native four-bit mode on MCUs without an SDIO controller.
 
-config ZF_PICO_EXPERIMENTAL_ENTROPY
+config ZF_RP2040_EXPERIMENTAL_ENTROPY
 	def_bool y
-	depends on SOC_SERIES_RP2040 && ZF_WIFI && DT_HAS_RASPBERRYPI_PICO_RNG_ENABLED
+	depends on SOC_SERIES_RP2040 && DT_HAS_RASPBERRYPI_PICO_RNG_ENABLED
 	select ENTROPY_GENERATOR
 	select ENTROPY_HAS_DRIVER
 	select ENTROPY_NEEDS_PRNG
 	select PICOSDK_USE_TIMER
 	select PSA_CRYPTO
 	help
-	  Experimental entropy support for Pico W Wi-Fi. It has not been security validated.
+	  Experimental RP2040 entropy support. It has not been security validated.
 
 endmenu
 

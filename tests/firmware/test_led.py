@@ -127,6 +127,81 @@ int main(void)
 }
 """
 
+CYW43_STUBS = r"""
+#include <assert.h>
+#include <string.h>
+
+#define DT_PATH(name) 0
+#define DT_NODE_HAS_PROP(node, prop) 1
+#define DT_GPIO_CTLR(node, prop) 0
+#define DT_GPIO_PIN(node, prop) 0
+#define DT_GPIO_FLAGS(node, prop) 0
+#define DT_PARENT(node) 0
+#define DT_NODE_HAS_COMPAT(node, compat) 1
+#define GPIO_ACTIVE_LOW 1
+#define BUILD_ASSERT(condition, message) _Static_assert(condition, message)
+#define BIT(pin) (1u << (pin))
+#define sys_cpu_to_le32(value) (value)
+#define WHD_SUCCESS 0
+
+typedef const int *whd_interface_t;
+static const int test_interface;
+static bool interface_ready = true;
+static unsigned writes;
+static uint32_t mask_written, value_written;
+static int radio_result;
+
+static whd_interface_t airoc_wifi_get_whd_interface(void)
+{
+    return interface_ready ? &test_interface : NULL;
+}
+
+static int whd_wifi_set_iovar_buffer(whd_interface_t interface, const char *name, void *buffer, uint16_t length)
+{
+    const uint32_t *command = buffer;
+    assert(interface == &test_interface && strcmp(name, "gpioout") == 0 && length == 8);
+    ++writes;
+    mask_written = command[0];
+    value_written = command[1];
+    return radio_result;
+}
+"""
+
+CYW43_CHECKS = r"""
+int main(void)
+{
+    bool available;
+    uint8_t state;
+
+    zf_led_init();
+    zf_led_status(&state, &available);
+    assert(available && state == 0 && writes == 1 && mask_written == 1 && value_written == 0);
+    assert(zf_led_request(1) == 0 && writes == 2 && mask_written == 1 && value_written == 1);
+    zf_led_status(&state, &available);
+    assert(available && state == 1);
+    assert(zf_led_request(2) == -EINVAL && writes == 2);
+    assert(zf_led_request(0) == 0 && writes == 3 && value_written == 0);
+
+    radio_result = 1;
+    assert(zf_led_request(1) == 0);
+    zf_led_status(&state, &available);
+    assert(!available && state == 0);
+
+    radio_result = 0;
+    interface_ready = false;
+    zf_led_init();
+    zf_led_status(&state, &available);
+    assert(!available && writes == 4);
+
+    interface_ready = true;
+    ready = false;
+    zf_led_init();
+    zf_led_status(&state, &available);
+    assert(!available && writes == 4);
+    return 0;
+}
+"""
+
 
 class LedStartupTests(unittest.TestCase):
     def test_startup_clears_first_transfer_colour_and_reports_failures(self):
@@ -146,6 +221,24 @@ class LedStartupTests(unittest.TestCase):
             source = temp / "test_led.c"
             source.write_text(STUBS + '\n#include "led/led.c"\n#include "led/rgb.c"\n' + CHECKS)
             executable = temp / "test_led"
+            subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-DCONFIG_ZF_LED=1",
+                            "-I", str(temp), "-I", str(ROOT / "firmware/src"),
+                            str(source), "-o", str(executable)], check=True)
+            subprocess.run([str(executable)], check=True)
+
+    def test_pico_w_led_writes_mask_and_reports_radio_failures(self):
+        with tempfile.TemporaryDirectory(prefix="zephyrforge-led-cyw43-") as directory:
+            temp = Path(directory)
+            for name in ("airoc_wifi.h", "whd_types_int.h", "zephyr/device.h", "zephyr/devicetree.h",
+                         "zephyr/drivers/gpio.h", "zephyr/kernel.h", "zephyr/logging/log.h",
+                         "zephyr/sys/byteorder.h", "zephyr/sys/util.h"):
+                header = temp / name
+                header.parent.mkdir(parents=True, exist_ok=True)
+                header.write_text("#define IS_ENABLED(config) config\n" if name.endswith("sys/util.h") else "")
+            source = temp / "test_led_cyw43.c"
+            source.write_text(STUBS + CYW43_STUBS + '\n#include "led/led.c"\n#include "led/cyw43.c"\n'
+                              + CYW43_CHECKS)
+            executable = temp / "test_led_cyw43"
             subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-DCONFIG_ZF_LED=1",
                             "-I", str(temp), "-I", str(ROOT / "firmware/src"),
                             str(source), "-o", str(executable)], check=True)

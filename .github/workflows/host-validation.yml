@@ -245,6 +245,12 @@ jobs:
                     --without cpu-load --without temperature",
              title: "ESP32-S3 minimal USB HID"}
           - {args: "--board pico_w --storage none --without wifi", title: "Pico W without Wi-Fi"}
+          - {args: "--board pico_w --storage none
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+             title: "Pico W default SSH (test public key)"}
+          - {args: "--board pico2_w --storage sdmmc
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+             title: "Pico 2 W SDMMC default SSH (test public key)"}
     env:
       ZEPHYRFORGE_VERSION: ${{ inputs.version }}
       CMAKE_BUILD_PARALLEL_LEVEL: 2

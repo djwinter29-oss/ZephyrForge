@@ -154,7 +154,7 @@ Each nonzero board model requires the MCU listed under [board models](#board-mod
 
 | Capability bit | Meaning | Set when |
 | ---: | --- | --- |
-| 0 | Onboard LED control | GPIO or RGB LED control is built in |
+| 0 | Onboard LED control | Binary or RGB LED control is built in |
 | 1 | Confirmed standalone reboot | All current images |
 | 2 | Persistent boot-settings save | All current images |
 | 3 | SPI storage transport | SD-over-SPI is selected |
@@ -238,14 +238,14 @@ reconnect after reboot to see what boot loaded.
 | 7 | 6 | `storage_gpios` | Native: CLK, CMD, DAT0-DAT3; SPI: SCK, MOSI, MISO, CS, `255`, `255` |
 | 13 | 1 | `board_flags` | Flags below |
 | 14 | 1 | `reset_cause` | Reset enum below |
-| 15 | 1 | `led_gpio` | Configured LED GPIO; `255` if unallocated |
+| 15 | 1 | `led_gpio` | Configured MCU LED GPIO; `255` if unallocated or the LED is controlled by another chip |
 | 16 | 1 | `card_detect_gpio` | Card-detect input in the board's GPIO encoding; `255` when unallocated or not reported by older firmware |
 | **Total** | **17** | | **18 bytes including report ID** |
 
 | Board flag bit | Meaning when set |
 | ---: | --- |
 | 0 | Card detect configured for storage |
-| 1 | LED GPIO allocated |
+| 1 | MCU LED GPIO allocated |
 | 2 | Monitor UART enabled (all current boards) |
 | 3 | Wi-Fi built in and SSID present for next boot |
 | 4 | BLE built in and Bluetooth credential present for next boot |
@@ -255,6 +255,7 @@ reconnect after reboot to see what boot loaded.
 
 Older firmware cleared bit 7. Current hosts infer RGB only for the legacy ESP32-S3 board model, which was the
 only older image with LED capability. New GPIO-capable boards report an allocated LED but leave bit 7 clear.
+For Pico W, the LED capability can be set while bit 1 is clear: its LED uses the Wi-Fi chip rather than an MCU GPIO.
 
 GPIO values are signal numbers, not physical header positions. Read the reported allocation rather than inferring
 it from the board model. For physical connections see [UART and LED pins](../hardware/README.md) and
@@ -300,7 +301,7 @@ acceptance nor completion proves that a host application consumed the report.
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |
-| 1 | 1 | `led_flags` | RGB mask or binary on/off state: bit 0 is On for a GPIO LED |
+| 1 | 1 | `led_flags` | RGB mask or binary on/off state: bit 0 is On for a binary LED |
 | 2 | 2 | `temperature_centidegrees_celsius` | Signed die-temperature estimate, hundredths of a degree Celsius |
 | 4 | 8 | `uptime_ms` | Monotonic milliseconds since boot |
 | 12 | 2 | `core0_service_load_basis_points` | Core 0 load; 10000 = 100%; `65535` unavailable |
@@ -312,7 +313,7 @@ acceptance nor completion proves that a host application consumed the report.
 
 `zephyrforge_flags`: bit 0 USB configured; bit 1 reserved CDC-open indication, always clear; bit 2 temperature valid;
 bit 3 LED driver available; bits 4-7 zero. Unavailable LEDs transmit a zero color mask.
-For an RGB LED, masks 0-7 mean Off, Red, Green, Yellow, Blue, Purple, Cyan and White. A GPIO LED accepts only 0
+For an RGB LED, masks 0-7 mean Off, Red, Green, Yellow, Blue, Purple, Cyan and White. A binary LED accepts only 0
 (`Off`) or 1 (`On`). Read the Report 2 RGB flag before interpreting the value as a color. Driver availability and
 successful transmission do not prove an LED is fitted or the selected GPIO is correct.
 USB configured means the host configured the device, not storage ownership.

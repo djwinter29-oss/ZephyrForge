@@ -171,6 +171,16 @@ test("SPI identity selects four pins and matching storage samples", () => {
   assert.throws(() => decodeStorageReport(storage(), spi));
 });
 
+test("Pico W LED capability does not claim an MCU GPIO", () => {
+  const report = identity(0x87); report[14] = 1; report[15] = 3;
+  const id = decodeIdentityReport(report);
+  const pins = config(); pins[1] = 0; pins.set([0, 1], 5); pins.fill(255, 7, 13);
+  const decoded = decodeConfigReport(pins, id);
+  assert.equal(id.capabilities & 1, 1);
+  assert.equal(decoded.led_gpio, 255);
+  assert.equal(decoded.led_rgb, false);
+});
+
 test("WebHID matching needs the ZephyrForge VID:PID and the vendor collection", () => {
   const device = { vendorId: 0xcafe, productId: 0x4021, collections: [{ usagePage: 0xff00, usage: 1 }] };
   assert.ok(matchesZephyrForge(device));

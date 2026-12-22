@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) / [Validation](README.md) / Manual checks
 
-Check the supplied SD card and, on an SSH-enabled ESP32-S3, the diagnostic shell over Wi-Fi. Use the dashboard
+Check the supplied SD card and, on an SSH-enabled board, the diagnostic shell over Wi-Fi. Use the dashboard
 for visual checks only. No automated runner, card matrix or repeated stress runs are required.
 
 ## Before testing

@@ -1,9 +1,0 @@
-/ {
-	chosen {
-		zephyr,entropy = &pico_wifi_rng;
-	};
-	pico_wifi_rng: pico-wifi-rng {
-		compatible = "raspberrypi,pico-rng";
-		status = "okay";
-	};
-};

@@ -255,9 +255,10 @@ The build rejects overlap with any read-only partition on the same flash device.
 
 A board or partition table without `storage_partition` does not build.
 
-On the Raspberry Pi Pico boards, `storage_partition` starts at `0x100000`, directly after the 1 MiB code partition,
-and fills the rest of the flash. Settings saves rewrite only its first 4 KiB sector. UF2 flashing writes only the
-image's blocks.
+All Raspberry Pi Pico boards reserve one 4 KiB settings sector at `0x100000`, directly after the 1 MiB code
+partition, and a 12 KiB SSH key partition at `0x101000`-`0x103fff`. The remaining flash is unallocated.
+Builds without SSH leave the key partition unused. Settings saves rewrite only the settings sector; UF2 flashing
+writes only the image's blocks.
 
 STM32 images boot directly from internal flash at `0x08000000`, without MCUboot.
 Blackpill reserves flash-relative `0x60000`-`0x7FFFF` for settings and limits code to 384 KiB.

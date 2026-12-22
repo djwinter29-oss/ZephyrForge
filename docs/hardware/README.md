@@ -68,8 +68,8 @@ Do not confuse **RGB** with **IN-OUT** or **USB-OTG**, which alter power connect
 | Pico 2 W | `rpi_pico2/rp2350a/m33/w` | RP2350A, Arm cores | 520 KiB | 4 MB |
 
 RP2040 and RP2350 images are not interchangeable. The reported board model comes from the build, not detection.
-Flash is the external QSPI chip; there is no PSRAM. Images use a 1 MiB code partition, with the remaining flash
-reserved for [settings](../reference/boot-settings.md#flash-reservation).
+Flash is the external QSPI chip; there is no PSRAM. Images use a 1 MiB code partition and reserve separate regions
+for [settings and SSH keys](../reference/boot-settings.md#flash-reservation).
 
 | Connection | Use |
 | --- | --- |
@@ -81,8 +81,9 @@ There is no USB-UART bridge. Connect a 3.3 V adapter's RX to GP0, TX to GP1, and
 output disconnected. Install firmware with the
 [BOOTSEL procedure](../guides/flashing.md#raspberry-pi-pico-release-image).
 
-Pico and Pico 2 use GP25 for the onboard GPIO LED. W variants have no direct LED GPIO: the CYW43439 radio
-uses PIO0 with GP23 enable, GP24 shared data/host wake, GP25 chip select and GP29 clock.
+Pico and Pico 2 use GP25 for the onboard GPIO LED. Pico W's onboard LED uses CYW43439 radio GPIO 0, not an
+RP2040 GPIO; on/off control is available when Wi-Fi is built in. The radio uses PIO0 with GP23 enable,
+GP24 shared data/host wake, GP25 chip select and GP29 clock on W variants.
 The build clock is 200 MHz on both RP2040 and RP2350. Both settings are overclocks outside the
 manufacturer's rated frequency; stability depends on the individual board, power supply and temperature. Back up
 data and validate the actual hardware before relying on it.

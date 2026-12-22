@@ -112,6 +112,16 @@ jobs:
           grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_post_div1 6' "$header"
           grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_post_div2 1' "$header"
           grep -Fx '#define DT_N_S_clocks_S_clk_usb_P_clock_frequency 48000000' "$header"
+          flash_node='DT_N_S_soc_S_flash_controller_[[:xdigit:]]+_S_flash_10000000_S_partitions'
+          for spec in '100000 0 1048576' '100000 1 4096' '101000 0 1052672' '101000 1 12288'; do
+            read -r partition cell value <<< "$spec"
+            grep -E "^#define ${flash_node}_S_partition_${partition}_P_reg_IDX_${cell} ${value}$" "$header"
+          done
+          if [[ "$BOARD" == pico || "$BOARD" == pico_w ]]; then
+            for setting in ZF_RP2040_EXPERIMENTAL_ENTROPY XOSHIRO_RANDOM_GENERATOR PSA_CSPRNG_GENERATOR; do
+              grep -Fx "CONFIG_${setting}=y" "$FIRMWARE_BUILD/zephyr/.config"
+            done
+          fi
           if [[ "$STORAGE" != none ]]; then
             grep -Fx '#define DT_N_S_zephyr_user_P_sd_detect_gpios_IDX_0_VAL_flags 17' "$header"
           fi
@@ -134,7 +144,7 @@ jobs:
               -DZEPHYR_SDK_INSTALL_DIR="$sdk" \
               -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
               -DCONFIG_ZF_SSH_SHELL=n \
-              -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay;boards/rpi_pico/wifi-entropy.overlay"
+              -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay;boards/rpi_pico/pico-w.overlay"
           done
 
       - name: Collect firmware, build identity and dependency licenses
