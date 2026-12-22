@@ -50,8 +50,10 @@ Hosts identify HID by its usage collection, not a fixed composite interface numb
 | HID usage page | `0xFF00` |
 | HID usage | `0x01` |
 | Manufacturer string | `djwinter29` |
-| Product string | `ZephyrForge` |
+| Product string | `ZF-` followed by serial digits 8 through 12 (older firmware uses `ZephyrForge`) |
 | Serial string | Report `1` UID as 16 uppercase hexadecimal digits, in byte order |
+
+The short product name can collide between boards; use the complete serial string to distinguish them.
 
 Management uses the board's native **USB** connector. The **UART** is for a diagnostic shell/log output and, on the
 ESP32-S3, ROM flashing; it has no HID management protocol. HID carries no CLI text, file data or SD block data.

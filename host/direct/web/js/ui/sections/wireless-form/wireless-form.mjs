@@ -8,6 +8,7 @@ import { renderWirelessForm } from "./wireless-form-view.mjs";
 import { formTransition, IDLE_FORM } from "./wireless-form-state.mjs";
 import { createWirelessFormTimers } from "./wireless-form-timers.mjs";
 import { bindWifiOperations } from "./wifi-operations.mjs";
+import { bindBleKey } from "./ble-key.mjs";
 
 /**
  * @typedef {Partial<ReturnType<typeof import("../../../protocol/codec.mjs").decodeWireless>>} WirelessStatus
@@ -27,6 +28,8 @@ import { bindWifiOperations } from "./wifi-operations.mjs";
  * @property {() => void} [changed]
  * @property {ReturnType<typeof createTimerScope>} [timerScope]
  * @property {() => number} [now]
+ * @property {() => string} [generateKey]
+ * @property {(key: string) => Promise<void>} [copyKey]
  *
  * @typedef {object} WirelessForm
  * @property {AbortSignal} signal Draft lifecycle, aborted on reset.
@@ -52,7 +55,8 @@ import { bindWifiOperations } from "./wifi-operations.mjs";
  */
 export function bindWirelessForm({
   scan, test, cancelTest, ready, settingsReady = ready, supported, changed = () => {}, timerScope,
-  now = () => Date.now(),
+  now = () => Date.now(), generateKey = () => { throw new Error("Secure random generation is unavailable."); },
+  copyKey = async () => { throw new Error("Clipboard unavailable."); },
 }) {
   const timers = timerScope?.createChild() ?? createTimerScope();
   /** @param {string} id */
@@ -62,9 +66,6 @@ export function bindWirelessForm({
   let loaded = false;
   let persistent = true;
   let lifecycleController = new AbortController();
-  /** @type {string | null} */
-  let bleKey = null;
-  let keyRevision = 0;
   /** @type {WirelessStatus | null} */
   let status = null;
   /** @type {ReturnType<typeof formTransition>} */
@@ -94,7 +95,7 @@ export function bindWirelessForm({
           : testExpired() ? "Test credentials expired; test the connection again before saving."
             : radioOn("direct-settings-wifi") && !status?.ssid && !form.wifiStage
               ? "Test a network before enabling Wi-Fi."
-              : radioOn("direct-settings-ble") && !status?.ble_key_configured && !bleKey
+              : radioOn("direct-settings-ble") && !status?.ble_key_configured && !bleKey.value()
                 ? "Generate a Bluetooth key before enabling Bluetooth."
                 : null;
   /** @param {FormReadiness} [readiness] Same-snapshot gates during dashboard rendering only. */
@@ -104,9 +105,11 @@ export function bindWirelessForm({
     renderWirelessForm({ available, wirelessReady, radioReady: readiness?.settings ?? settingsReady(), persistent,
       status, form, wifiStage: form.wifiStage, remainingSeconds: remainingTestSeconds(),
       selectedSsidHex: form.selectedSsidHex,
-      saveBlockReason: saveBlockReason(), bleKey });
+      saveBlockReason: saveBlockReason(), bleKey: bleKey.value() });
   };
   const notify = () => { refresh(); changed(); };
+  const bleKey = bindBleKey({ generate: generateKey, copy: copyKey, signal: () => lifecycleController.signal,
+    changed: notify, setStatus });
   const formTimers = createWirelessFormTimers({
     timers,
     onStageTick: () => refresh(),
@@ -116,7 +119,7 @@ export function bindWirelessForm({
   const erasing = () => Boolean(supported() && status &&
     !radioOn("direct-settings-wifi") && status.wifi_enabled && status.ssid);
   const dirty = () => Boolean(form.wifiTestAttempted || form.wifiEdited || erasing()
-    || bleKey
+    || bleKey.value()
     || status && (typeof status.wifi_enabled === "boolean" && radioOn("direct-settings-wifi") !== status.wifi_enabled
       || typeof status.ble_enabled === "boolean" && radioOn("direct-settings-ble") !== status.ble_enabled));
   /** @param {"direct-settings-wifi" | "direct-settings-ble"} id */
@@ -147,40 +150,6 @@ export function bindWirelessForm({
       notify();
     });
   }
-  el("direct-ble-generate").addEventListener("click", () => {
-    if (queryElement("button#direct-ble-generate").disabled) return;
-    if (!globalThis.crypto?.getRandomValues) {
-      setStatus("direct-ble-key-status", "Secure key generation is unavailable in this browser.");
-      return;
-    }
-    try {
-      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
-      bleKey = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-      bytes.fill(0);
-      keyRevision++;
-      input("direct-ble-secret").value = bleKey;
-      setStatus("direct-ble-key-status", "Copy this key before saving; the board cannot return it later.");
-      notify();
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      setStatus("direct-ble-key-status", `Could not generate a secure key: ${error.message}`);
-    }
-  });
-  el("direct-ble-copy").addEventListener("click", async () => {
-    if (!bleKey) return;
-    if (!globalThis.navigator?.clipboard?.writeText) {
-      setStatus("direct-ble-key-status", "Clipboard unavailable. Select and copy the key manually.");
-      return;
-    }
-    const signal = lifecycleController.signal, revision = keyRevision;
-    try {
-      await globalThis.navigator.clipboard.writeText(bleKey);
-      if (!signal.aborted && revision === keyRevision) setStatus("direct-ble-key-status", "Key copied.");
-    } catch {
-      if (!signal.aborted && revision === keyRevision)
-        setStatus("direct-ble-key-status", "Could not copy the key. Select and copy it manually.");
-    }
-  });
   return {
     /** @brief Draft lifecycle; reset aborts it so old save completions cannot change a new draft. */
     get signal() { return lifecycleController.signal; },
@@ -193,7 +162,7 @@ export function bindWirelessForm({
       if (erasing()) warnings.push("Disabling Wi-Fi permanently erases its saved credentials.");
       if (!radioOn("direct-settings-ble") && status?.ble_enabled && status.ble_key_configured)
         warnings.push("Disabling Bluetooth permanently erases its saved key.");
-      if (bleKey && !radioOn("direct-settings-ble"))
+      if (bleKey.value() && !radioOn("direct-settings-ble"))
         warnings.push("The generated Bluetooth key is local only and will be lost on reboot.");
       return warnings;
     },
@@ -212,7 +181,8 @@ export function bindWirelessForm({
       if (rawSsid !== undefined) config.ssid_hex = rawSsid;
       if (wifi && form.wifiStage?.use_tested_wifi) config.use_tested_wifi = true;
       if (!wifi && status?.ssid) config.password = "";
-      if (ble && bleKey) config.ble_key = bleKey;
+      const key = bleKey.value();
+      if (ble && key) config.ble_key = key;
       else if (!ble && status?.ble_enabled && status.ble_key_configured) config.ble_key = "";
       return config;
     },
@@ -220,9 +190,7 @@ export function bindWirelessForm({
     finish(saved, error) {
       wifi.clearInputs();
       if (saved) {
-        bleKey = null;
-        keyRevision++;
-        input("direct-ble-secret").value = "";
+        bleKey.clear();
         status = { ...status, ...saved };
         wifi.clearStage();
         loaded = true;
@@ -239,10 +207,7 @@ export function bindWirelessForm({
       dispatch({ type: "reset" });
       status = null;
       loaded = false;
-      bleKey = null;
-      keyRevision++;
-      input("direct-ble-secret").value = "";
-      setStatus("direct-ble-key-status", "");
+      bleKey.clear();
       wifi.clearStage();
       el("direct-wifi-networks").replaceChildren();
       wifi.close();

@@ -32,7 +32,16 @@ int zf_usb_device_init(void)
 USBD_DEVICE_DEFINE(zephyrforge_usbd, DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)), ZF_USB_VID, ZF_USB_PID);
 USBD_DESC_LANG_DEFINE(zephyrforge_lang);
 USBD_DESC_MANUFACTURER_DEFINE(zephyrforge_manufacturer, "djwinter29");
-USBD_DESC_PRODUCT_DEFINE(zephyrforge_product, "ZephyrForge");
+static uint8_t product_ascii[] = "ZF-00000";
+static struct usbd_desc_node zephyrforge_product = {
+	.str = {
+		.utype = USBD_DUT_STRING_PRODUCT,
+		.ascii7 = true,
+	},
+	.ptr = product_ascii,
+	.bLength = USB_STRING_DESCRIPTOR_LENGTH("ZF-00000"),
+	.bDescriptorType = USB_DESC_STRING,
+};
 #if IS_ENABLED(CONFIG_ZF_USB_MSC)
 USBD_DESC_CONFIG_DEFINE(zephyrforge_config_name, "HID + SD storage");
 #else
@@ -81,6 +90,7 @@ int zf_usb_device_init(void)
 		msc_blocklist[0] = "msc_0";
 	}
 	memcpy(serial_ascii, zf_board_serial(), sizeof(serial_ascii));
+	memcpy(product_ascii + 3, serial_ascii + 7, 5);
 
 	err = usbd_add_descriptor(&zephyrforge_usbd, &zephyrforge_lang);
 	err = err ? err : usbd_add_descriptor(&zephyrforge_usbd, &zephyrforge_manufacturer);

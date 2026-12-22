@@ -118,7 +118,8 @@ jobs:
             grep -E "^#define ${flash_node}_S_partition_${partition}_P_reg_IDX_${cell} ${value}$" "$header"
           done
           if [[ "$BOARD" == pico || "$BOARD" == pico_w ]]; then
-            for setting in ZF_RP2040_EXPERIMENTAL_ENTROPY XOSHIRO_RANDOM_GENERATOR PSA_CSPRNG_GENERATOR; do
+            for setting in ZF_RP2040_EXPERIMENTAL_ENTROPY PICOSDK_USE_TIMER PICOSDK_USE_CLAIM \
+              XOSHIRO_RANDOM_GENERATOR PSA_CSPRNG_GENERATOR; do
               grep -Fx "CONFIG_${setting}=y" "$FIRMWARE_BUILD/zephyr/.config"
             done
           fi

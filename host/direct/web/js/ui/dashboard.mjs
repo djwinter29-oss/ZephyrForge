@@ -21,7 +21,8 @@ import { bindIdentityDetails } from "./sections/identity-details.mjs";
 import { boardTargetDescription } from "./dialogs/board-confirmation.mjs";
 
 /**
- * @typedef {{secure: boolean, hid: boolean, now: () => number}} DashboardEnvironment
+ * @typedef {{secure: boolean, hid: boolean, now: () => number, generateKey?: () => string,
+ *   copyKey?: (key: string) => Promise<void>}} DashboardEnvironment
  * @typedef {{session: import("../board/session.mjs").BoardSession,
  *   timers: ReturnType<typeof import("../timers.mjs").createTimerScope>,
  *   environment: DashboardEnvironment}} DashboardOptions
@@ -59,6 +60,8 @@ export function mountDashboard({ session, timers, environment }) {
     settingsReady: () => canRun(client.state, "settings").allowed,
     timerScope: timers,
     now: environment.now,
+    generateKey: environment.generateKey,
+    copyKey: environment.copyKey,
     ready: () => canRun(client.state, "wireless").allowed,
     scan: signal => client.scanWireless(signal),
     test: (settings, onProgress, signal) => client.testWireless(settings, onProgress, signal),

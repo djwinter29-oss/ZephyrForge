@@ -33,7 +33,7 @@ test("save completions own their original draft", async () => {
       });
       const timers = createTimerScope();
       const dashboard = mountDashboard({ session: client, timers,
-        environment: { secure: true, hid: true, now: Date.now, clipboard: null } });
+        environment: { secure: true, hid: true, now: Date.now, generateKey: () => "ab".repeat(32) } });
       try {
         await null;
         el("#direct-settings-ble").checked = true;

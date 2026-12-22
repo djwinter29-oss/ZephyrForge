@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from functools import wraps
+import re
 import sys
 from threading import Event, RLock
 from time import monotonic, sleep
@@ -118,7 +119,9 @@ def _matches_vendor_collection(info: dict[str, Any]) -> bool:
         return usage_page == USAGE_PAGE and usage == USAGE
     product_string = info.get("product_string")
     if product_string:
-        return product_string == PRODUCT_STRING
+        return product_string == PRODUCT_STRING or (
+            isinstance(product_string, str) and re.fullmatch(r"ZF-[0-9A-F]{5}", product_string) is not None
+        )
     # enumerate() is already restricted to our VID/PID; some HIDAPI backends
     # leave usage and string metadata empty when the device is not readable.
     return True

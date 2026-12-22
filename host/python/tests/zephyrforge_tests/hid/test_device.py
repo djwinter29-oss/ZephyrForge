@@ -46,6 +46,9 @@ class HidEnumerationTests(unittest.TestCase):
         self.assertTrue(_matches_vendor_collection({"usage_page": 0, "usage": 0, "product_string": ""}))
         self.assertFalse(_matches_vendor_collection({"usage_page": 0, "usage": 0, "product_string": "Other"}))
         self.assertTrue(_matches_vendor_collection({"usage_page": 0, "usage": 0, "product_string": "ZephyrForge"}))
+        self.assertTrue(_matches_vendor_collection({"usage_page": 0, "usage": 0, "product_string": "ZF-3E770"}))
+        for name in ("ZF-3E77", "ZF-3E7700", "ZF-3E77G", "xZF-3E770", "ZF-3e770"):
+            self.assertFalse(_matches_vendor_collection({"usage_page": 0, "usage": 0, "product_string": name}))
 
 
 class HidDeviceTests(unittest.TestCase):

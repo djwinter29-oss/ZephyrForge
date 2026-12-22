@@ -304,6 +304,7 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
                 test: async () => { throw new Error("Layout checks must not test a real network"); },
                 cancelTest: async () => {},
             });
+            document.querySelector('#direct-settings-wifi').checked = true;
             form.update({wireless});
             renderWirelessStatus({connected: true, hardware: {capabilities: 128}, wireless});
             window.wifiLayoutForm = form;
@@ -326,25 +327,12 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
         page.locator("#settings-dialog").evaluate("(dialog) => dialog.showModal()")
         wifi = page.locator("#direct-settings-wifi")
         expect(wifi).to_be_visible()
-        expect(wifi).to_have_value("1")
-        wifi.select_option("configure")
+        expect(wifi).to_be_checked()
         dialog = page.locator("#direct-wifi-dialog")
-        expect(dialog).to_be_visible()
         page.locator("#direct-wifi-scan").click()
+        expect(dialog).to_be_visible()
         networks = page.locator("#direct-wifi-networks button")
         expect(networks).to_have_count(2)
-        networks.first.click()
-        expect(networks.first).to_have_attribute("aria-pressed", "true")
-        networks.nth(1).hover()
-        assert networks.evaluate_all("""nodes => getComputedStyle(nodes[0]).backgroundColor
-            === getComputedStyle(nodes[1]).backgroundColor""")
-        password = page.locator("#direct-wifi-password")
-        expect(password).to_be_visible()
-        password.focus()
-        assert password.evaluate("""node => {
-            const style = getComputedStyle(node);
-            return style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3;
-        }""")
         for width in (1440, 720, 320):
             page.set_viewport_size({"width": width, "height": 900})
             assert dialog.evaluate("(node) => node.scrollWidth <= node.clientWidth"), width
@@ -356,16 +344,28 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
                 const dialog = node.getBoundingClientRect();
                 return bounds.left >= dialog.left && bounds.right <= dialog.right;
             })"""), width
+        networks.first.click()
+        expect(dialog).to_be_hidden()
+        password = page.locator("#direct-wifi-password")
+        expect(password).to_be_visible()
+        password.focus()
+        assert password.evaluate("""node => {
+            const style = getComputedStyle(node);
+            return style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3;
+        }""")
+        page.locator("#direct-wifi-scan").click()
+        expect(networks).to_have_count(2)
         networks.nth(1).click()
         expect(password).to_be_hidden()
+        page.locator("#direct-wifi-scan").click()
         page.locator("#direct-wifi-other").click()
         expect(page.locator("#direct-wifi-ssid")).to_be_visible()
         expect(password).to_be_visible()
-        page.locator("#direct-wifi-cancel").click()
         expect(dialog).to_be_hidden()
+        settings = page.locator("#settings-dialog")
+        assert settings.evaluate("(node) => node.scrollWidth <= node.clientWidth")
         page.evaluate("""() => window.wifiLayoutForm.update(null, {wireless: false, settings: false})""")
         expect(wifi).to_be_disabled()
-        assert wifi.locator('option[value="configure"]').is_disabled()
         page.evaluate("() => window.wifiLayoutForm.dispose()")
     print("PASS Wi-Fi controls, live status, secured/open selection and responsive dialog layout")
 

@@ -35,6 +35,7 @@ test("Bluetooth key generation gates saving and retains unsaved drafts", async (
   const form = bindWirelessForm({
     supported: () => true, ready: () => true, scan: async () => [],
     test: async () => ({ remaining_seconds: 60 }), cancelTest: async () => {},
+    generateKey: () => "ab".repeat(32),
   });
   try {
     form.update({ wireless: { ssid: "", wifi_enabled: false, ble_enabled: false, ble_key_configured: false } });

@@ -16,7 +16,7 @@ const ready = async () => {
 await ready();
 const dashboard = mountDashboard({
   session: client, timers,
-  environment: { secure: true, hid: true, now: Date.now, clipboard: null },
+  environment: { secure: true, hid: true, now: Date.now, generateKey: () => "ab".repeat(32) },
 });
 window.directFixture = {
   client, ready, patch: changes => patchState(client, changes),

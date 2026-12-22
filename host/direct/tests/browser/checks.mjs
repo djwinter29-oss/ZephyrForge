@@ -132,7 +132,13 @@ await run("Wi-Fi selection and cancellation failure/retry keep accurate state", 
   document.querySelector("#direct-wifi-cancel").click();
   await waitFor(() => !form.operationBusy(), "retry did not finish");
   check(cancelAttempts === 2, "cancellation retry was not attempted");
-  check(form.canSave(), "saving remained blocked after cancellation succeeded");
+  check(!form.canSave() && form.saveBlockReason().includes("Test a network"),
+    "Wi-Fi without a saved network must still require a test");
+  wifi.checked = false;
+  wifi.dispatchEvent(new Event("change", { bubbles: true }));
+  check(form.canSave() && form.request() === null, "successful cancellation did not clear staged changes");
+  wifi.checked = true;
+  wifi.dispatchEvent(new Event("change", { bubbles: true }));
   ssid.value = "tested";
   ssid.dispatchEvent(new Event("input", { bubbles: true }));
   document.querySelector("#direct-wifi-connect").click();
