@@ -31,7 +31,12 @@ The defaults are `--board esp32s3 --storage sdmmc`.
 For Pico W, Pico 2, or Pico 2 W, replace `pico` with `pico_w`, `pico2`, or `pico2_w` in the command
 and output directory. For W boards, check the [Wi-Fi country setting](manual-firmware-builds.md#raspberry-pi-pico-family)
 before use. Wi-Fi builds enable SSH by default and require an authorized public key; use `--without ssh-shell` to
-build without SSH.
+build without SSH. This applies to every storage profile on Pico W and Pico 2 W. For example:
+
+```sh
+bash tools/firmware/build.sh --board pico_w --storage sd-spi \
+  --ssh-authorized-key /path/to/authorized.pem
+```
 
 ### Configuration and storage profiles
 
@@ -93,7 +98,8 @@ Each explicit choice appends `-no-MODULE` or `-with-MODULE` to the build directo
 `-benchmark-BYTES` if specified. These builds are separate from the defaults.
 
 Kconfig owns module dependencies and hardware availability. The wrapper configures first and stops before
-compiling when the resolved configuration does not honor a `--with`, `--without` or chunk-size choice, for example
+compiling when SSH cannot be enabled by default or the resolved configuration does not honor a `--with`,
+`--without` or chunk-size choice, for example
 `--with wifi` on a board without a Wi-Fi radio or `--with ssh-shell` together with `--without wifi`.
 
 Examples:

@@ -12,6 +12,33 @@ FILE = str(Path(__file__).resolve())
 
 
 class ExperimentalPicoSshTests(unittest.TestCase):
+    def test_all_wireless_pico_profiles_explicitly_enable_ssh(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script_dir = Path(directory) / "tools/firmware"
+            (script_dir / "internal").mkdir(parents=True)
+            shutil.copyfile(BUILD, script_dir / "build.sh")
+            (script_dir / "internal/env.sh").write_text(
+                'printf "%s\\n" "$build" "${kconfig[@]}"\nexit 0\n'
+            )
+            for board in ("pico_w", "pico2_w"):
+                for storage, suffix in (("sdmmc", ""), ("sd-spi", "-sd-spi"), ("none", "-no-storage")):
+                    for disabled in (False, True):
+                        with self.subTest(board=board, storage=storage, disabled=disabled):
+                            arguments = ["--board", board, "--storage", storage]
+                            if disabled:
+                                arguments += ["--without", "ssh-shell"]
+                            else:
+                                arguments += ["--ssh-authorized-key", FILE]
+                            result = subprocess.run(
+                                ["bash", str(script_dir / "build.sh"), *arguments],
+                                capture_output=True, text=True, check=True,
+                            )
+                            lines = result.stdout.splitlines()
+                            self.assertEqual(lines[0], f"firmware-{board}{suffix}" +
+                                             ("-no-ssh-shell" if disabled else ""))
+                            self.assertIn(f"-DCONFIG_ZF_SSH_SHELL={'n' if disabled else 'y'}", lines)
+                            self.assertNotIn(f"-DCONFIG_ZF_SSH_SHELL={'y' if disabled else 'n'}", lines)
+
     def test_wifi_ssh_defaults_and_overlays(self):
         cases = (
             (["--board", "pico_w", "--storage", "none", "--ssh-authorized-key", FILE], "rp2040", True),
@@ -49,13 +76,14 @@ class ExperimentalPicoSshTests(unittest.TestCase):
 
     def test_requires_authorized_key_when_ssh_defaults_on(self):
         for board in ("esp32s3", "pico_w", "pico2_w"):
-            with self.subTest(board=board):
-                result = subprocess.run(
-                    ["bash", str(BUILD), "--board", board, "--storage", "none"],
-                    cwd=ROOT, capture_output=True, text=True, check=False,
-                )
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("SSH requires --ssh-authorized-key", result.stderr)
+            for storage in ("sdmmc", "sd-spi", "none"):
+                with self.subTest(board=board, storage=storage):
+                    result = subprocess.run(
+                        ["bash", str(BUILD), "--board", board, "--storage", storage],
+                        cwd=ROOT, capture_output=True, text=True, check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("SSH requires --ssh-authorized-key", result.stderr)
 
     def test_rejects_key_when_ssh_is_disabled(self):
         for option in ("ssh-shell", "wifi"):

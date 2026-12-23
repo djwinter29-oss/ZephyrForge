@@ -170,6 +170,8 @@ for i in "${!module_names[@]}"; do
 	elif [[ " ${enabled[*]} " == *" $feature "* ]]; then
 		kconfig+=("-DCONFIG_ZF_$symbol=y")
 		build+="-with-$feature"
+	elif [[ "$feature" == ssh-shell ]] && "$ssh_shell"; then
+		kconfig+=("-DCONFIG_ZF_$symbol=y")
 	fi
 done
 if [[ -n "$benchmark_chunk_size" ]]; then
@@ -291,6 +293,10 @@ python -m west build --cmake-only --pristine auto --no-sysbuild -b "$target" "$r
 # Kconfig owns module dependencies and hardware availability; it drops a requested value it cannot honor with
 # only a warning, so fail before compiling when the resolved configuration differs from the request.
 config="$build_dir/zephyr/.config"
+if "$ssh_shell" && ! grep -Fxq 'CONFIG_ZF_SSH_SHELL=y' "$config"; then
+	printf 'Error: SSH could not be enabled; use --without ssh-shell to build without SSH.\n' >&2
+	exit 1
+fi
 if "$experimental_pico_ssh" && ! grep -Fxq 'CONFIG_ZF_RP2040_EXPERIMENTAL_ENTROPY=y' "$config"; then
 	printf 'Error: experimental Pico entropy could not be enabled.\n' >&2
 	exit 1

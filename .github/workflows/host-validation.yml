@@ -258,13 +258,23 @@ jobs:
           - {args: "--board pico_w --storage none --without wifi", title: "Pico W without Wi-Fi"}
           - {args: "--board pico_w --storage none
                     --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
-             title: "Pico W default SSH (test public key)"}
+             title: "Pico W default SSH (test public key)", ssh_build: firmware-pico_w-no-storage}
+          - {args: "--board pico_w --storage sd-spi
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+             title: "Pico W SD-SPI default SSH (test public key)", ssh_build: firmware-pico_w-sd-spi}
           - {args: "--board pico_w --storage sdmmc
                     --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
-             title: "Pico W SDMMC and SSH (test public key)", check_pico_ssh_sdmmc: true}
+             title: "Pico W SDMMC and SSH (test public key)", ssh_build: firmware-pico_w,
+             check_pico_ssh_sdmmc: true}
+          - {args: "--board pico2_w --storage none
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+             title: "Pico 2 W default SSH (test public key)", ssh_build: firmware-pico2_w-no-storage}
+          - {args: "--board pico2_w --storage sd-spi
+                    --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
+             title: "Pico 2 W SD-SPI default SSH (test public key)", ssh_build: firmware-pico2_w-sd-spi}
           - {args: "--board pico2_w --storage sdmmc
                     --ssh-authorized-key zephyrforge/firmware/tests/ztest/native/ssh-shell/authorized.pem",
-             title: "Pico 2 W SDMMC default SSH (test public key)"}
+             title: "Pico 2 W SDMMC default SSH (test public key)", ssh_build: firmware-pico2_w}
     env:
       ZEPHYRFORGE_VERSION: ${{ inputs.version }}
       CMAKE_BUILD_PARALLEL_LEVEL: 2
@@ -297,6 +307,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # BUILD_ARGS is a fixed matrix value; word splitting is intended.
         run: bash zephyrforge/tools/firmware/build.sh $BUILD_ARGS
+
+      - name: Verify wireless Pico SSH configuration
+        if: matrix.ssh_build
+        env:
+          SSH_BUILD: ${{ matrix.ssh_build }}
+        run: |
+          config="zephyrforge/build/$SSH_BUILD/zephyr/.config"
+          for setting in ZF_WIFI ZF_SSH_SHELL SSH_SERVER SHELL_BACKEND_SSH ZF_USB_HID; do
+            grep -Fx "CONFIG_${setting}=y" "$config"
+          done
 
       - name: Verify Pico W SSH and SDMMC configuration
         if: matrix.check_pico_ssh_sdmmc
