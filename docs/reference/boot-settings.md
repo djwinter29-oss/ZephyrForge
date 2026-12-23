@@ -189,8 +189,7 @@ new SET requests while the operation is pending or that result is unread.
 
 Flash operations that reach erase/program emit an informational duration entry. It spans erase, programming and
 verification; it excludes lock acquisition, flash-area opening and transport response delivery. This is observability,
-not a response-time guarantee; measure complete host response and concurrent read delay using the
-[qualification procedure](../validation/firmware-qualification.md).
+not a response-time guarantee; measure complete host response and concurrent read delay separately.
 
 ### Power loss and write lifetime
 
@@ -245,7 +244,7 @@ clears them. ESP32-S3 flash encryption is not enabled by this starter.
 
 The record lives at offset `0` of the devicetree `storage_partition`. On the `esp32s3_devkitc/esp32s3/procpu`
 target, the N16R8 partition layout reserves one 4 KiB sector at `0xFB0000`.
-The separate SSH key partition is described in the [diagnostic shell guide](../guides/console.md#key-storage-and-recovery).
+The separate SSH key partition is described in the [diagnostic shell guide](../guides/diagnostic-shells.md#key-storage-and-recovery).
 The offset comes from board configuration, not a fixed application address.
 The build rejects overlap with any read-only partition on the same flash device.
 
@@ -256,9 +255,10 @@ The build rejects overlap with any read-only partition on the same flash device.
 
 A board or partition table without `storage_partition` does not build.
 
-On the Raspberry Pi Pico boards, `storage_partition` starts at `0x100000`, directly after the 1 MiB code partition,
-and fills the rest of the flash. Settings saves rewrite only its first 4 KiB sector. UF2 flashing writes only the
-image's blocks.
+All Raspberry Pi Pico boards reserve one 4 KiB settings sector at `0x100000`, directly after the 1 MiB code
+partition, and a 12 KiB SSH key partition at `0x101000`-`0x103fff`. The remaining flash is unallocated.
+Builds without SSH leave the key partition unused. Settings saves rewrite only the settings sector; UF2 flashing
+writes only the image's blocks.
 
 STM32 images boot directly from internal flash at `0x08000000`, without MCUboot.
 Blackpill reserves flash-relative `0x60000`-`0x7FFFF` for settings and limits code to 384 KiB.

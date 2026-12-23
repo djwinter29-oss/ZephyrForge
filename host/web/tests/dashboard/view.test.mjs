@@ -69,6 +69,18 @@ test("SPI boards show four bus signals and retain card detection", () => withDoc
     [["SCK", "MOSI", "MISO", "CS", "Card detect"], ["GPIO12", "GPIO11", "GPIO13", "GPIO10", "GPIO8"]]);
 }));
 
+test("Pico W identifies a no-storage build and shows LED control only when advertised", () => withDocument(el => {
+  const state = snapshot();
+  state.hardware = { ...state.hardware, board_model: 3, mcu: "RP2040", capabilities: 0x86 };
+  renderServerStatus(state);
+  assert.equal(el("#product-name").textContent, "ZephyrForge (No storage)");
+  assert.equal(el("#led-control").hidden, true);
+  state.hardware.capabilities |= 1;
+  state.runtime = { led_available: true, led_colour: 0 };
+  renderServerStatus(state);
+  assert.equal(el("#led-control").hidden, false);
+}));
+
 test("STM32 settings decode multi-port pin assignments", () => withDocument(el => {
   const state = snapshot();
   state.hardware = { ...state.hardware, board_model: 7, mcu_id: 5, mcu: "STM32F411", capabilities: 0x8e };

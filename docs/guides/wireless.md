@@ -2,96 +2,64 @@
 
 [Documentation](../README.md) / Guides / Wireless
 
-Wireless features depend on the board:
-
-| Board | Wi-Fi setup | Bluetooth LE |
-| --- | --- | --- |
-| ESP32-S3 | Scan, test, and save over USB | Public device information |
-| Pico W / Pico 2 W | Scan, test, and save over USB | Not supported |
-| Pico / Pico 2 | No radio | Not supported |
-| Blackpill F411CE / NUCLEO-H753ZI | Not supported | Not supported |
-
-Wi-Fi joins automatically at boot when an SSID is configured. Bluetooth starts when a Bluetooth credential is
-configured, although its current public services do not use that credential for authentication.
-Configured credentials are not evidence of a working connection.
-
-Wireless Pico release artifacts are [currently withheld](../development/releases.md#component-distribution-decisions).
-The default build uses the driver's Australia country setting.
-Use a locally built image configured for your regulatory region before enabling W-board Wi-Fi; see the
-[Pico build instructions](../development/manual-builds.md#raspberry-pi-pico-family).
+Check [which radios your board supports](../hardware/README.md). The dashboard only offers radios included
+in the installed image. Before enabling Wi-Fi on a Pico W variant, verify the
+[build's country setting](../development/manual-firmware-builds.md#raspberry-pi-pico-family) matches your regulatory region.
 
 ## Open radio settings
 
-On ESP32-S3, Pico W or Pico 2 W, connect over USB and select **Device information** to access the Wi-Fi and
-Bluetooth settings. In Python/.NET, select a radio's checkbox to show its settings; clearing it hides the
-settings while retaining untested local drafts. Any required Wi-Fi cleanup or recovery remains available.
-In Direct, choose **Configure…** beside Wi-Fi to provision without writing flash.
+Connect over USB and open **Device information**. For the controls in your client, see
+[Direct](../../host/direct/README.md#wireless-settings) or the
+[shared Python/.NET dashboard](../../host/web/README.md#wireless-settings).
 
 ## Wi-Fi
 
 Use a **2.4 GHz WPA2-Personal or open network with DHCP**. WPA3-SAE and enterprise networks are not supported.
+With a saved SSID the board joins automatically at boot. Confirm connection by checking for an IPv4 address.
+Pico W uses an experimental entropy source for its network random generator, even when SSH is disabled. This source
+has not been security validated.
 
-1. In Python/.NET, select **Enable Wi-Fi**, enter the network name (SSID), or choose **Scan for networks** and
-   select a result. In Direct, choose **Other network…** to enter a network name.
+1. Select a scanned network or enter its name (SSID).
 2. Enter a password if required, then choose **Test connection**.
 3. Use **Save&Reboot** after a successful test to persist the credentials.
 
-Testing does not write flash. The dashboards require a successful test of the current pair before saving;
-changing either Wi-Fi field invalidates that test. In Python/.NET, **Clear Wi-Fi test** clears temporary credentials
-and local network edits; a staged Wi-Fi enable without saved credentials is also cleared. In Direct, canceling reloads
-flash and discards all unsaved settings, not just Wi-Fi edits.
+Testing does not write flash. Changing either field requires another successful test before the dashboard allows
+saving. **Canceling a test reloads saved settings on the board and discards all unsaved board edits**, not just Wi-Fi.
 
 Manual tests and scans are available on Wi-Fi-capable boards even without boot-time credentials.
 Scanning pauses an in-progress saved-network join, which resumes afterward. A test needs an IPv4 address;
-association alone is not enough.
-Joins time out after 30 seconds; saved-network retries start after 5 seconds and double up to 60 seconds. Scans
-time out after 10 seconds on ESP32-S3 and 15 seconds on Pico W. After canceling a join, wait for disconnection
-before starting another. If a scan times out without a completion result, reboot before starting another scan.
+association alone is not enough. After canceling a join, wait for disconnection before starting another.
+If the driver never completes a timed-out scan, reboot before scanning again. See
+[wireless command rules](../reference/usb-hid.md#wireless-command-rules) for timeouts and retries.
 
 ## Bluetooth LE
 
 On ESP32-S3, Bluetooth exposes public device information when a saved Bluetooth credential enables it at boot.
 The credential does not authenticate these public services. The dashboards do not provide a BLE client;
 management remains USB-only.
-In Python/.NET, select **Enable Bluetooth** and generate a key if none is saved. Copy the generated key before
-saving: a saved key cannot be read back. Generating a replacement is optional and takes effect only after confirmation
-and save. Clearing **Enable Bluetooth** erases the saved key when the change is confirmed and saved; it cannot be
-recovered. Credentials are stored unencrypted in flash.
+Copy a newly generated key before saving: saved keys cannot be read back. Disabling Bluetooth and saving
+permanently clears its key. Credentials are stored unencrypted in flash.
 See the [BLE specification](../reference/bluetooth-le.md) for the public services and the
-[security boundaries](../reference/security.md#management-links) before connecting.
+[security boundaries](../../SECURITY.md#management-links) before connecting.
 
 ## Save settings
 
-**Save&Reboot** persists the complete settings cache, then schedules a reboot whether writing succeeds or
-fails. Each accepted save attempts to write and verify the settings record, even when values are unchanged.
 Safely eject and [return an exported SD card](sd-card.md#export-or-return-a-card) before saving.
-Each automatic Wi-Fi connection attempt reads the current cached SSID and password together; changing them does
-not interrupt an existing connection. Automatic retries wait until Wi-Fi edits are saved or discarded.
-Disabling Wi-Fi through a dashboard save clears its saved credentials; enabling it again requires provisioning
-them again. Boot-time radio startup follows the saved credential presence.
+Review **all** pending changes. Disabling Wi-Fi and saving clears its credentials; enabling it again requires
+provisioning. Automatic retries pause until Wi-Fi edits are saved or discarded.
 
-The [boot settings reference](../reference/boot-settings.md) explains persistence and failure semantics.
-After reconnection, check the board settings. An invalid record or read failure loads defaults.
-A failed write may leave an older valid record or an invalid partial record; boot validates the record before loading
-it. For a read failure, check the [UART log](console.md#uart) and investigate before saving: defaults could overwrite
-an unread record.
-Do not automatically retry an uncertain save.
+**Save&Reboot** schedules a reboot even if writing fails. After reconnecting, verify the settings rather than
+assuming the reboot proves success. If settings could not be read, check the [UART log](diagnostic-shells.md#uart)
+before saving: defaults could overwrite an unread record. See [save and reboot](../reference/boot-settings.md#save-and-reboot).
+Never automatically retry an uncertain save.
 
 ## Troubleshooting and recovery
 
 The driver reports a generic connection failure for both a wrong password and a missing access point. Check the
-network band, SSID, password, DHCP service, and [UART log](console.md#uart).
+network band, SSID, password, DHCP service, and [UART log](diagnostic-shells.md#uart).
 
 For a timed-out command or dropped connection, follow
-[dashboard recovery](dashboard-use.md#recover-after-a-timeout).
+[dashboard recovery](../../host/README.md#recover-after-a-timeout).
 
-When compiled, the [SSH diagnostic shell](console.md#ssh) is reachable on a usable IPv4 connection, including
+When compiled, the [SSH diagnostic shell](diagnostic-shells.md#ssh) is reachable on a usable IPv4 connection, including
 a temporary test join.
-
-### Failed provisioning in Direct
-
-A failed replacement test invalidates the previous tested pair. Save stays blocked until another test succeeds
-or cancellation clears the temporary credentials. If cancellation fails, the dialog stays open until clearing is
-confirmed.
-
-The form shows why Save is blocked. The same eligibility checks run again when confirming an action.

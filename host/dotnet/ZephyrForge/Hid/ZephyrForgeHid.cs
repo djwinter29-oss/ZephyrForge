@@ -18,7 +18,7 @@ internal sealed class ZephyrForgeHid : IHidClient
     private bool disposed;
     private byte[] inputReport;
     private byte[] featureReport;
-    private readonly int featureReportOffset = OperatingSystem.IsLinux() ? 1 : 0;
+    private readonly int featureReportOffset;
     private readonly TimeProvider time;
     private HardwareInfoResponse identity;
     // ponytail: Feature 2 changes only through opcode 5 or a reboot (a new handle), so it is read once per handle
@@ -53,8 +53,11 @@ internal sealed class ZephyrForgeHid : IHidClient
         return candidates[0];
     }
 
-    internal ZephyrForgeHid(HidDevice device)
+    internal ZephyrForgeHid(HidDevice device) : this(device, OperatingSystem.IsLinux()) { }
+
+    internal ZephyrForgeHid(HidDevice device, bool linuxFeaturePrefix)
     {
+        featureReportOffset = linuxFeaturePrefix ? 1 : 0;
         stream = device.Open();
         try
         {
@@ -436,6 +439,8 @@ internal sealed class ZephyrForgeHid : IHidClient
         // HidSharp retains a transport ID before the complete Linux hidraw report.
         if (featureReport[0] != reportId || featureReport[featureReportOffset] != reportId)
             throw new InvalidDataException("Unexpected HID feature report ID");
+        if (featureReport.AsSpan(featureReportOffset + requiredSize).IndexOfAnyExcept((byte)0) >= 0)
+            throw new InvalidDataException("Unexpected HID feature report padding");
         return featureReport.AsSpan(featureReportOffset, requiredSize).ToArray();
     }
 

@@ -8,6 +8,12 @@ const requests = [];
 const sent = [];
 let ssid = new TextEncoder().encode("browser-check");
 let stagedMask = 0;
+const feature = (id, report) => {
+  const data = new Uint8Array(69);
+  data[0] = id;
+  data.set(report, 1);
+  return new DataView(data.buffer);
+};
 const device = new EventTarget();
 Object.assign(device, {
   vendorId: 0xcafe, productId: 0x4021, productName: "ZephyrForge",
@@ -24,8 +30,8 @@ Object.assign(device, {
     }
   },
   async receiveFeatureReport(id) {
-    if (id === 1) return new DataView(identity().buffer);
-    if (id === 2) return new DataView(config(ssid.length ? 1 : 0).buffer);
+    if (id === 1) return feature(id, identity());
+    if (id === 2) return feature(id, config(ssid.length ? 1 : 0));
     if (id === 12) {
       const status = new Uint8Array(48);
       status[0] = 2;
@@ -33,12 +39,12 @@ Object.assign(device, {
       status[9] = ssid.length;
       status.set(ssid, 10);
       if (!ssid.length && stagedMask) status[47] = 3;
-      return new DataView(status.buffer);
+      return feature(id, status);
     }
     const request = sent.at(-1);
     const reply = result(request[2], request[3]);
     if (request[3] === 5) reply.set([0, 0, 0, ssid.length ? 1 : 0, stagedMask], 5);
-    return new DataView(reply.buffer);
+    return feature(id, reply);
   },
 });
 const hid = new EventTarget();

@@ -7,7 +7,7 @@ import { bindWirelessForm } from "../../../../web/js/ui/sections/wireless-form/w
 import { createDocument } from "../../../support/dom.mjs";
 import { OP } from "../../../../web/js/protocol/constants.mjs";
 
-test("disabling Bluetooth preserves a legacy key", async () => {
+test("disabling Bluetooth clears its saved key", async () => {
   const previous = globalThis.document;
   const { document, element: el, fire } = createDocument();
   globalThis.document = document;
@@ -19,12 +19,40 @@ test("disabling Bluetooth preserves a legacy key", async () => {
     form.update({ wireless: {
       ssid: "", wifi_enabled: false, ble_enabled: true, ble_key_configured: true,
     } });
-    el("#direct-settings-ble").value = "1";
-    el("#direct-settings-ble").value = "0";
+    el("#direct-settings-ble").checked = true;
+    el("#direct-settings-ble").checked = false;
     assert.equal(form.canSave(), true);
     assert.equal(form.saveBlockReason(), null);
-    assert.equal(form.dirty(), false);
-    assert.equal(form.request(), null);
+    assert.equal(form.dirty(), true);
+    assert.equal(form.request().ble_key, "");
+  } finally { form.dispose(); globalThis.document = previous; }
+});
+
+test("Bluetooth key generation gates saving and retains unsaved drafts", async () => {
+  const previous = globalThis.document;
+  const { document, element: el, fire } = createDocument();
+  globalThis.document = document;
+  const form = bindWirelessForm({
+    supported: () => true, ready: () => true, scan: async () => [],
+    test: async () => ({ remaining_seconds: 60 }), cancelTest: async () => {},
+    generateKey: () => "ab".repeat(32),
+  });
+  try {
+    form.update({ wireless: { ssid: "", wifi_enabled: false, ble_enabled: false, ble_key_configured: false } });
+    el("#direct-settings-ble").checked = true;
+    await fire("#direct-settings-ble", "change");
+    assert.match(form.saveBlockReason(), /Generate a Bluetooth key/);
+    await fire("#direct-ble-generate", "click");
+    const key = el("#direct-ble-secret").value;
+    assert.match(key, /^[0-9a-f]{64}$/);
+    assert.equal(form.request().ble_key, key);
+    el("#direct-settings-ble").checked = false;
+    await fire("#direct-settings-ble", "change");
+    assert.equal(form.dirty(), true);
+    assert.match(form.saveWarnings().join(" "), /local only.*lost on reboot/);
+    assert.equal(Object.hasOwn(form.request(), "ble_key"), false);
+    form.reset();
+    assert.equal(el("#direct-ble-secret").value, "");
   } finally { form.dispose(); globalThis.document = previous; }
 });
 
@@ -64,12 +92,15 @@ test("replacement tests invalidate the previous pair and require retry or cancel
     cancelTest: async () => { cancelCount++; },
   });
   try {
-    el("#direct-settings-wifi").value = "1";
+    el("#direct-settings-wifi").checked = true;
     form.update({ wireless: { ssid: "saved", wifi_enabled: true } });
     el("#direct-wifi-ssid").value = "first";
     await fire("#direct-wifi-connect", "click");
     assert.equal(form.request().ssid, "first");
     assert.equal(form.request().use_tested_wifi, true);
+    el("#direct-wifi-password").value = "changed password";
+    await fire("#direct-wifi-password", "input");
+    assert.match(form.saveBlockReason(), /test the connection again/);
 
     fails = true;
     el("#direct-wifi-ssid").value = "replacement";
@@ -87,8 +118,8 @@ test("replacement tests invalidate the previous pair and require retry or cancel
     fails = true;
     await fire("#direct-wifi-connect", "click");
     el("#direct-settings-wifi").focus();
-    el("#direct-settings-wifi").value = "0";
-    await fire("#direct-settings-wifi", "input");
+    el("#direct-settings-wifi").checked = false;
+    await fire("#direct-settings-wifi", "change");
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(cancelCount, 1, "disabling also clears a failed replacement test");
     assert.equal(form.canSave(), true);
@@ -115,7 +146,7 @@ test("scan selection retains raw SSID bytes, manual edits drop hex, "
     cancelTest: async () => { cancelCount++; if (cancellationFails) throw new Error("clear failed"); },
   });
   try {
-    el("direct-settings-wifi").value = "1"; el("direct-settings-ble").value = "0";
+    el("direct-settings-wifi").checked = true; el("direct-settings-ble").checked = false;
     form.update({ wireless: { ssid: "saved", ssid_hex: "7361766564", wifi_enabled: true, ble_enabled: false } });
     await fire("#direct-wifi-scan", "click");
     const button = el("direct-wifi-networks").children[0];
@@ -166,18 +197,17 @@ test("radio switches follow readiness and expired test credentials block saving"
   let status = { ssid: "saved", wifi_enabled: true, ble_key_configured: false };
   let supported = true, ready = true;
   try {
-    el("direct-settings-wifi").value = "1";
-    el("direct-settings-ble").value = "0";
+    el("direct-settings-wifi").checked = true;
+    el("direct-settings-ble").checked = false;
     const form = bindWirelessForm({ ready: () => ready, supported: () => supported,
       timerScope, changed: () => { notifications++; saveEnabled = form.canSave(); },
       test: async () => ({ ipv4: "192.168.1.2", remaining_seconds: 600 }), cancelTest: async () => {} });
     form.update({ wireless: status });
     assert.equal(form.dirty(), false);
     assert.equal(el("direct-settings-wifi").disabled, false);
-    assert.equal(el("direct-settings-wifi").label.hidden, false);
-    const bleOn = () => el("direct-settings-ble").options.find(option => option.value === "1");
-    assert.equal(bleOn().disabled, false, "Bluetooth does not need a key");
-    el("direct-settings-ble").value = "0";
+    assert.equal(el("direct-wifi-settings").hidden, false);
+    assert.equal(el("direct-settings-ble").disabled, false);
+    el("direct-settings-ble").checked = false;
     form.update();
     ready = false;
     form.update();
@@ -205,7 +235,7 @@ test("radio switches follow readiness and expired test credentials block saving"
     assert.equal(notifications, beforeExpiry + 1, "expired credentials do not repeatedly notify");
     assert.throws(() => form.request(), /expired/);
     assert.match(el("direct-wireless-summary").textContent, /expired/);
-    el("direct-settings-wifi").value = "0";
+    el("direct-settings-wifi").checked = false;
     form.update();
     assert.equal(form.canSave(), true, "expired credentials do not prevent disabling Wi-Fi");
     const disabled = form.request();
@@ -218,10 +248,8 @@ test("radio switches follow readiness and expired test credentials block saving"
     form.update();
     supported = false;
     form.update();
-    for (const id of ["direct-settings-wifi", "direct-settings-ble"]) {
-      assert.equal(el(id).label.hidden, true, "non-wireless boards hide radio controls");
-      assert.equal(el(id).disabled, true);
-    }
+    for (const id of ["direct-wifi-settings", "direct-ble-settings"])
+      assert.equal(el(id).hidden, true, "non-wireless boards hide radio controls");
   } finally {
     globalThis.document = previous;
     if (previousCrypto) Object.defineProperty(globalThis, "crypto", previousCrypto);
@@ -241,8 +269,8 @@ test("one form phase serializes scan, test and cancel, and a reset drops late re
   };
   let scan, check, cancel;
   try {
-    el("direct-settings-wifi").value = "1";
-    el("direct-settings-ble").value = "0";
+    el("direct-settings-wifi").checked = true;
+    el("direct-settings-ble").checked = false;
     const form = bindWirelessForm({ ready: () => true, supported: () => true,
       scan: () => (scan = deferred()).promise, test: () => (check = deferred()).promise,
       cancelTest: () => (cancel = deferred()).promise });
@@ -284,7 +312,7 @@ test("one form phase serializes scan, test and cancel, and a reset drops late re
     const retry = fire("#direct-wifi-cancel", "click");
     cancel.resolve();
     await retry;
-    assert.equal(el("direct-wifi-cancel").textContent, "Cancel");
+    assert.equal(el("direct-wifi-cancel").textContent, "Clear Wi-Fi test");
     assert.equal(form.operationBusy(), false);
     assert.equal(form.canSave(), true);
     assert.equal(form.dirty(), false, "known cancellation releases all temporary staging");
@@ -311,7 +339,7 @@ test("reset fences successful and failed in-flight Wi-Fi tests and their progres
         },
       });
       try {
-        el("#direct-settings-wifi").value = "1";
+        el("#direct-settings-wifi").checked = true;
         form.update({ wireless: { ssid: "saved", wifi_enabled: true } });
         el("#direct-wifi-ssid").value = "old test";
         const testing = fire("#direct-wifi-connect", "click");
@@ -351,7 +379,7 @@ test("known cancellation recovery clears the staged pair without replaying cance
     cancelTest: async () => { cancellations++; ready = false; throw new Error("Link lost"); },
   });
   try {
-    el("#direct-settings-wifi").value = "1";
+    el("#direct-settings-wifi").checked = true;
     form.update({ wireless: { ssid: "saved", wifi_enabled: true } });
     el("#direct-wifi-ssid").value = "tested";
     await fire("#direct-wifi-connect", "click");
@@ -370,10 +398,10 @@ test("known cancellation recovery clears the staged pair without replaying cance
   } finally { form.dispose(); globalThis.document = previous; }
 });
 
-test("obsolete cancellation and clipboard completions cannot mutate a reset wireless form", async () => {
+test("obsolete cancellation completions cannot mutate a reset wireless form", async () => {
   const previous = globalThis.document;
   try {
-    for (const trigger of ["disable", "button", "escape"]) {
+    for (const trigger of ["disable", "button"]) {
       for (const outcome of ["resolve", "reject"]) {
         const { document, element, fire } = createDocument();
         globalThis.document = document;
@@ -384,27 +412,26 @@ test("obsolete cancellation and clipboard completions cannot mutate a reset wire
           test: async () => ({ ipv4: "192.0.2.2", remaining_seconds: 600 }),
           cancelTest: () => new Promise((ok, fail) => { resolve = ok; reject = fail; }),
         });
-        el("direct-settings-wifi").value = "1";
-        el("direct-settings-ble").value = "0";
+        el("direct-settings-wifi").checked = true;
+        el("direct-settings-ble").checked = false;
         form.update({ wireless: { ssid: "saved", wifi_enabled: true } });
         el("direct-wifi-ssid").value = "tested";
         await fire("#direct-wifi-connect", "click");
         if (trigger === "disable") {
           el("direct-settings-wifi").focus();
-          el("direct-settings-wifi").value = "0";
-          void fire("#direct-settings-wifi", "input");
+          el("direct-settings-wifi").checked = false;
+          void fire("#direct-settings-wifi", "change");
         } else if (trigger === "button") void fire("#direct-wifi-cancel", "click");
-        else void fire("#direct-wifi-dialog", "cancel");
         form.reset();
         const afterReset = notifications;
         // A newer lifecycle may already have opened its own dialog.
         el("direct-wifi-dialog").open = trigger !== "disable";
-        const radio = el("direct-settings-wifi").value;
+        const radio = el("direct-settings-wifi").checked;
         if (outcome === "resolve") resolve();
         else reject(new Error("old connection failed"));
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(el("direct-wifi-dialog").open, trigger !== "disable", `${trigger}/${outcome}: dialog`);
-        assert.equal(el("direct-settings-wifi").value, radio, `${trigger}/${outcome}: radio`);
+        assert.equal(el("direct-settings-wifi").checked, radio, `${trigger}/${outcome}: radio`);
         assert.equal(notifications, afterReset, `${trigger}/${outcome}: notification`);
         assert.equal(form.operationBusy(), false);
         form.dispose();

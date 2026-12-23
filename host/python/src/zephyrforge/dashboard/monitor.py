@@ -24,7 +24,7 @@ from ..reports.models import (
     WirelessStatus,
     WirelessTestResult,
 )
-from ..reports import CAP_LED, CAP_MSC, ProtocolError
+from ..reports import CAP_LED, CAP_MSC, CAP_SDMMC, CAP_SELF_TEST, CAP_SPI, ProtocolError
 from ..reports.common import BoardConflict as BoardConflict, ControlDetail, ControlOpcode
 from .models import (
     ControlResponse,
@@ -86,6 +86,23 @@ def empty_snapshot() -> DashboardSnapshot:
 def _msc(snapshot: DashboardSnapshot) -> MscStatus | None:
     memory = snapshot.get("memory")
     return memory.get("msc") if isinstance(memory, dict) else None
+
+
+def _no_storage_identity(snapshot: DashboardSnapshot) -> bool:
+    hardware = snapshot.get("hardware")
+    capabilities = hardware.get("capabilities") if isinstance(hardware, dict) else None
+    return bool(snapshot.get("connected") and isinstance(capabilities, int)
+                and not capabilities & (CAP_SPI | CAP_SDMMC | CAP_SELF_TEST | CAP_MSC))
+
+
+def _no_storage(snapshot: DashboardSnapshot) -> bool:
+    configuration = snapshot.get("board_configuration")
+    msc = _msc(snapshot)
+    self_test = snapshot.get("self_test")
+    return bool(_no_storage_identity(snapshot)
+                and not (configuration and configuration.get("board_flags", 0) & 0x40)
+                and not (msc and (msc.get("enabled") or msc.get("transition_pending")))
+                and not (self_test and self_test["active"]))
 
 
 class DeviceMonitor:
@@ -292,7 +309,9 @@ class DeviceMonitor:
         snapshot = self.snapshot()
         memory = snapshot.get("memory")
         msc = _msc(snapshot)
-        if (snapshot.get("storage_stale") or msc is None or msc.get("enabled")
+        if _no_storage(snapshot):
+            return
+        if (_no_storage_identity(snapshot) or snapshot.get("storage_stale") or msc is None or msc.get("enabled")
                 or msc.get("transition_pending") or memory is not None and memory.get("sample_valid") is False
                 or snapshot["self_test"] is not None and snapshot["self_test"]["active"]):
             raise BoardConflict("Wait for idle firmware-owned storage; safely eject and return the USB drive first")
@@ -322,9 +341,6 @@ class DeviceMonitor:
                 raise BoardConflict("Boot settings are unavailable on this firmware")
             if not isinstance(snapshot.get("hardware"), dict):
                 raise BoardConflict("Waiting for device identity")
-            msc = _msc(snapshot)
-            if not isinstance(msc, dict):
-                raise BoardConflict("Waiting for storage ownership status")
             self._require_firmware_storage()
             saved = self._send_control(client.set_settings, settings)
             self._publish_saved_settings(saved)
@@ -426,9 +442,9 @@ class DeviceMonitor:
             raise BoardConflict("A prior command outcome is uncertain; no further writes are allowed")
         msc = _msc(snapshot)
         # The device lock serializes host commands and firmware answers "busy" itself; a stored busy result is history.
-        if (snapshot.get("storage_stale") is not False
-                or not isinstance(msc, dict) or msc.get("enabled") or msc.get("transition_pending")
-                or snapshot.get("reboot_pending")):
+        if (snapshot.get("reboot_pending")
+                or not _no_storage(snapshot) and (_no_storage_identity(snapshot) or snapshot.get("storage_stale") is not False
+                    or not isinstance(msc, dict) or msc.get("enabled") or msc.get("transition_pending"))):
             raise BoardConflict("Wireless scan and connection test require idle firmware-owned storage")
         return client
 

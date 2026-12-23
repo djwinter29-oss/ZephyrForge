@@ -29,7 +29,7 @@ export function commandBlocked(state) {
 /**
  * @brief Derive operation readiness from a domain snapshot.
  * @param {DashboardState} state Domain state snapshot.
- * @return Readiness flags: storageReady (a fresh storage report) and per-operation gates.
+ * @return Readiness flags: storageReady (no storage or a fresh idle storage report) and per-operation gates.
  */
 export function deriveOperationEligibility(state) {
   const caps = state.hardware?.capabilities ?? 0;
@@ -37,7 +37,11 @@ export function deriveOperationEligibility(state) {
   const benchmarkSupported = Boolean(caps & CAP.SELF_TEST);
   const benchmarkFresh = state.freshness?.[REPORT.BENCHMARK] === "fresh" && Boolean(state.self_test);
   const benchmarkPending = benchmarkSupported && (!benchmarkFresh || state.self_test?.active);
-  const storageReady = storageFresh && state.memory?.sample_valid !== false
+  const noStorageIdentity = Boolean(state.connected && Number.isInteger(state.hardware?.capabilities)
+    && !(caps & (CAP.SPI | CAP.SDMMC | CAP.SELF_TEST | CAP.MSC)));
+  const noStorage = noStorageIdentity && Boolean(!((state.settings?.board_flags ?? 0) & 0x40) && !state.memory?.msc?.enabled
+    && !state.memory?.msc?.transition_pending && !state.self_test?.active);
+  const storageReady = noStorage || !noStorageIdentity && storageFresh && state.memory?.sample_valid !== false
     && !state.memory?.msc?.enabled && !state.memory?.msc?.transition_pending && !benchmarkPending;
   const blocked = commandBlocked(state) || Boolean(state.wireless_busy);
   return {

@@ -173,8 +173,13 @@ export const MESSAGES = Object.freeze({
   [REASON.INVALID_REPORT]: field => `Invalid HID ${fieldName(field)}`,
   /** @param {unknown} field */
   [REASON.INVALID_INPUT]: field => `Invalid ${fieldName(field)}`,
-  /** @param {unknown} size */
-  [REASON.REPORT_LENGTH]: size => `Expected exactly ${size} HID payload bytes`,
+  /** @param {unknown} detail */
+  [REASON.REPORT_LENGTH]: detail => {
+    if (!detail || typeof detail !== "object" || !("expected" in detail) || !("received" in detail)) {
+      return "Invalid HID report length";
+    }
+    return `Expected exactly ${detail.expected} HID payload bytes; received ${detail.received}`;
+  },
   /** @param {unknown} version */
   [REASON.LAYOUT_VERSION]: version => `Unsupported HID layout version ${version}`,
   /** @param {unknown} product */

@@ -16,8 +16,10 @@ import { BoardError, REASON } from "../state/errors.mjs";
 function payload(report, size, version = 1) {
   const view = report instanceof DataView ? report
     : report instanceof Uint8Array ? new DataView(report.buffer, report.byteOffset, report.byteLength) : null;
-  // WebHID exposes the ID separately; no value-based framing or padding removal.
-  if (!view || view.byteLength !== size) throw new BoardError(REASON.REPORT_LENGTH, size);
+  // The transport removes API framing; decoders require the exact payload.
+  if (!view || view.byteLength !== size) {
+    throw new BoardError(REASON.REPORT_LENGTH, { expected: size, received: view?.byteLength ?? null });
+  }
   if (view.getUint8(0) !== version) throw new BoardError(REASON.LAYOUT_VERSION, view.getUint8(0));
   return view;
 }

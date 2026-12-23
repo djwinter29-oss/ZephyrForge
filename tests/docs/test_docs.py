@@ -49,6 +49,28 @@ class DocumentationLinkTests(unittest.TestCase):
             self.assertIn("missing fragment", CHECKER.link_failure(source, "guide.md#missing"))
             self.assertIn("missing ", CHECKER.link_failure(source, "absent.md#setup"))
 
+    def test_github_main_links_are_checked_against_the_checkout(self):
+        source = CHECKER.ROOT / "host/python/README.md"
+        base = "https://github.com/djwinter29-oss/ZephyrForge/"
+        self.assertIsNone(CHECKER.link_failure(source, base + "tree/main/docs"))
+        self.assertIn("missing fragment", CHECKER.link_failure(source, base + "blob/main/README.md#absent"))
+        self.assertIn("missing ", CHECKER.link_failure(source, base + "blob/main/docs/absent.md"))
+        self.assertIsNone(CHECKER.link_failure(source, base + "blob/other/docs/absent.md"))
+
+    def test_missing_and_duplicate_ownership(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            ownership = root / "ownership.md"
+            ownership.write_text(
+                "| A | [A](a.md) | See [C](c.md) |\n"
+                "| Other | [A again](./a.md) | Also A |\n"
+                "| B | [B](b.md) | Only B |\n", encoding="utf-8"
+            )
+            failures = CHECKER.ownership_failures(ownership, [root / name for name in ("a.md", "b.md", "c.md")])
+            self.assertEqual(len(failures), 2)
+            self.assertIn("found 2", failures[0])
+            self.assertIn("found 0", failures[1])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -195,6 +195,16 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LED"):
             parse_configuration_report(rgb, rgb_identity)
 
+    def test_pico_w_led_does_not_claim_an_mcu_gpio(self):
+        identity = parse_identity_report(identity_report(0x87, mcu=1, board=3))
+        report = bytearray(configuration_report(clock=0, flags=0x04))
+        report[6:8] = bytes((0, 1))
+        report[8:14] = bytes([255] * 6)
+        config = parse_configuration_report(report, identity)
+        self.assertTrue(identity["led_available"])
+        self.assertEqual(config["led_gpio"], 255)
+        self.assertFalse(config["led_rgb"])
+
     def test_stm32_identity_configuration_and_fixed_clock_profiles(self):
         for mcu, board, capabilities, name, board_name, uart in (
                 (5, 7, 0x0A, "STM32F411", "WeAct Blackpill F411CE", 2),

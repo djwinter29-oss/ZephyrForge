@@ -12,23 +12,17 @@ Check the exact board and memory variant first; images for boards with the same 
 ## Flash a release image
 
 On [GitHub Releases](https://github.com/djwinter29-oss/ZephyrForge/releases/latest), look for
-`zephyrforge-firmware-vVERSION-BOARD-STORAGE.zip`. Match both filename fields to your setup.
-The table below lists supported source-build combinations, not a promise that every combination is published.
-If the selected release has no matching archive, use the [source-build procedure](../development/firmware-build.md).
+`zephyrforge-firmware-vVERSION-BOARD-STORAGE.zip`. Match both fields to the
+[build identifiers](../development/firmware-build.md#build-with-the-wrapper):
 
-| Board | `BOARD` in the filename | Source-build `STORAGE` values |
-| --- | --- | --- |
-| ESP32-S3-DevKitC-1 N16R8 | `esp32s3-devkitc` | `sdmmc`, `sd-spi`, `none` |
-| Raspberry Pi Pico / Pico W | `pico` / `pico_w` | `sdmmc`, `sd-spi`, `none` |
-| Raspberry Pi Pico 2 / Pico 2 W | `pico2` / `pico2_w` | `sdmmc`, `sd-spi`, `none` |
-| WeAct Blackpill F411CE | `blackpill_f411ce` | `sdmmc`, `sd-spi`, `none` |
-| NUCLEO-H753ZI | `nucleo_h753zi` | `sdmmc`, `sd-spi`, `none` |
+- `BOARD` matches `--board` except that `esp32s3` is packaged as `esp32s3-devkitc`.
+- `STORAGE` matches `--storage`, not the build directory suffix.
 
-For example, the v0.1.0 archive for a Pico 2 W without SD storage is `zephyrforge-firmware-v0.1.0-pico2_w-none.zip`.
+For example, `zephyrforge-firmware-v0.1.0-pico2-none.zip` names a Pico 2 image without SD support.
+If no matching archive is published, [build from source](#from-a-source-build).
 Verify the downloaded ZIP against `SHA256SUMS.txt`, then extract it and confirm the target, storage variant,
 version, and source commit in `BUILD-INFO.txt`.
 
-Firmware ZIPs contain an image, build identity, and licenses, not a Zephyr build directory or offline documentation.
 Use the guides linked from the release **at its tag**, and save them before working offline.
 For SD-enabled images, check the matching [wiring guide](../hardware/sd-card-wiring.md). Before changing buses,
 follow the [card power-cycle instruction](sd-card.md#before-you-start).
@@ -76,8 +70,16 @@ the repository root, with no other program using the board's flashing port.
 
 ### ESP32-S3
 
-The flash wrapper uses the existing build and Zephyr's ESP32 runner. Select the same board and storage profile used
-to build it:
+**Custom builds:** If you used `--with`, `--without` other than `--without ssh-shell`, or
+`--benchmark-chunk-size`, the flash wrapper selects the default image instead. Verify the board and
+[build directory](../development/firmware-build.md#optional-modules), then run this from the repository root in
+the initialized Zephyr environment. Replace `BUILD_DIR` and `PORT`:
+
+```sh
+west flash -d BUILD_DIR --no-rebuild --runner esp32 --esp-device PORT --no-erase
+```
+
+**Default modules:** Use the flash wrapper with the same storage profile you built:
 
 ```sh
 # Preview the default ESP32-S3 SDMMC upload
@@ -88,6 +90,9 @@ bash tools/firmware/flash.sh --port PORT
 
 # Examples for other images
 bash tools/firmware/flash.sh --board esp32s3 --storage none --port PORT
+
+# Select the SSH-disabled image
+bash tools/firmware/flash.sh --without ssh-shell --port PORT
 ```
 
 Without `--port`, the wrapper detects a likely USB-UART port, preferring Silicon Labs CP210x devices. If several
@@ -95,14 +100,12 @@ ports are equally likely, it requires an explicit choice. Use `python -m serial.
 venv to identify ports on Linux; fix serial permissions rather than running the flasher as root.
 
 The wrapper checks the board, storage profile, artifacts, and flash limits. Missing or empty artifacts cause a
-build, **including during `--dry-run`**. A complete existing build is reused, so rebuild after changing source.
+build, **including during `--dry-run`**. When building an SSH-enabled image, pass
+`--ssh-authorized-key /path/to/authorized.pem`; the same option forces a rebuild if an image already exists.
+A complete existing build is otherwise reused, so rebuild after changing source.
 Uploads replace image sectors without requesting a full-chip erase. Saved
 [boot settings](../reference/boot-settings.md#flash-reservation) survive normal uploads; the wrapper does not access
 the SD card.
-
-The flash wrapper selects default images only. For a build customized with `--without`, use manual
-`west flash -d <custom-build-directory> --no-rebuild --runner esp32 --esp-device PORT --no-erase`
-from the initialized Zephyr environment, after verifying the selected board and image.
 
 On Windows, use the wrapper from a Bash-capable Zephyr environment and pass a port such as `COM4`. For the default
 ESP32-S3 image, the equivalent command from the workspace root in a native shell is:
@@ -142,5 +145,5 @@ After reset, use the native MCU USB connector for HID, not the NUCLEO ST-LINK co
 - Use a data-capable cable and check power and the board marking.
 - On ESP32-S3, verify that the cable is in the **UART** connector. If automatic reset fails, hold BOOT, press and
   release RESET, release BOOT, and retry. For unreliable uploads, try `--baud 115200` after checking cable and power.
-- Close serial terminals before uploading. Reopen the [console](console.md#uart) afterward at 115200 baud, 8N1.
+- Close serial terminals before uploading. Reopen the [console](diagnostic-shells.md#uart) afterward at 115200 baud, 8N1.
 - An upload success is not a boot check. Connect a dashboard and confirm fresh board status.

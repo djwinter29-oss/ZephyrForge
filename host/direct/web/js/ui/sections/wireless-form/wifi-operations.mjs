@@ -24,7 +24,7 @@ import { formTransition } from "./wireless-form-state.mjs";
  * @property {() => void} enableWifi
  *
  * @typedef {{clearInputs: () => void, clearStage: () => void, discard: () => Promise<boolean>,
- *   open: () => void, close: () => void}} WifiOperations
+ *   close: () => void}} WifiOperations
  */
 
 /**
@@ -66,10 +66,11 @@ export function bindWifiOperations({
       button.addEventListener("click", () => {
         input("direct-wifi-ssid").value = network.ssid;
         dispatch({ type: "selectNetwork", ssidHex: network.ssid_hex });
-        el("direct-wifi-manual-label").hidden = true;
+        el("direct-wifi-manual-label").hidden = false;
         el("direct-wifi-password-label").hidden = !network.secured;
         clearInputs();
-        refresh();
+        dialog.close();
+        notify();
       });
       list.append(button);
     });
@@ -97,33 +98,22 @@ export function bindWifiOperations({
     notify();
     return true;
   };
-  const open = () => {
-    const current = form();
-    const latest = status();
-    input("direct-wifi-ssid").value = current.wifiStage?.ssid ?? latest?.ssid ?? "";
-    dispatch({ type: "loadSsid", ssidHex: current.wifiStage?.ssid_hex ?? latest?.ssid_hex });
-    el("direct-wifi-password-label").hidden = false;
-    el("direct-wifi-manual-label").hidden = false;
-    if (current.phase !== "cancelFailed") {
-      setStatus("direct-wifi-status", "Choose a network and test the connection. "
-        + "Save requires a successful, unexpired test; Cancel clears temporary credentials.");
-    }
-    dialog.showModal();
-  };
   const close = () => { if (dialog.open) dialog.close(); };
 
   el("direct-wifi-scan").addEventListener("click", async () => {
+    if (queryElement("button#direct-wifi-scan").disabled) return;
     const activeSignal = signal();
     dispatch({ type: "scan" });
-    setStatus("direct-wifi-status", "Scanning for nearby networks…");
+    dialog.showModal();
+    setStatus("direct-wifi-scan-status", "Scanning for nearby networks…");
     notify();
     try {
       const networks = await scan(activeSignal);
       if (activeSignal.aborted) return;
       renderNetworks(networks);
-      setStatus("direct-wifi-status", networks.length ? `Found ${networks.length} networks.` : "No networks found.");
+      setStatus("direct-wifi-scan-status", networks.length ? `Found ${networks.length} networks.` : "No networks found.");
     } catch (error) {
-      if (!activeSignal.aborted) setStatus("direct-wifi-status", describe(error));
+      if (!activeSignal.aborted) setStatus("direct-wifi-scan-status", describe(error));
     } finally {
       if (!activeSignal.aborted) {
         dispatch({ type: "done" });
@@ -133,17 +123,20 @@ export function bindWifiOperations({
   });
   el("direct-wifi-other").addEventListener("click", () => {
     dispatch({ type: "manualSsid" });
-    input("direct-wifi-ssid").value = "";
+    dialog.close();
     el("direct-wifi-manual-label").hidden = false;
     el("direct-wifi-password-label").hidden = false;
-    refresh();
+    notify();
     input("direct-wifi-ssid").focus();
   });
   input("direct-wifi-ssid").addEventListener("input", () => {
     dispatch({ type: "editSsid" });
-    refresh();
+    notify();
   });
-  input("direct-wifi-password").addEventListener("input", refresh);
+  input("direct-wifi-password").addEventListener("input", () => {
+    dispatch({ type: "editPassword" });
+    notify();
+  });
   el("direct-wifi-connect").addEventListener("click", async () => {
     const current = form();
     const ssid = input("direct-wifi-ssid").value;
@@ -153,7 +146,6 @@ export function bindWifiOperations({
     const started = now();
     dispatch({ type: "testStarted" });
     timers.clearStaged();
-    let succeeded = false;
     let step = "Starting";
     const progress = () => {
       const elapsed = Math.floor((now() - started) / 1000);
@@ -182,7 +174,6 @@ export function bindWifiOperations({
       clearInputs();
       setStatus("direct-wifi-status",
         `Connected to “${ssid}” (${result.ipv4 || "IP assigned"}). Click Save&Reboot.`);
-      succeeded = true;
     } catch (error) {
       if (!activeSignal.aborted) setStatus("direct-wifi-status", describe(error));
     } finally {
@@ -190,7 +181,6 @@ export function bindWifiOperations({
         timers.stopTest();
         dispatch({ type: "done" });
         notify();
-        if (succeeded) dialog.close();
       }
     }
   });
@@ -198,14 +188,8 @@ export function bindWifiOperations({
     const current = form();
     if (current.phase === "scanning" || current.phase === "testing") return;
     const activeSignal = signal();
-    if (await discard() && !activeSignal.aborted) dialog.close();
+    if (await discard() && !activeSignal.aborted) setStatus("direct-wifi-status", "Wi-Fi test cleared.");
   });
-  dialog.addEventListener("cancel", event => {
-    event.preventDefault();
-    const current = form();
-    if (current.phase === "scanning" || current.phase === "testing") return;
-    const activeSignal = signal();
-    void discard().then(cleared => { if (cleared && !activeSignal.aborted) dialog.close(); });
-  });
-  return { clearInputs, clearStage, discard, open, close };
+  el("direct-wifi-scan-close").addEventListener("click", close);
+  return { clearInputs, clearStage, discard, close };
 }

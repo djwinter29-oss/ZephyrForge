@@ -14,7 +14,7 @@
  *   cancelError: string | null, cancelNeedsReconnect: boolean, wifiStage: TestedPair | null,
  *   wifiTestAttempted: boolean, wifiEdited: boolean, selectedSsidHex?: string}} FormState
  * @typedef {{type: "scan" | "test" | "testStarted" | "done" | "cancel" | "cancelFailed" | "cleared"
- *   | "clearWifiStage" | "recovered" | "reset" | "loadSsid" | "selectNetwork" | "editSsid" | "manualSsid"
+ *   | "clearWifiStage" | "recovered" | "reset" | "loadSsid" | "selectNetwork" | "editSsid" | "editPassword" | "manualSsid"
  *   | "testSucceeded", error?: string, needsReconnect?: boolean, ssidHex?: string, pair?: TestedPair}} FormEvent
  */
 
@@ -40,6 +40,7 @@ export function formTransition(form, event) {
     case "loadSsid": return { ...form, selectedSsidHex: event.ssidHex };
     case "selectNetwork": return { ...form, selectedSsidHex: event.ssidHex, wifiEdited: true };
     case "editSsid": return { ...form, selectedSsidHex: undefined, wifiEdited: true };
+    case "editPassword": return { ...form, wifiEdited: true };
     case "manualSsid": return { ...form, selectedSsidHex: undefined };
     case "testSucceeded": return event.pair ? { ...form, wifiStage: event.pair, wifiEdited: false } : form;
     case "clearWifiStage": return { ...form, wifiStage: null, wifiTestAttempted: false, wifiEdited: false,

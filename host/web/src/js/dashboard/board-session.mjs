@@ -3,7 +3,12 @@
 
 // @ts-check
 import { DashboardError, responseJson, scannedBoards, statusResponse } from "./api.mjs";
-import { defaultBoardName } from "./identity.mjs";
+
+/** @param {string | null | undefined} serial */
+function boardShortName(serial) {
+  return typeof serial === "string" && /^[0-9a-f]{16}$/i.test(serial)
+    ? `ZF-${serial.slice(7, 12).toUpperCase()}` : null;
+}
 
 /**
  * Owns board discovery, selection, and status-read fencing for one mounted dashboard.
@@ -144,8 +149,8 @@ export function createBoardSession({
       for (const board of knownBoards) {
         const option = document.createElement("option");
         option.value = board.id;
-        const name = defaultBoardName(board.serial_number);
-        const collision = name && knownBoards.filter(candidate => defaultBoardName(candidate.serial_number) === name)
+        const name = boardShortName(board.serial_number);
+        const collision = name && knownBoards.filter(candidate => boardShortName(candidate.serial_number) === name)
           .length > 1;
         option.textContent = name ? collision ? `${name} / ${board.serial_number} / HID ${board.device_path}` : name
           : boardLabel(board);

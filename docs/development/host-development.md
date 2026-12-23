@@ -37,7 +37,7 @@ The host launcher and firmware wrappers also default to the project-root `.venv`
 remain separate.
 
 Tests use simulated devices and loopback HTTP, not real hardware. CI runs them through
-[Host and firmware tests](../../.github/workflows/host-validation.yml); [release checks](releases.md) also exercise
+[Host and firmware tests](../../.github/workflows/host-validation.yml); [release checks](../releases/README.md) also exercise
 extracted packages.
 
 Keep report decoding, field names, and error semantics aligned across all three clients and the
@@ -55,16 +55,16 @@ python -m unittest discover -s host/python/tests -v
 (cd host/python && pyright)
 ```
 
-For running against a board, use the [Python host guide](../guides/dashboards/python.md).
+For running against a board, use the [Python host guide](../../host/python/README.md).
 
 The installed package can be imported without opening a device. Source-checkout launches and editable installs use
 the shared dashboard directly. Wheel and source-distribution builds need an explicit copy of those assets; there is
 no custom build hook. Python type checks run in strict mode across the runtime package and compile-only API
 contracts. Dependencies are declared in `pyproject.toml`, and hatch-vcs derives package versions from Git tags.
 Reinstall a manual editable installation after changing commits or tags to refresh its installed version metadata;
-the [checkout launch wrapper](../guides/dashboards/python.md#run-from-a-source-checkout) does this on every launch.
+the [checkout launch wrapper](../../host/python/README.md#run-from-a-source-checkout) does this on every launch.
 
-For release wheels, use the [same build and check helpers as CI](releases.md#reproduce-the-python-release-wheel).
+For release wheels, use the [same build and check helpers as CI](../releases/README.md#reproduce-the-python-release-wheel).
 For a source distribution, copy the contents of `host/web/src/` into
 `host/python/src/zephyrforge/web/` before building, starting from a fresh checkout to avoid stale assets.
 The source distribution includes those assets for downstream wheel builds.
@@ -75,7 +75,7 @@ The source distribution includes those assets for downstream wheel builds.
 dotnet test host/dotnet/ZephyrForge.Tests
 ```
 
-For running against a board, use the [.NET host guide](../guides/dashboards/dotnet.md).
+For running against a board, use the [.NET host guide](../../host/dotnet/ZephyrForge/README.md).
 
 The .NET host uses MinVer with `vMAJOR.MINOR.PATCH` Git tags, patch increments and `dev` prerelease identifiers.
 Builds need Git history and tags to calculate development versions. The dashboard displays the assembly's
@@ -129,7 +129,7 @@ version, commit, and dirty state. Inconsistent page/build identity is rejected, 
 ### Direct protocol behavior
 
 Direct validates the [USB HID](../reference/usb-hid.md) contract before enabling controls and follows the
-[dashboard recovery procedure](../guides/dashboard-use.md#recover-after-a-timeout) after an uncertain command.
+[dashboard recovery procedure](../../host/README.md#recover-after-a-timeout) after an uncertain command.
 
 ### Direct tests and type checks
 

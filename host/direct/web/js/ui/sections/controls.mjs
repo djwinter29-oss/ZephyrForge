@@ -5,7 +5,7 @@
 import { CAP, REPORT } from "../../protocol/constants.mjs";
 import { canRun } from "../../state/selectors.mjs";
 import { queryElement, setText } from "../dom.mjs";
-import { defaultBoardName } from "../identity.mjs";
+import { boardShortName } from "../identity.mjs";
 import { describe } from "../messages.mjs";
 
 const element = id => queryElement(`#${id}`);
@@ -31,8 +31,7 @@ export function deriveControlsViewModel(state, ui, environment) {
   const reasons = { "settings-reboot": reason("reboot"),
     "settings-save": ui.wirelessSaveBlockReason || reason("settings") };
   const usbUnsupported = !environment.secure || !environment.hid;
-  const usbName = state.connected && state.hardware?.board_model === 1
-    ? defaultBoardName(state.hardware.serial_number) : null;
+  const usbName = state.connected ? boardShortName(state.hardware?.serial_number) : null;
   const mscEnabled = state.memory?.msc?.enabled;
   const settingsNote = ui.settingsMessage || (!state.connected ? "Connect to read the device settings."
     : !state.settings_supported ? "Persistent settings save is unavailable."
@@ -92,7 +91,7 @@ export function renderControls(state, ui, environment) {
   element("msc-controls").hidden = !((state.hardware?.capabilities ?? 0) & CAP.MSC);
   if (model.settingsValues) {
     ["direct-settings-wifi", "direct-settings-ble"].forEach((id, bit) => {
-      queryElement(`select#${id}`).value = String(model.settingsValues.radios >> bit & 1);
+      queryElement(`input#${id}`).checked = Boolean(model.settingsValues.radios >> bit & 1);
     });
   }
   setText(model.text);

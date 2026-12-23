@@ -7,6 +7,7 @@ disabled=()
 enabled=()
 benchmark_chunk_size=""
 ssh_authorized_key=""
+experimental_pico_ssh=false
 module_names=(wifi bluetooth ssh-shell uart-shell cpu-load temperature usb-msc benchmark led)
 module_symbols=(
 	WIFI BLUETOOTH SSH_SHELL UART_SHELL CPU_LOAD TEMPERATURE
@@ -59,6 +60,9 @@ while (($#)); do
 				printf 'Error: unsupported characters in SSH public key path.\n' >&2; exit 1;
 			}
 			shift 2 ;;
+		--experimental-pico-ssh)
+			experimental_pico_ssh=true
+			shift ;;
 		--benchmark-chunk-size)
 			(($# >= 2)) || { printf 'Error: --benchmark-chunk-size requires a byte count.\n' >&2; exit 1; }
 			if [[ ! "$2" =~ ^[0-9]+$ ]]; then
@@ -76,7 +80,8 @@ while (($#)); do
 				'Usage: bash tools/firmware/build.sh [--board BOARD] [--storage PROFILE]' \
 				'       [--with MODULE | --without MODULE] (repeatable)' \
 				'       [--benchmark-chunk-size BYTES]' \
-				'       [--ssh-authorized-key PEM_FILE] (requires --with ssh-shell)' \
+				'       [--ssh-authorized-key PEM_FILE] (required when SSH is enabled)' \
+				'       [--experimental-pico-ssh] (legacy Pico W no-storage option)' \
 				'       Boards: esp32s3 pico pico_w pico2 pico2_w blackpill_f411ce nucleo_h753zi' \
 				'       Modules: wifi bluetooth ssh-shell uart-shell cpu-load temperature' \
 				'               usb-msc benchmark led'
@@ -84,14 +89,6 @@ while (($#)); do
 		*) printf 'Error: unknown argument: %s\n' "$1" >&2; exit 1 ;;
 	esac
 done
-if [[ " ${enabled[*]} " == *" ssh-shell "* ]]; then
-	[[ -n "$ssh_authorized_key" ]] || {
-		printf 'Error: --with ssh-shell requires --ssh-authorized-key PEM_FILE.\n' >&2; exit 1;
-	}
-elif [[ -n "$ssh_authorized_key" ]]; then
-	printf 'Error: --ssh-authorized-key requires --with ssh-shell.\n' >&2
-	exit 1
-fi
 case "$storage" in
 	sdmmc) build=firmware; mode=sdmmc ;;
 	sd-spi) build=firmware-sd-spi; mode=sd_spi ;;
@@ -112,12 +109,36 @@ case "$board" in
 		build="${build/firmware/firmware-$board}" ;;
 	*) printf 'Error: unsupported --board: %s (see --help).\n' "$board" >&2; exit 1 ;;
 esac
+ssh_shell=false
+if [[ " ${enabled[*]} " == *" ssh-shell "* ]] ||
+   { [[ "$board" == esp32s3 || "$board" == pico_w || "$board" == pico2_w ]] &&
+     [[ " ${disabled[*]} " != *" wifi "* && " ${disabled[*]} " != *" ssh-shell "* ]]; }; then
+	ssh_shell=true
+fi
+if "$ssh_shell"; then
+	[[ -n "$ssh_authorized_key" ]] || {
+		printf 'Error: SSH requires --ssh-authorized-key PEM_FILE; use --without ssh-shell to disable SSH.\n' >&2
+		exit 1
+	}
+elif [[ -n "$ssh_authorized_key" ]]; then
+	printf 'Error: --ssh-authorized-key requires SSH and Wi-Fi to be enabled.\n' >&2
+	exit 1
+fi
+if "$experimental_pico_ssh"; then
+	if [[ "$board" != pico_w || "$storage" != none ]] || ! "$ssh_shell"; then
+		printf 'Error: --experimental-pico-ssh requires Pico W without storage and with SSH enabled.\n' >&2
+		exit 1
+	fi
+fi
 [[ "$board" != pico* ]] || family=rpi_pico
 # Overlays describe hardware: family board, Pico SoC flash layout, then SD card wiring. Kconfig enables each module
 # whose hardware the devicetree describes.
 overlay="boards/$family/board.overlay"
 [[ -z "${soc:-}" ]] || overlay+=";boards/$family/soc/$soc.overlay"
 [[ "$storage" == none ]] || overlay+=";boards/$family/storage/$mode.overlay"
+if [[ "$board" == pico_w ]]; then
+	overlay+=";boards/rpi_pico/pico-w.overlay"
+fi
 if [[ "$board" == pico* ]]; then
 	build="${build/firmware/firmware-$board}"
 	toolchain=arm-zephyr-eabi
@@ -131,6 +152,9 @@ for feature in "${enabled[@]}" "${disabled[@]}"; do
 	seen_modules+="$feature "
 done
 kconfig=()
+if "$experimental_pico_ssh"; then
+	build+="-experimental-pico-ssh"
+fi
 if [[ -n "$ssh_authorized_key" ]]; then
 	kconfig+=("-DCONFIG_ZF_SSH_AUTHORIZED_KEY_FILE=\"$ssh_authorized_key\"")
 	# SSH needs Curve25519 alongside Bluetooth's P-256; use the software backend for both.
@@ -267,6 +291,10 @@ python -m west build --cmake-only --pristine auto --no-sysbuild -b "$target" "$r
 # Kconfig owns module dependencies and hardware availability; it drops a requested value it cannot honor with
 # only a warning, so fail before compiling when the resolved configuration differs from the request.
 config="$build_dir/zephyr/.config"
+if "$experimental_pico_ssh" && ! grep -Fxq 'CONFIG_ZF_RP2040_EXPERIMENTAL_ENTROPY=y' "$config"; then
+	printf 'Error: experimental Pico entropy could not be enabled.\n' >&2
+	exit 1
+fi
 for i in "${!module_names[@]}"; do
 	feature=${module_names[$i]}
 	symbol=CONFIG_ZF_${module_symbols[$i]}

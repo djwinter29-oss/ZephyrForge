@@ -1,11 +1,16 @@
-"""Check local Markdown link targets without requesting external URLs."""
+"""Check documentation ownership and repository links without network access."""
 
+from collections import Counter
 import html
 import re
 import sys
 import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[2]
+GITHUB_MAIN = re.compile(r"/djwinter29-oss/ZephyrForge/(?:blob|tree)/main/(.+)")
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
 def heading_anchors(markdown: str) -> set[str]:
@@ -48,12 +53,21 @@ def heading_anchors(markdown: str) -> set[str]:
     return anchors
 
 
-def link_failure(source: Path, target: str) -> str | None:
-    """Return a diagnostic when a local Markdown target or its heading anchor is missing."""
+def destination_for(source: Path, target: str) -> Path | None:
     url = urlsplit(target)
+    if url.netloc == "github.com" and (match := GITHUB_MAIN.fullmatch(url.path)):
+        return ROOT / unquote(match.group(1))
     if url.scheme or url.netloc:
         return None
-    destination = source.parent / unquote(url.path) if url.path else source
+    return source.parent / unquote(url.path) if url.path else source
+
+
+def link_failure(source: Path, target: str) -> str | None:
+    """Return a diagnostic when a repository target or its heading anchor is missing."""
+    destination = destination_for(source, target)
+    if destination is None:
+        return None
+    url = urlsplit(target)
     if not destination.exists():
         return f"{source}: missing {target}"
     if url.fragment and destination.is_file() and unquote(url.fragment) not in heading_anchors(
@@ -63,25 +77,48 @@ def link_failure(source: Path, target: str) -> str | None:
     return None
 
 
+def ownership_failures(ownership: Path, topics: list[Path]) -> list[str]:
+    rows = ownership.read_text(encoding="utf-8").splitlines()
+    if "## Documentation ownership" in rows:
+        rows = rows[rows.index("## Documentation ownership") + 1:]
+    owners = Counter(
+        destination.resolve()
+        for row in rows if row.startswith("|") and row.count("|") >= 3
+        for target in LINK.findall(row.split("|", 3)[2])
+        if (destination := destination_for(ownership, target)) is not None
+    )
+    return [
+        f"{topic}: expected one ownership entry, found {owners[topic]}"
+        for topic in topics if owners[topic] != 1
+    ]
+
+
 def main() -> int:
-    root = Path(__file__).resolve().parents[2]
-    failures: list[str] = []
+    root = ROOT
+    docs = root / "docs"
+    ownership = docs / "README.md"
+    records = docs / "validation" / "records"
+    topics = [
+        page for page in docs.rglob("*.md")
+        if page != ownership and records not in page.parents
+    ]
+    topics.extend((root / "host").rglob("README.md"))
+    topics.append(root / "patches" / "zephyr" / "README.md")
+    failures = ownership_failures(ownership, topics)
     count = 0
     files = [root / "README.md", root / "CONTRIBUTING.md", root / "SECURITY.md"]
-    files.extend((root / "docs").rglob("*.md"))
-    files.extend((root / "host").rglob("README.md"))
+    files.extend([ownership, *topics, *records.rglob("*.md")])
     for file in files:
-        for target in re.findall(r"\[[^\]]*\]\(([^)\s]+)\)", file.read_text()):
-            url = urlsplit(target)
+        for target in LINK.findall(file.read_text(encoding="utf-8")):
             failure = link_failure(file, target)
             if failure:
                 failures.append(failure.removeprefix(f"{root}/") if failure.startswith(f"{root}/") else failure)
-            elif not url.scheme and not url.netloc and (url.path or url.fragment):
+            elif destination_for(file, target) is not None:
                 count += 1
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
-    print(f"PASS: {count} local documentation link targets")
+    print(f"PASS: {count} repository links; {len(topics)} topics with one owner each")
     return 0
 
 

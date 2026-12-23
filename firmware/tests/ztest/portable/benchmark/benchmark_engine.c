@@ -36,6 +36,28 @@ static void before(void *fixture)
 
 ZTEST_SUITE(benchmark_engine, NULL, NULL, before, NULL, NULL);
 
+#ifdef ZF_BENCHMARK_HEAP_BUFFER
+ZTEST(benchmark_engine, test_unavailable_buffer_fails_before_creating_a_file)
+{
+	void *reserve = k_malloc(60u * 1024u);
+
+	zassert_not_null(reserve);
+	zf_benchmark_engine_run(1);
+	zassert_equal(ZF_BENCHMARK_FAILED, last.state);
+	zassert_equal(ZF_BENCHMARK_ERROR_IO, last.error);
+	zassert_equal(0, opens);
+	zassert_equal(0, deletes);
+	zassert_false(exists);
+	k_free(reserve);
+
+	zf_benchmark_engine_run(1);
+	zassert_equal(ZF_BENCHMARK_PASSED, last.state);
+	reserve = k_malloc(60u * 1024u);
+	zassert_not_null(reserve);
+	k_free(reserve);
+}
+#endif
+
 int zf_benchmark_media_preflight(uint32_t size_mib)
 {
 	zassert_equal(1, size_mib);
@@ -59,6 +81,10 @@ int zf_benchmark_media_open(bool write)
 int zf_benchmark_media_transfer(bool write, uint8_t *data, uint32_t size, uint32_t *count)
 {
 	zassert_equal(0, (uintptr_t)data % ZF_BENCHMARK_BUFFER_ALIGNMENT);
+	zassert_equal(0, (uintptr_t)data % _Alignof(uint32_t));
+#ifdef ZF_BENCHMARK_HEAP_BUFFER
+	zassert_equal(0, (uintptr_t)data % sizeof(void *));
+#endif
 	ticks += 5;
 	if (removed) {
 		*count = 0;

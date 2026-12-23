@@ -26,6 +26,7 @@ test("configuration dialog confirms a settings save and reboot dialog dispatches
   const form = {
     signal: new AbortController().signal,
     dirty: () => wirelessDirty,
+    saveWarnings: () => wirelessDirty ? ["Wi-Fi credentials saved in flash are not encrypted."] : [],
     saveBlockReason: () => null,
     request: () => null,
     finish: () => {},
@@ -44,7 +45,7 @@ test("configuration dialog confirms a settings save and reboot dialog dispatches
     assert.equal(dom.element("dialog#settings-dialog").open, true);
     await dom.fire("#settings-close", "click");
     assert.equal(dom.element("dialog#settings-dialog").open, false);
-    dom.element("select#direct-settings-ble").value = "1";
+    dom.element("input#direct-settings-ble").checked = true;
     await dom.fire("#settings-save", "click");
     assert.equal(dom.element("dialog#configuration-dialog").open, true);
     assert.match(dom.element("#configuration-board-target").textContent, /Test board.*board-1.*USB HID/);
@@ -92,7 +93,7 @@ test("settings and reboot confirmations refuse a replacement board", async () =>
       setUi: changes => { errors.push(changes.settings_message); ui.dispatch({ type: "patch", changes }); },
       ui,
       wirelessForm: { signal: new AbortController().signal, dirty: () => false,
-        saveBlockReason: () => null, request: () => null, finish: () => {} },
+        saveWarnings: () => [], saveBlockReason: () => null, request: () => null, finish: () => {} },
       isDisposed: () => false,
     });
     try {

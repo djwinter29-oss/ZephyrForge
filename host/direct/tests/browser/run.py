@@ -96,6 +96,119 @@ def check_forced_colors(browser: Browser, origin: str, errors: list[str]) -> Non
             raise AssertionError(f"Forced-colors pin-map focus indicator is not visible: {focus}")
     print("PASS forced-colors mode retains a visible keyboard focus outline")
 
+
+def check_led_control(browser: Browser, origin: str, errors: list[str]) -> None:
+    """Keep the LED selector styled and keyboard accessible at desktop and mobile widths."""
+    for scheme in ("light", "dark"):
+        with monitored_context(browser, errors, color_scheme=scheme) as context:
+            page = context.new_page()
+            page.goto(f"{origin}/web/index.html")
+            page.evaluate("""() => {
+                document.querySelector('#led-control').hidden = false;
+                document.querySelector('#led-colour').disabled = false;
+            }""")
+            select = page.locator("#led-colour")
+            for width in (1440, 720, 320):
+                page.set_viewport_size({"width": width, "height": 900})
+                metrics = select.evaluate("""node => {
+                    const style = getComputedStyle(node), rect = node.getBoundingClientRect();
+                    return {height: rect.height, left: rect.left, right: rect.right,
+                        fontSize: style.fontSize, fontFamily: style.fontFamily, radius: style.borderRadius};
+                }""")
+                if (metrics["height"] < 38 or metrics["left"] < 0 or metrics["right"] > width
+                        or metrics["fontSize"] != "12px" or "monospace" not in metrics["fontFamily"]
+                        or metrics["radius"] != "7px"
+                        or not page.evaluate("document.documentElement.scrollWidth <= innerWidth")):
+                    raise AssertionError(f"LED selector layout in {scheme} mode at {width}px: {metrics}")
+            select.focus()
+            outline = select.evaluate("(node) => getComputedStyle(node).outlineWidth")
+            if float(outline.removesuffix("px")) < 2:
+                raise AssertionError(f"LED selector focus is not visible in {scheme} mode")
+            page.emulate_media(forced_colors="active")
+            outline = select.evaluate("(node) => getComputedStyle(node).outlineWidth")
+            if float(outline.removesuffix("px")) < 2:
+                raise AssertionError("LED selector focus is not visible in forced-colors mode")
+    print("PASS LED selector styling, keyboard focus and responsive layout")
+
+
+def check_radio_controls(browser: Browser, origin: str, errors: list[str]) -> None:
+    """Exercise radio drafts using trusted clicks and simulated board reports."""
+    for radios in range(4):
+        with monitored_context(browser, errors) as context:
+            context.route("**/web/js/app.mjs", lambda route: route.fulfill(
+                content_type="text/javascript", body="import '../../tests/browser/fixture.mjs';"))
+            page = context.new_page()
+            page.goto(f"{origin}/web/index.html?radios={radios}")
+            page.wait_for_function("window.directFixture !== undefined")
+            page.locator("#settings-open").click()
+            for bit, name in enumerate(("wifi", "ble")):
+                checkbox = page.locator(f"#direct-settings-{name}")
+                expect(checkbox).to_be_enabled()
+                assert checkbox.is_checked() == bool(radios & (1 << bit))
+                checkbox.click()
+                assert checkbox.is_checked() != bool(radios & (1 << bit)), f"{name} did not toggle"
+                page.evaluate("window.directFixture.telemetry(200)")
+                assert checkbox.is_checked() != bool(radios & (1 << bit)), f"{name} draft was overwritten"
+                checkbox.focus()
+                page.keyboard.press("Space")
+                assert checkbox.is_checked() == bool(radios & (1 << bit))
+            if radios == 3:
+                page.locator("label[for='direct-settings-wifi']").click()
+                page.locator("label[for='direct-settings-ble']").click()
+                page.evaluate("""() => {
+                    window.directFixture.client.saveConfiguration = async intent => {
+                        window.savedIntent = intent;
+                        return null;
+                    };
+                }""")
+                page.locator("#settings-save").click()
+                expect(page.locator("#direct-configuration-wireless-warning")).to_contain_text(
+                    "Disabling Wi-Fi permanently erases")
+                expect(page.locator("#direct-configuration-wireless-warning")).to_contain_text(
+                    "Disabling Bluetooth permanently erases")
+                page.locator("#confirm-configuration").click()
+                page.wait_for_function("window.savedIntent !== undefined")
+                intent = page.evaluate("window.savedIntent")
+                assert intent["settings"]["radios"] == 0
+                assert intent["wireless"]["wifi_enabled"] is False
+                assert intent["wireless"]["ble_enabled"] is False
+                assert intent["wireless"]["password"] == ""
+                assert intent["wireless"]["ble_key"] == ""
+            page.evaluate("window.directFixture.dispose()")
+    print("PASS boot radio settings reflect the board and retain drafts across reports")
+
+
+def check_benchmark_shortcut(browser: Browser, origin: str, errors: list[str]) -> None:
+    """Keep the benchmark icon accessible and linked to the existing dialog."""
+    with monitored_context(browser, errors) as context:
+        context.route("**/web/js/app.mjs", lambda route: route.fulfill(
+            content_type="text/javascript", body="import '../../tests/browser/fixture.mjs';"))
+        page = context.new_page()
+        page.goto(f"{origin}/web/index.html")
+        page.wait_for_function("window.directFixture !== undefined")
+        opener = page.get_by_role("button", name="Storage: open storage benchmark")
+        expect(opener).to_be_disabled()
+        page.evaluate("""() => {
+            const fixture = window.directFixture, state = fixture.client.state;
+            fixture.patch({hardware: {...state.hardware, capabilities: state.hardware.capabilities | 32}});
+        }""")
+        expect(opener).to_be_enabled()
+        icon = opener.locator("svg")
+        expect(icon).to_be_visible()
+        assert icon.get_attribute("aria-hidden") == "true"
+        for width in (1280, 320):
+            page.set_viewport_size({"width": width, "height": 800})
+            box = icon.bounding_box()
+            assert box and box["width"] == 16 and box["height"] == 16 and box["x"] + box["width"] <= width
+        icon.click()
+        expect(page.locator("#benchmark-dialog")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#benchmark-dialog")).to_be_hidden()
+        expect(opener).to_be_focused()
+        page.evaluate("window.directFixture.dispose()")
+    print("PASS benchmark shortcut icon opens the dialog and restores keyboard focus")
+
+
 def check_focus_contrast(browser: Browser, origin: str, errors: list[str]) -> None:
     """Keep regular keyboard-focus indicators above the 3:1 non-text contrast minimum."""
     for scheme in ("light", "dark"):
@@ -132,8 +245,9 @@ def check_focus_contrast(browser: Browser, origin: str, errors: list[str]) -> No
                     ['.topbar .button:focus-visible', '--lime', '--teal-dark'],
                     ['.identity-details > summary:focus-visible', '--focus', '--paper'],
                     ['.pin-map-disclosure > summary:focus-visible', '--focus', '--paper'],
-                    ['.wireless-dialog input:focus-visible', '--focus', '--paper'],
+                    ['.settings-dialog input:focus-visible', '--focus', '--paper'],
                     ['.settings-controls select:focus-visible', '--focus', '--paper'],
+                    ['.actions select:focus-visible', '--focus', '--canvas'],
                     ['.wifi-network:focus-visible', '--teal', '--paper'],
                 ].map(([selector, foreground, background]) => {
                     const find = value => rules.find(item => item.selectorText.split(',')
@@ -304,6 +418,7 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
                 test: async () => { throw new Error("Layout checks must not test a real network"); },
                 cancelTest: async () => {},
             });
+            document.querySelector('#direct-settings-wifi').checked = true;
             form.update({wireless});
             renderWirelessStatus({connected: true, hardware: {capabilities: 128}, wireless});
             window.wifiLayoutForm = form;
@@ -326,25 +441,12 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
         page.locator("#settings-dialog").evaluate("(dialog) => dialog.showModal()")
         wifi = page.locator("#direct-settings-wifi")
         expect(wifi).to_be_visible()
-        expect(wifi).to_have_value("1")
-        wifi.select_option("configure")
+        expect(wifi).to_be_checked()
         dialog = page.locator("#direct-wifi-dialog")
-        expect(dialog).to_be_visible()
         page.locator("#direct-wifi-scan").click()
+        expect(dialog).to_be_visible()
         networks = page.locator("#direct-wifi-networks button")
         expect(networks).to_have_count(2)
-        networks.first.click()
-        expect(networks.first).to_have_attribute("aria-pressed", "true")
-        networks.nth(1).hover()
-        assert networks.evaluate_all("""nodes => getComputedStyle(nodes[0]).backgroundColor
-            === getComputedStyle(nodes[1]).backgroundColor""")
-        password = page.locator("#direct-wifi-password")
-        expect(password).to_be_visible()
-        password.focus()
-        assert password.evaluate("""node => {
-            const style = getComputedStyle(node);
-            return style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3;
-        }""")
         for width in (1440, 720, 320):
             page.set_viewport_size({"width": width, "height": 900})
             assert dialog.evaluate("(node) => node.scrollWidth <= node.clientWidth"), width
@@ -356,16 +458,28 @@ def check_wifi_layout(browser: Browser, origin: str, errors: list[str]) -> None:
                 const dialog = node.getBoundingClientRect();
                 return bounds.left >= dialog.left && bounds.right <= dialog.right;
             })"""), width
+        networks.first.click()
+        expect(dialog).to_be_hidden()
+        password = page.locator("#direct-wifi-password")
+        expect(password).to_be_visible()
+        password.focus()
+        assert password.evaluate("""node => {
+            const style = getComputedStyle(node);
+            return style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3;
+        }""")
+        page.locator("#direct-wifi-scan").click()
+        expect(networks).to_have_count(2)
         networks.nth(1).click()
         expect(password).to_be_hidden()
+        page.locator("#direct-wifi-scan").click()
         page.locator("#direct-wifi-other").click()
         expect(page.locator("#direct-wifi-ssid")).to_be_visible()
         expect(password).to_be_visible()
-        page.locator("#direct-wifi-cancel").click()
         expect(dialog).to_be_hidden()
+        settings = page.locator("#settings-dialog")
+        assert settings.evaluate("(node) => node.scrollWidth <= node.clientWidth")
         page.evaluate("""() => window.wifiLayoutForm.update(null, {wireless: false, settings: false})""")
         expect(wifi).to_be_disabled()
-        assert wifi.locator('option[value="configure"]').is_disabled()
         page.evaluate("() => window.wifiLayoutForm.dispose()")
     print("PASS Wi-Fi controls, live status, secured/open selection and responsive dialog layout")
 
@@ -431,6 +545,9 @@ def main() -> None:
                     check_version_label(browser, origin, errors)
                     check_identity_details(browser, origin, errors)
                     check_wifi_layout(browser, origin, errors)
+                    check_led_control(browser, origin, errors)
+                    check_radio_controls(browser, origin, errors)
+                    check_benchmark_shortcut(browser, origin, errors)
                     check_accessibility(browser, origin, errors)
                     check_focus_contrast(browser, origin, errors)
                     check_forced_colors(browser, origin, errors)

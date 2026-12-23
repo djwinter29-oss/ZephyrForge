@@ -12,7 +12,18 @@ const ui = (state, changes = {}) => ({ eligibility: deriveOperationEligibility(s
   ...changes });
 const environment = { secure: true, hid: true };
 
-test("USB button shows the default Bluetooth ID with an accessible connection label", () => {
+test("Pico W LED control is shown only when the firmware advertises it", () => withDocument(element => {
+  const state = snapshot();
+  state.hardware = { ...state.hardware, board_model: 3, transport: null, capabilities: 0x86 };
+  renderControls(state, ui(state), environment);
+  assert.equal(element("#led-control").hidden, true);
+  state.hardware.capabilities |= 1;
+  renderControls(state, ui(state), environment);
+  assert.equal(element("#led-control").hidden, false);
+  assert.equal(element("select#led-colour").options.find(option => option.value === "1").textContent, "On");
+}));
+
+test("USB button shows the board's short identity with an accessible connection label", () => {
   const state = { ...snapshot(), link: "usb",
     hardware: { ...snapshot().hardware, board_model: 1, serial_number: "50787d173e8c0000" } };
   assert.equal(deriveControlsViewModel(state, ui(state), environment).text["usb-open"], "ZF-73E8C");
@@ -25,12 +36,10 @@ test("USB button shows the default Bluetooth ID with an accessible connection la
     assert.equal(element("#usb-open").textContent, "USB");
     assert.equal(element("#usb-open").ariaLabel, "USB connection");
   });
-  for (const hardware of [
-    { ...state.hardware, serial_number: "invalid" },
-    { ...state.hardware, board_model: 3 },
-  ]) {
-    assert.equal(deriveControlsViewModel({ ...state, hardware }, ui(state), environment).text["usb-open"], "USB");
-  }
+  const pico = { ...state, hardware: { ...state.hardware, board_model: 3, serial_number: "12345673e770abcd" } };
+  assert.equal(deriveControlsViewModel(pico, ui(pico), environment).text["usb-open"], "ZF-3E770");
+  const invalid = { ...state, hardware: { ...state.hardware, serial_number: "invalid" } };
+  assert.equal(deriveControlsViewModel(invalid, ui(invalid), environment).text["usb-open"], "USB");
 });
 
 test("a local wireless workflow locks MSC controls as well as save and reboot", () => {

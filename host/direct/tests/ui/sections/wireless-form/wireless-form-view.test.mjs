@@ -16,22 +16,21 @@ test("wireless form presentation derives phase gates and accurate test summaries
     form: { phase: "idle", cancelError: null, cancelNeedsReconnect: false },
     wifiStage: { ssid: "tested", use_tested_wifi: true }, remainingSeconds: 9,
     selectedSsidHex: "61",
-    saveBlockReason: null,
+    saveBlockReason: null, bleKey: null,
   };
-  el("#direct-settings-wifi").value = "1";
+  el("#direct-settings-wifi").checked = true;
   el("#direct-wifi-ssid").value = "tested";
   const network = document.createElement("button");
   network.dataset.ssidHex = "61";
   el("#direct-wifi-networks").append(network);
   try {
-    const bleOn = el("#direct-settings-ble").options.find(option => option.value === "1");
     renderWirelessForm(view);
-    assert.equal(bleOn.disabled, false);
+    assert.equal(el("#direct-settings-ble").disabled, false);
     assert.equal(network["aria-pressed"], "true");
     assert.match(el("#direct-wireless-summary").textContent, /expires in 9s/);
     renderWirelessForm({ ...view, remainingSeconds: 0,
       saveBlockReason: "Test credentials expired; test the connection again before saving." });
-    assert.equal(bleOn.disabled, false);
+    assert.equal(el("#direct-settings-ble").disabled, false);
     assert.match(el("#direct-wireless-summary").textContent, /expired/);
     for (const phase of ["scanning", "testing", "canceling", "cancelFailed"]) {
       renderWirelessForm({ ...view, form: { phase, cancelError: "clear failed", cancelNeedsReconnect: true } });
@@ -43,14 +42,14 @@ test("wireless form presentation derives phase gates and accurate test summaries
     renderWirelessForm({ ...view, available: false, wirelessReady: false, radioReady: false });
     for (const id of ["#direct-settings-wifi", "#direct-settings-ble"]) {
       assert.equal(el(id).disabled, true, id);
-      assert.equal(el(id).label.hidden, true, id);
     }
+    assert.equal(el("#direct-wifi-settings").hidden, true);
+    assert.equal(el("#direct-ble-settings").hidden, true);
     assert.equal(el("#direct-wireless-summary").hidden, true);
     renderWirelessForm({ ...view, persistent: false, radioReady: false });
-    assert.equal(el("#direct-settings-wifi").disabled, false, "temporary Wi-Fi configuration stays available");
-    assert.equal(el("#direct-settings-ble").label.hidden, true);
+    assert.equal(el("#direct-settings-wifi").disabled, true, "temporary Wi-Fi cannot change saved radios");
+    assert.equal(el("#direct-ble-settings").hidden, true);
     assert.equal(el("#direct-wifi-scan").disabled, false);
-    assert.equal(el("#direct-settings-wifi").options.find(option => option.value === "0").disabled, true);
     assert.match(el("#direct-wireless-summary").textContent, /temporary/);
   } finally { globalThis.document = previous; }
 });

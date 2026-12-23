@@ -30,15 +30,14 @@ keep hardware configuration and reported allocation consistent; validate the new
 | Native image controller | Espressif SDHC slot 0, compatible `espressif,esp32-sdhc-slot`, four-bit bus | ZephyrForge PIO SD host on PIO1, compatible `zephyrforge,rpi-pico-pio-sdhc`, four-bit bus |
 | SPI image controller | SPI3, compatible `zephyr,sdhc-spi-slot` | SPI0, compatible `zephyr,sdhc-spi-slot` |
 | Native Kconfig driver | `CONFIG_SDHC_ESP32` | `CONFIG_ZF_SDHC_RPI_PICO_PIO` |
-| Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock (31.25 MHz RP2040, 37.5 MHz RP2350) |
+| Requested native ceiling | 40 MHz | 50 MHz; the PIO divider limits actual clock to one quarter of the SoC clock |
 | Requested SPI ceiling | 25 MHz | 25 MHz |
-| Native image pads | `drive-strength = <10>` on CLK, CMD and DAT0-DAT3 | Default drive; Schmitt-trigger inputs |
+| Native image pads | [SDMMC pad drive](../hardware/sd-card-wiring.md#esp32-s3-devkitc-1-n16r8) | Default drive; Schmitt-trigger inputs |
 
-Requested ceilings are not measured runtime clocks or throughput. Non-STM32 native images and all SPI images use the `zephyr,sdmmc-disk` disk
-layer with disk name `SD` and FatFs mounted at `/SD:`, and enables GPIO/pinctrl, disk access, the SDMMC disk driver,
-the filesystem API and FatFs. SPI images select `CONFIG_SPI_SDHC`.
-Both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` are explicitly
-disabled: the application cannot automatically format a failed mount or call FatFs mkfs through these options.
+Requested ceilings are not measured clocks or throughput. ESP32-S3 and Pico native images and all SPI images use
+`zephyr,sdmmc-disk` with GPIO/pinctrl, disk access, the SDMMC disk driver, the filesystem API and FatFs.
+SPI images select `CONFIG_SPI_SDHC`. Both `CONFIG_FS_FATFS_MOUNT_MKFS` and `CONFIG_FS_FATFS_MKFS` are disabled
+to prevent automatic formatting on mount failure and explicit FatFs mkfs calls.
 
 STM32 native images instead use Zephyr's `st,stm32-sdmmc` disk controller (`CONFIG_SDMMC_STM32`), with disk name
 `SD`, four-bit transfers and the same FatFs/ownership services. The generic STM32 SDHC SDIO-I/O driver is not used.
@@ -55,24 +54,27 @@ The Pico native host is ported from PicoForge's PIO SDIO engine and implements t
 same SD stack, disk and filesystem layers run above it. It owns PIO1, using two state machines and the instruction
 memory, which it reloads between reads and writes, plus one DMA channel claimed through pico-sdk. It cannot be
 enabled together with Zephyr's RP DMA driver, which does not coordinate channel claims with pico-sdk.
+RP2040 native storage builds default to speed optimization rather than size optimization, including the SDK's C
+library. Debug and coverage builds retain their respective optimization defaults.
 
 ### Clock negotiation
 
 The generic Zephyr SD stack starts native SDMMC with a one-bit bus at the probing clock and negotiates capabilities.
 Cards that accept High Speed mode can use the board's native ceiling; cards without that support remain at the
-legacy clock, at most 25 MHz requested. Zephyr's SD stack widens the bus to four bits only after a card accepts
-High Speed, so a card without High Speed transfers data on DAT0 alone.
+legacy clock, at most 25 MHz requested. When both card and host support four-bit native transfers, the patched
+Zephyr SD stack selects four bits independently of High Speed.
 The ESP32 driver divides a 160 MHz source: a 25 MHz request produces about
 22.9 MHz, while 40 MHz is exact. Requesting 50 MHz would still select 40 MHz with this driver.
-The Pico host divides the system clock: High Speed runs at one quarter of it, and a 25 MHz legacy request produces
-about 20.8 MHz on RP2040 and 25 MHz on RP2350. The Pico images do not change the system clock.
+The Pico host divides the system clock: High Speed runs at up to one quarter of it, and a 25 MHz legacy request
+produces 25 MHz on both RP2040 and RP2350. Both
+[build clocks are overclocked](../hardware/README.md#raspberry-pi-pico-targets).
 There is no UHS/1.8 V mode or automatic clock reduction after CRC errors.
 Read and initialization-command retries follow Zephyr's configured limits. SD writes are submitted once on every
 storage profile: a failed or timed-out transfer may already have accepted blocks, so it is not automatically replayed.
 A card's write-speed class does not determine its negotiated bus clock.
-Keep the ESP32-S3 10 mA pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
+Keep the configured ESP32-S3 pad drive and qualify writes on the actual wiring; if higher-speed operation is unreliable,
 set `max-bus-freq = <25000000>` in the native board overlay and rebuild rather than replaying failed writes.
-On the Pico boards that setting withdraws High Speed, leaving cards on the one-bit legacy bus.
+On the Pico boards that setting withdraws High Speed while retaining four-bit transfers when supported.
 The STM32 HAL-backed native disk path separately initializes the card and configures four-bit, standard-speed
 24 MHz transfers; it does not depend on the generic stack's High Speed widening rule.
 
@@ -124,15 +126,17 @@ controller, or host operating-system recovery.
 
 ## Optional storage benchmark
 
-The optional benchmark runs on the storage worker; see
-[build configuration](../development/firmware-build.md#configuration-and-storage-profiles) for defaults.
+The optional benchmark runs on the storage worker.
 
 The worker writes a deterministic pattern to `SD:/EFTEST.BIN`, closes it, reads and verifies it, then removes the
 file. An existing file of that name is never overwritten or removed. The volume must already be mounted for firmware.
-Free-space checks reserve the requested size plus one configured chunk. The benchmark uses a configurable
-internal-RAM buffer aligned for the block driver, 4 KiB by default on Blackpill and 32 KiB elsewhere; its final
-transfer is shortened to match the requested file length exactly. Alignment keeps full-chunk transfers eligible
+Free-space checks reserve the requested size plus one
+[configured chunk](../development/firmware-build.md#optional-modules). The final transfer is shortened to match
+the file length exactly. The internal-RAM buffer is aligned for the block driver so full chunks remain eligible
 for direct DMA rather than sector-sized bounce transfers.
+On RP2040 with SSH enabled, the buffer is allocated from the shared system heap for the duration of a run.
+If allocation fails, the benchmark reports an I/O failure before creating the file. This temporary heap use
+reduces memory available to Wi-Fi and SSH and is not reflected in linker-unallocated RAM.
 
 ### Admission, progress and timing
 
@@ -158,7 +162,7 @@ A failed close or cleanup can leave `EFTEST.BIN` behind; follow the
 Application code must respect the same ownership boundary as management commands:
 
 - Firmware and USB have exclusive ownership; they never mount/access the same medium concurrently.
--   Downstream filesystem users must participate in ownership serialization, handle the worker's cancelled-before-start
+- Downstream filesystem users must participate in ownership serialization, handle the worker's cancelled-before-start
   callback without performing I/O, check every return value and close/sync files before handoff. Keep blocking storage
   work out of the management loop and application lock.
 

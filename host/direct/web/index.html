@@ -45,7 +45,7 @@ Copyright (c) 2026 Ji Dong
         <h2 id="identity-title"><button class="heading-link" id="settings-open" type="button"
             aria-label="Device information: open board configuration" aria-haspopup="dialog"
             aria-controls="settings-dialog" disabled>Device information
-            <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            <svg class="heading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M10 2h4l.5 2.4 1.7.7 2-1.3L21 6.6l-1.3 2 .7 1.7 2.4.5v4l-2.4.5-.7 1.7 1.3 2-2.8 2.8-2-1.3-1.7.7-.5 2.4h-4l-.5-2.4-1.7-.7-2 1.3L3 19l1.3-2-.7-1.7L1.2 14v-4l2.4-.5.7-1.7-1.3-2L5.8 3l2 1.3 1.7-.7z"></path>
@@ -142,7 +142,14 @@ Copyright (c) 2026 Ji Dong
       <div class="section-heading">
         <div>
           <h2 id="memory-title"><button class="heading-link" id="storage-open" type="button"
-              aria-haspopup="dialog" aria-controls="benchmark-dialog" disabled>Storage</button></h2>
+              aria-label="Storage: open storage benchmark" aria-haspopup="dialog"
+              aria-controls="benchmark-dialog" title="Open storage benchmark" disabled>Storage
+              <svg class="heading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M5 19a10 10 0 1 1 14 0"></path>
+                <path d="m12 16 4-5"></path>
+                <circle cx="12" cy="16" r="1"></circle>
+              </svg></button></h2>
         </div>
         <div class="settings-actions" id="msc-controls" hidden>
           <button class="button" id="msc-toggle" type="button"
@@ -202,21 +209,55 @@ Copyright (c) 2026 Ji Dong
     </dialog>
 
     <dialog class="confirmation-dialog settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
-      <h2 id="settings-title">Board configuration</h2>
+      <p class="settings-eyebrow">DEVICE CONFIGURATION</p>
+      <h2 id="settings-title">Boot configuration</h2>
+      <p class="settings-intro">Configure startup settings. Saving writes to flash and restarts the board.</p>
       <div class="settings-controls">
-        <label for="direct-settings-wifi" hidden>Wi-Fi
-          <select id="direct-settings-wifi" disabled>
-            <option value="1">Enabled</option>
-            <option value="0">Disabled</option>
-            <option value="configure">Configure…</option>
-          </select>
-        </label>
-        <label for="direct-settings-ble" hidden>Bluetooth
-          <select id="direct-settings-ble" disabled>
-            <option value="1">Enabled</option>
-            <option value="0">Disabled</option>
-          </select>
-        </label>
+        <div class="radio-setting" id="direct-wifi-settings" hidden>
+          <div class="wireless-heading">
+            <h3 id="direct-wifi-panel-title">Wi-Fi network</h3>
+            <label class="radio-checkbox" for="direct-settings-wifi">
+              <input id="direct-settings-wifi" type="checkbox" aria-describedby="direct-wireless-summary" disabled>
+              Enable Wi-Fi
+            </label>
+          </div>
+          <section class="wireless-panel" id="direct-wifi-panel" aria-labelledby="direct-wifi-panel-title" hidden>
+            <p>Enter a network name or scan nearby networks. Test the connection before saving.</p>
+            <div class="wifi-fields">
+              <label id="direct-wifi-manual-label">Network name (SSID)
+                <input id="direct-wifi-ssid" maxlength="32" autocomplete="off"></label>
+              <label id="direct-wifi-password-label">Password (leave blank for an open network)
+                <input id="direct-wifi-password" type="password" maxlength="63" autocomplete="new-password"></label>
+            </div>
+          </section>
+          <p id="direct-wifi-status" role="status" aria-live="polite"></p>
+          <div class="dialog-actions wifi-actions">
+            <button class="button button-secondary" id="direct-wifi-scan" type="button" aria-haspopup="dialog"
+              aria-controls="direct-wifi-dialog">Scan for networks</button>
+            <button class="button" id="direct-wifi-connect" type="button">Test connection</button>
+            <button class="button button-secondary" id="direct-wifi-cancel" type="button">Clear Wi-Fi test</button>
+          </div>
+        </div>
+        <div class="radio-setting" id="direct-ble-settings" hidden>
+          <div class="wireless-heading">
+            <h3 id="direct-ble-panel-title">Bluetooth</h3>
+            <label class="radio-checkbox" for="direct-settings-ble">
+              <input id="direct-settings-ble" type="checkbox" aria-describedby="direct-wireless-summary" disabled>
+              Enable Bluetooth
+            </label>
+          </div>
+          <div class="bluetooth-key" id="direct-ble-key-panel" hidden>
+            <p>Reserved key; not used for authentication by current Bluetooth services. A saved key cannot be read back;
+              disabling Bluetooth erases it on save.</p>
+            <label for="direct-ble-secret">New key (copy before saving)</label>
+            <input id="direct-ble-secret" type="text" readonly autocomplete="off" spellcheck="false">
+            <div class="bluetooth-key-actions">
+              <button class="button" id="direct-ble-generate" type="button">Generate key</button>
+              <button class="button button-secondary" id="direct-ble-copy" type="button" disabled>Copy key</button>
+            </div>
+            <p id="direct-ble-key-status" role="status" aria-live="polite"></p>
+          </div>
+        </div>
       </div>
       <p id="direct-wireless-summary" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
@@ -317,22 +358,15 @@ Copyright (c) 2026 Ji Dong
       <button class="button button-secondary" id="usb-connection-close" type="button">Close</button>
     </div>
   </dialog>
-  <dialog class="confirmation-dialog wireless-dialog" id="direct-wifi-dialog"
+  <dialog class="confirmation-dialog" id="direct-wifi-dialog"
     aria-labelledby="direct-wifi-dialog-title">
-    <h2 id="direct-wifi-dialog-title">Connect to Wi-Fi</h2>
-    <p>Scan for nearby networks or enter a network name. A connection test does not save credentials to flash.</p>
-    <button class="button button-secondary" id="direct-wifi-scan" type="button">Scan for networks</button>
-    <p id="direct-wifi-status" role="status" aria-live="polite"></p>
+    <h2 id="direct-wifi-dialog-title">Nearby Wi-Fi networks</h2>
+    <p id="direct-wifi-scan-status" role="status" aria-live="polite"></p>
     <div id="direct-wifi-networks" class="direct-wifi-networks" role="group"
       aria-label="Available Wi-Fi networks"></div>
-    <button class="button button-secondary" id="direct-wifi-other" type="button">Other network…</button>
-    <label id="direct-wifi-manual-label" hidden>Network name (SSID)
-      <input id="direct-wifi-ssid" maxlength="32" autocomplete="off"></label>
-    <label id="direct-wifi-password-label">Password (leave blank for an open network)
-      <input id="direct-wifi-password" type="password" maxlength="63" autocomplete="new-password"></label>
     <div class="dialog-actions">
-      <button class="button" id="direct-wifi-connect" type="button">Test connection</button>
-      <button class="button button-secondary" id="direct-wifi-cancel" type="button">Cancel</button>
+      <button class="button button-secondary" id="direct-wifi-other" type="button">Enter manually</button>
+      <button class="button button-cancel" id="direct-wifi-scan-close" type="button" autofocus>Close</button>
     </div>
   </dialog>
 </body>

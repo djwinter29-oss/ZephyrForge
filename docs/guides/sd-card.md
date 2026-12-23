@@ -15,23 +15,20 @@ application integration, see the [SD storage reference](../reference/sd-storage.
 - Keep the card and power connected during I/O. Physical removal or power loss can corrupt the volume.
 
 Insert the card and wait for fresh Storage status in the dashboard. Firmware mounts an inserted card at boot or
-after insertion. If mounting fails, check the [UART log](console.md#uart); card identity and capacity can still be
+after insertion. If mounting fails, check the [UART log](diagnostic-shells.md#uart); card identity and capacity can still be
 available. Capacity is the card's reported capacity, not filesystem volume size or free space.
 
-Known card details remain visible during benchmarks and temporary status gaps. The dashboard labels an active run
-as **Busy (benchmarking)** and identifies retained details when storage status is stale; neither implies readiness
-for another operation. Disconnecting or receiving fresh status without an initialized card clears those details;
-successful initialization refreshes them for the current card.
+Visible card details do not by themselves prove that a card is ready for another operation. See the
+[shared dashboard status behavior](../../host/web/README.md#board-selection-and-status) before acting on stale data.
 
 ## Export or return a card
 
-This needs a [USB dashboard connection](dashboard-use.md#connect-over-usb) and firmware with USB mass storage
+This needs a [USB dashboard connection](../../host/README.md#connect-over-usb) and firmware with USB mass storage
 enabled. An initialized card can be exported even if firmware could not mount its filesystem. BLE cannot change
 card ownership.
 
-Current dashboards require the MSC capability in Report `1`. For older firmware that advertises only the board flag,
-safely eject any exported drive and return it to firmware using a compatible older host before updating the firmware.
-See the [MSC compatibility contract](../reference/usb-hid.md#msc-command-rules).
+For older firmware, follow the [MSC compatibility contract](../reference/usb-hid.md#msc-command-rules) before
+starting a handoff.
 
 1. Choose **Enable USB drive**. The native USB device briefly disconnects and reconnects; reconnect the dashboard
    to the same board if needed.
@@ -44,11 +41,8 @@ See the [MSC compatibility contract](../reference/usb-hid.md#msc-command-rules).
 The eject confirmation is your assertion that the host has finished with the card; firmware cannot verify that
 every OS cache was flushed. There is no force-return action. Firmware and USB must never access the card together.
 Return the card before saving settings or rebooting; those actions are blocked while USB owns it or storage is busy.
-The USB drive button changes its label after ownership is confirmed and is disabled while storage status is stale
-or a handoff is in progress.
-
 If a command times out or the board disconnects unexpectedly, follow
-[dashboard recovery](dashboard-use.md#recover-after-a-timeout) instead of submitting it again.
+[dashboard recovery](../../host/README.md#recover-after-a-timeout) instead of submitting it again.
 Reinserting a card never automatically exports it to USB.
 
 ## Run a benchmark
@@ -57,12 +51,9 @@ The benchmark needs USB control, a visible benchmark action, and a volume mounte
 It never runs automatically at boot or insertion.
 
 1. Select **Storage**, then choose **1-1024 MiB**; the dashboard defaults to **32 MiB**. Leave room for that size
-   plus a 32 KiB chunk.
+   plus one [transfer chunk](../development/firmware-build.md#optional-modules).
 2. Confirm the card-write warning and start the run.
 3. Wait for the terminal result. Admission only queues the work; filesystem preflight can still fail.
-
-The progress bar gives equal weight to writing and read/verify. The displayed rates are cumulative averages for
-each phase, updated from fresh device reports, not instantaneous speeds. Missing or stale measurements show `--`.
 
 The worker writes, reads, and verifies a temporary `SD:/EFTEST.BIN`, then removes it. An existing file with that name
 is never overwritten or removed. Settings, reboot, and USB handoff are blocked during the run, but management reads

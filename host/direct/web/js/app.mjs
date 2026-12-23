@@ -20,6 +20,16 @@ const environment = {
   get secure() { return Boolean(globalThis.isSecureContext); },
   get hid() { return Boolean(deviceNavigator().hid); },
   now: () => Date.now(),
+  generateKey() {
+    if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random generation is unavailable.");
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
+    try { return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join(""); }
+    finally { bytes.fill(0); }
+  },
+  async copyKey(key) {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable.");
+    await navigator.clipboard.writeText(key);
+  },
 };
 
 const session = new BoardSession(new HidTransport(globalThis.isSecureContext ? deviceNavigator().hid : undefined),

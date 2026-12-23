@@ -18,14 +18,19 @@ config ZF_USB_HID
 config ZF_LED
 	bool "Onboard LED"
 	default y
-	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED || DT_HAS_GPIO_LEDS_ENABLED
+	depends on DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED || DT_HAS_GPIO_LEDS_ENABLED || ZF_LED_CYW43_AVAILABLE
 	help
-	  Include the board's LED control. The devicetree-selected backend is either addressable RGB or a GPIO LED.
+	  Include the board's RGB or on/off LED control.
+
+config ZF_LED_CYW43_AVAILABLE
+	def_bool y
+	depends on BOARD_RPI_PICO_RP2040_W && ZF_WIFI && DT_HAS_INFINEON_CYW43_GPIO_ENABLED
 
 choice ZF_LED_TYPE
 	prompt "Onboard LED type"
 	depends on ZF_LED
 	default ZF_LED_RGB if DT_HAS_WORLDSEMI_WS2812_SPI_ENABLED
+	default ZF_LED_CYW43 if ZF_LED_CYW43_AVAILABLE
 	default ZF_LED_GPIO if DT_HAS_GPIO_LEDS_ENABLED
 
 config ZF_LED_RGB
@@ -37,6 +42,10 @@ config ZF_LED_GPIO
 	bool "GPIO on/off"
 	depends on DT_HAS_GPIO_LEDS_ENABLED
 	select LED
+
+config ZF_LED_CYW43
+	bool "CYW43 on/off"
+	depends on ZF_LED_CYW43_AVAILABLE
 
 endchoice
 
@@ -75,7 +84,7 @@ config ZF_STORAGE_BENCHMARK_CHUNK_SIZE
 	range 4096 32768
 	depends on ZF_STORAGE_BENCHMARK
 	help
-	  Size in bytes of the aligned verification buffer. Smaller values reduce static RAM at the cost of more
+	  Size in bytes of the aligned verification buffer. Smaller values reduce buffer memory at the cost of more
 	  filesystem calls.
 
 config ZF_WIFI
@@ -96,8 +105,8 @@ config ZF_WIFI
 
 config ZF_SSH_SHELL
 	bool "SSH diagnostic shell"
-	default n
-	depends on ZF_WIFI && $(dt_nodelabel_enabled,ssh_partition)
+	default y
+	depends on ZF_WIFI
 	select SHELL
 	select NET_SOCKETS
 	select SSH_SERVER
@@ -110,6 +119,9 @@ config ZF_SSH_SHELL
 	help
 	  Native SSH diagnostic shell with public-key authentication. The device generates and retains a unique
 	  host key in its dedicated flash partition. No password authentication or plaintext network shell.
+
+config ZF_SSH_KEY_PARTITION
+	def_bool $(dt_nodelabel_enabled,ssh_partition)
 
 config ZF_SSH_AUTHORIZED_KEY_FILE
 	string "Authorized SSH client public key (PEM file)"
@@ -204,14 +216,17 @@ config ZF_SDHC_RPI_PICO_PIO
 	  SD host for the zephyrforge,rpi-pico-pio-sdhc devicetree node. It runs the SD bus with PIO programs and
 	  one DMA channel, so cards work in native four-bit mode on MCUs without an SDIO controller.
 
-config ZF_PICO_NETWORK_RANDOM
-	bool
-	default y
-	depends on SOC_SERIES_RP2040 && ZF_WIFI
-	depends on !ENTROPY_HAS_DRIVER && !TEST_RANDOM_GENERATOR
+config ZF_RP2040_EXPERIMENTAL_ENTROPY
+	def_bool y
+	depends on SOC_SERIES_RP2040 && DT_HAS_RASPBERRYPI_PICO_RNG_ENABLED
+	select ENTROPY_GENERATOR
+	select ENTROPY_HAS_DRIVER
+	select ENTROPY_NEEDS_PRNG
 	select PICOSDK_USE_TIMER
+	select PICOSDK_USE_CLAIM
+	select PSA_CRYPTO
 	help
-	  Use the Pico SDK PRNG for RP2040 noncryptographic network identifiers. This does not provide a CSPRNG.
+	  Experimental RP2040 entropy support. It has not been security validated.
 
 endmenu
 
@@ -277,6 +292,15 @@ config HEAP_MEM_POOL_SIZE
 endif
 
 if ZF_SSH_SHELL
+# Reserve libc space for dynamically allocated PSA key material and SSH operations.
+config MBEDTLS_PSA_STATIC_KEY_SLOTS
+	default n if SOC_SERIES_RP2040 && ZF_STORAGE
+config MBEDTLS_AES_ROM_TABLES
+	default y if SOC_SERIES_RP2040 && ZF_STORAGE
+config MBEDTLS_AES_FEWER_TABLES
+	default n if SOC_SERIES_RP2040 && ZF_STORAGE
+config COMMON_LIBC_MALLOC_ARENA_SIZE
+	default 20480 if SOC_SERIES_RP2040 && ZF_STORAGE
 # Leave internal libc heap space for RSA signing instead of network buffers.
 config ESP32_WIFI_NET_ALLOC_SPIRAM
 	default y if SOC_SERIES_ESP32S3 && ESP_SPIRAM
@@ -341,5 +365,9 @@ config BT_RX_STACK_SIZE
 config BT_SHELL
 	default n
 endif
+
+choice COMPILER_OPTIMIZATIONS
+	default SPEED_OPTIMIZATIONS if SOC_RP2040 && ZF_SDHC_RPI_PICO_PIO && !DEBUG && !COVERAGE
+endchoice
 
 source "Kconfig.zephyr"

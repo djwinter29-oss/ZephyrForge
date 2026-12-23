@@ -4,10 +4,19 @@
 #include <errno.h>
 #include <string.h>
 
+#ifdef ZF_BENCHMARK_HEAP_BUFFER
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(zf_benchmark, LOG_LEVEL_INF);
+
+static uint32_t *buffer;
+#else
 /* Unaligned SD transfers fall back to sector-sized bounce buffers. */
 _Alignas(ZF_BENCHMARK_BUFFER_ALIGNMENT > _Alignof(uint32_t)
 	 ? ZF_BENCHMARK_BUFFER_ALIGNMENT : _Alignof(uint32_t))
 static uint32_t buffer[ZF_BENCHMARK_CHUNK_SIZE / sizeof(uint32_t)];
+#endif
 
 _Static_assert(ZF_BENCHMARK_CHUNK_SIZE >= 4096u && ZF_BENCHMARK_CHUNK_SIZE <= 32768u &&
 	       ZF_BENCHMARK_CHUNK_SIZE % sizeof(uint32_t) == 0,
@@ -68,6 +77,15 @@ void zf_benchmark_engine_run(uint32_t size_mib)
 	if (status.error) {
 		goto cleanup;
 	}
+#ifdef ZF_BENCHMARK_HEAP_BUFFER
+	buffer = k_aligned_alloc(MAX(ZF_BENCHMARK_BUFFER_ALIGNMENT, MAX(_Alignof(uint32_t), sizeof(void *))),
+				 ZF_BENCHMARK_CHUNK_SIZE);
+	if (buffer == NULL) {
+		LOG_ERR("Unable to allocate benchmark transfer buffer");
+		status.error = ZF_BENCHMARK_ERROR_IO;
+		goto cleanup;
+	}
+#endif
 	err = zf_benchmark_media_open(true);
 	if (err != 0) {
 		io_error(&status, err);
@@ -80,8 +98,8 @@ void zf_benchmark_engine_run(uint32_t size_mib)
 		uint32_t count = 0;
 		uint32_t size = status.target_bytes - status.written_bytes;
 
-		if (size > sizeof(buffer)) {
-			size = sizeof(buffer);
+		if (size > ZF_BENCHMARK_CHUNK_SIZE) {
+			size = ZF_BENCHMARK_CHUNK_SIZE;
 		}
 
 		if (!zf_benchmark_service_publish(&status)) {
@@ -123,8 +141,8 @@ void zf_benchmark_engine_run(uint32_t size_mib)
 		uint32_t count = 0;
 		uint32_t size = status.target_bytes - status.read_bytes;
 
-		if (size > sizeof(buffer)) {
-			size = sizeof(buffer);
+		if (size > ZF_BENCHMARK_CHUNK_SIZE) {
+			size = ZF_BENCHMARK_CHUNK_SIZE;
 		}
 
 		if (!zf_benchmark_service_publish(&status)) {
@@ -168,6 +186,10 @@ cleanup:
 			status.error = ZF_BENCHMARK_ERROR_CLEANUP;
 		}
 	}
+#ifdef ZF_BENCHMARK_HEAP_BUFFER
+	k_free(buffer);
+	buffer = NULL;
+#endif
 	status.state = status.error ? ZF_BENCHMARK_FAILED : cancelled ? ZF_BENCHMARK_CANCELLED : ZF_BENCHMARK_PASSED;
 	(void)zf_benchmark_service_publish(&status);
 }

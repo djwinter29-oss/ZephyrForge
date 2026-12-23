@@ -29,7 +29,8 @@ test("server dashboard presents expected USB reconnection without hiding real er
     assert.equal(element("#status-message").textContent, "read error");
     assert.equal(element(".status-line").dataset.error, "true");
     assert.equal(element("#status-message").hidden, false);
-    const stale = { connected: true, settings_supported: true, storage_stale: true, hardware: { capabilities: 128 | 4 },
+    const stale = { connected: true, settings_supported: true, storage_stale: true,
+      hardware: { capabilities: 128 | 16 | 4 },
       wireless: { ssid: "saved", wifi_enabled: true, ble_enabled: false,
         ble_key_configured: false, tcp_cli_enabled: false },
       settings: { system_clock_mhz: 240, sdcard_profile: 0, radios: 1 },
@@ -44,6 +45,26 @@ test("server dashboard presents expected USB reconnection without hiding real er
   } finally {
     globalThis.document = saved;
   }
+});
+
+test("saved Wi-Fi remains visible while storage is unavailable or absent", async context => {
+  const { state, connected, elements } = await appFixture(context);
+  connected.hardware.capabilities = 0x96;
+  connected.settings.radios = 1;
+  connected.storage_stale = true;
+  connected.memory = null;
+  connected.msc = null;
+  await state.tick();
+  assert.equal(elements.get("#settings-wifi").checked, true);
+  assert.equal(elements.get("#settings-wifi").disabled, true, "storage-capable boards still require fresh status");
+  assert.equal(elements.get("#settings-note").textContent, "Waiting for fresh storage status.");
+
+  connected.hardware.capabilities = 0x86;
+  await state.tick();
+  assert.equal(elements.get("#settings-wifi").checked, true);
+  assert.equal(elements.get("#settings-wifi").disabled, false);
+  assert.equal(elements.get("#settings-note").textContent, "");
+  assert.equal(elements.get("#reboot-control").disabled, false);
 });
 
 test("startup polling and drafts recover after status and scan failures", async context => {
@@ -111,11 +132,12 @@ test("board identity warnings stay visible across status polls and clear on a cl
   assert.doesNotMatch(elements.get("#status-message").textContent, /Duplicate ZephyrForge/);
 });
 
-test("board selector uses the Bluetooth short ID without losing full identity or collision safety", async context => {
+test("board selector uses short IDs across boards without losing identity or collision safety", async context => {
   const { state, handlers, elements } = await appFixture(context);
   const boards = [
     { id: "board-a", serial_number: "50787d173e8c0000", device_path: "/hid/a" },
     { id: "board-b", serial_number: null, device_path: "/hid/b" },
+    { id: "board-d", serial_number: "1122334455667788", device_path: "/hid/d" },
   ];
   state.responses.set("/api/boards", () => ({ ok: true, json: async () => ({ boards }) }));
   await handlers.get("#rescan-boards:click")();
@@ -123,14 +145,19 @@ test("board selector uses the Bluetooth short ID without losing full identity or
   assert.equal(option("board-a").textContent, "ZF-73E8C");
   assert.equal(option("board-a").title, "ZephyrForge / 50787d173e8c0000");
   assert.equal(option("board-b").textContent, "ZephyrForge / HID /hid/b");
+  assert.equal(option("board-d").textContent, "ZF-45566");
+  assert.equal(option("board-d").title, "ZephyrForge / 1122334455667788");
   await handlers.get("#reboot-control:click")();
   assert.match(elements.get("#reboot-board-target").textContent, /50787d173e8c0000/);
   handlers.get("#cancel-reboot:click")();
 
   boards.push({ id: "board-c", serial_number: "111111173E8C0000", device_path: "/hid/c" });
+  boards.push({ id: "board-e", serial_number: "1111111455660000", device_path: "/hid/e" });
   await handlers.get("#rescan-boards:click")();
   assert.equal(option("board-a").textContent, "ZF-73E8C / 50787d173e8c0000 / HID /hid/a");
   assert.equal(option("board-c").textContent, "ZF-73E8C / 111111173E8C0000 / HID /hid/c");
+  assert.equal(option("board-d").textContent, "ZF-45566 / 1122334455667788 / HID /hid/d");
+  assert.equal(option("board-e").textContent, "ZF-45566 / 1111111455660000 / HID /hid/e");
   assert.equal(elements.get("#board-select").value, "board-a");
 });
 

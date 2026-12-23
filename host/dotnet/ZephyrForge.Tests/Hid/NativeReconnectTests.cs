@@ -9,15 +9,89 @@ namespace ZephyrForge.Tests;
 
 public sealed class NativeReconnectTests
 {
-    [Fact]
-    public void FeatureReadsNormalizeNativePrefixAndMaximumBufferPadding()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FeatureReadsNormalizeNativePrefixAndMaximumBufferPadding(bool linuxFeaturePrefix)
     {
-        var device = new Device { FeatureReportLength = HidProtocol.ControlFeatureSize + 16 };
-        using var client = new ZephyrForgeHid(device);
+        var device = new Device
+        {
+            FeatureReportLength = HidProtocol.ControlFeatureSize + 16,
+            LinuxFeaturePrefix = linuxFeaturePrefix,
+        };
+        using var client = new ZephyrForgeHid(device, linuxFeaturePrefix);
         Assert.Equal(HidProtocol.ParseIdentityReport(IdentityReport()), client.ReadInfo());
         Assert.Equal(new byte[] { 12, 11, 13, 14, 15, 10 }, client.ReadConfiguration().StorageGpios);
-        var length = device.FeatureReportLength + (OperatingSystem.IsLinux() ? 1 : 0);
+        var length = device.FeatureReportLength + (linuxFeaturePrefix ? 1 : 0);
         Assert.Equal(new[] { length, length }, device.Stream.FeatureReadLengths);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FeatureReadsRejectNonzeroPadding(bool linuxFeaturePrefix)
+    {
+        var device = new Device { LinuxFeaturePrefix = linuxFeaturePrefix };
+        device.Stream.BadFeaturePadding = true;
+        Assert.Throws<InvalidDataException>(() => new ZephyrForgeHid(device, linuxFeaturePrefix));
+        Assert.Equal(1, device.Stream.Closes);
+    }
+
+    [Fact]
+    public void MaximumSizedInputBufferPreservesTelemetryAndRejectsBadPadding()
+    {
+        var device = new Device();
+        using var client = new ZephyrForgeHid(device);
+        var report = new byte[HidProtocol.StoragePayloadSize + 1];
+        report[0] = HidProtocol.TelemetryReportId;
+        report[1] = 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(report.AsSpan(17), 240000000);
+        device.Stream.Input = report;
+        Assert.Equal(240000000u, client.ReadInputReport()!.Runtime!.SystemClockHz);
+        report[^1] = 1;
+        Assert.Throws<InvalidDataException>(() => client.ReadInputReport());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeFeatureControlUsesFullReportAndCorrelatesTheResult(bool linuxFeaturePrefix)
+    {
+        var device = new Device { LinuxFeaturePrefix = linuxFeaturePrefix };
+        device.Stream.DetachOnWrite = false;
+        using var client = new ZephyrForgeHid(device, linuxFeaturePrefix);
+        client.Reboot();
+        Assert.Equal(HidProtocol.ControlFeatureSize, device.Stream.LastWrite!.Length);
+        Assert.Equal(new byte[] { HidProtocol.ControlReportId, 2, 1, (byte)Opcode.Reboot, 1 },
+            device.Stream.LastWrite[..5]);
+        Assert.False(client.CommandOutcomeUncertain);
+    }
+
+    [Fact]
+    public void WindowsSizedBenchmarkInputAndCommandWork()
+    {
+        var device = new Device { LinuxFeaturePrefix = false };
+        device.Stream.DetachOnWrite = false;
+        device.Stream.Identity = () =>
+        {
+            var report = IdentityReport();
+            report[18] |= HidProtocol.CapabilitySelfTest;
+            return report;
+        };
+        using var client = new ZephyrForgeHid(device, false);
+        client.Benchmark(true, 32);
+        Assert.Equal(new byte[] { HidProtocol.ControlReportId, 2, 1, (byte)Opcode.SelfTest, 0, 1, 32, 0, 0, 0 },
+            device.Stream.LastWrite![..10]);
+        var input = new byte[HidProtocol.StoragePayloadSize + 1];
+        input[0] = HidProtocol.BenchmarkReportId;
+        input[1] = 1; input[2] = 9; input[3] = 3; input[4] = 3;
+        BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(5), 1048576);
+        BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(9), 524288);
+        BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(17), 500);
+        device.Stream.Input = input;
+        Assert.Equal(25, client.ReadInputReport()!.SelfTest!.ProgressPercent);
+        input[^1] = 1;
+        Assert.Throws<InvalidDataException>(() => client.ReadInputReport());
     }
 
     [Fact]
@@ -115,6 +189,7 @@ public sealed class NativeReconnectTests
         public Exception? OpenError { get; set; }
         public int Opens { get; private set; }
         public int FeatureReportLength { get; init; } = HidProtocol.ControlFeatureSize;
+        public bool LinuxFeaturePrefix { get; init; } = OperatingSystem.IsLinux();
         public Device() => Stream = new(this);
         public override int ProductID => HidProtocol.ProductId;
         public override int VendorID => HidProtocol.VendorId;
@@ -138,8 +213,11 @@ public sealed class NativeReconnectTests
     private sealed class NativeStream(Device device) : HidStream(device)
     {
         public Func<byte[]> Identity { get; set; } = IdentityReport;
+        public byte[]? Input { get; set; }
         public Exception? CloseError { get; set; }
         public bool DetachOnWrite { get; set; } = true;
+        public bool BadFeaturePadding { get; set; }
+        public byte[]? LastWrite { get; private set; }
         public int Writes { get; private set; }
         public int Closes { get; private set; }
         public List<int> FeatureReadLengths { get; } = [];
@@ -163,7 +241,7 @@ public sealed class NativeReconnectTests
         }
         public override void GetFeature(byte[] buffer, int offset, int count)
         {
-            var prefix = OperatingSystem.IsLinux() ? 1 : 0;
+            var prefix = device.LinuxFeaturePrefix ? 1 : 0;
             if (count != device.GetMaxFeatureReportLength() + prefix)
                 throw new IOException("Feature buffer must include native prefix and device maximum report size");
             FeatureReadLengths.Add(count);
@@ -175,19 +253,27 @@ public sealed class NativeReconnectTests
             {
                 report = new byte[HidProtocol.ControlFeatureSize];
                 report[0] = HidProtocol.ControlReportId;
-                report[1] = report[2] = 1;
-                report[3] = (byte)Opcode.SaveSettings;
+                report[1] = 2;
+                report[2] = LastWrite?[2] ?? 1;
+                report[3] = LastWrite?[3] ?? (byte)Opcode.SaveSettings;
                 report[4] = (byte)ControlStatus.Completed;
-                report[6] = 240;
+                if (report[3] == (byte)Opcode.SaveSettings) report[6] = 240;
             }
             report.CopyTo(buffer, offset + prefix);
+            if (BadFeaturePadding) buffer[offset + count - 1] = 1;
         }
         public override void SetFeature(byte[] buffer, int offset, int count)
         {
             Writes++;
             if (DetachOnWrite) throw new IOException("detached after SET");
+            LastWrite = buffer.AsSpan(offset, count).ToArray();
         }
-        public override int Read(byte[] buffer, int offset, int count) => 0;
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Input is null) return 0;
+            Input.CopyTo(buffer, offset);
+            return Input.Length;
+        }
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         protected override void Dispose(bool disposing)
         {

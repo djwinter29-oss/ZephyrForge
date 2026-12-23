@@ -142,14 +142,18 @@ export function operationState(snapshot, activity = {}) {
   const wirelessStatusReady = Boolean(snapshot?.wireless && !snapshot.wireless.stale && !snapshot.wireless_error);
   const wirelessBlockReason = snapshot?.connected && capabilities & CAPABILITY_WIRELESS
     && !wirelessStatusReady ? "Waiting for fresh wireless configuration before editing radios." : null;
-  const storageStatusReady = Boolean(snapshot?.msc && !snapshot.storage_stale
+  const noStorageIdentity = Boolean(snapshot?.connected && Number.isInteger(snapshot.hardware?.capabilities)
+    && !(capabilities & (CAPABILITY_SPI | CAPABILITY_SDMMC | CAPABILITY_BENCHMARK | CAPABILITY_MSC)));
+  const noStorage = noStorageIdentity && Boolean(!((snapshot?.board_configuration?.board_flags ?? 0) & 0x40)
+    && !snapshot?.msc?.enabled && !snapshot?.msc?.transition_pending && !snapshot?.self_test?.active);
+  const storageStatusReady = noStorage || !noStorageIdentity && Boolean(snapshot?.msc && !snapshot.storage_stale
     && (snapshot.memory?.sample_valid !== false || snapshot.msc.enabled));
   const benchmarkSupported = Boolean(capabilities & CAPABILITY_BENCHMARK);
   const benchmarkFresh = Boolean(snapshot?.self_test && snapshot.self_test_stale === false);
   const benchmarkPending = benchmarkSupported && (!benchmarkFresh || snapshot?.self_test?.active);
   const storageCommandPending = !storageStatusReady || Boolean(snapshot?.msc?.enabled
     || snapshot?.msc?.transition_pending || benchmarkPending);
-  const storageBlockReason = !snapshot?.connected ? null
+  const storageBlockReason = !snapshot?.connected || noStorage ? null
     : !snapshot.msc || snapshot.storage_stale ? "Waiting for fresh storage status."
       : snapshot.msc.transition_pending ? "Waiting for storage handoff."
         : snapshot.msc.enabled ? "Safely eject the USB drive, then return the card to firmware."
@@ -164,7 +168,7 @@ export function operationState(snapshot, activity = {}) {
   const recovery = outcomeUncertain ? snapshot?.command_resync_supported ? "resync" : null
     : cleanupRequired ? "cleanup" : null;
   const canProvisionWireless = Boolean(snapshot?.connected && capabilities & CAPABILITY_WIRELESS
-    && wirelessStatusReady && !busy && !storageCommandPending && snapshot?.storage_stale === false);
+    && wirelessStatusReady && !busy && !storageCommandPending && (noStorage || snapshot?.storage_stale === false));
   const settingsBusy = Boolean(activity.resyncing || activity.saving || activity.wirelessInFlight || rebootPending
     || outcomeUncertain || cleanupRequired || activity.statusFailed);
   const saveBlockReason = !snapshot?.connected ? "Waiting for a ZephyrForge connection."

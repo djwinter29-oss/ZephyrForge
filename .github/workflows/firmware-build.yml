@@ -65,7 +65,7 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
       BOARD: ${{ matrix.board }}
       STORAGE: ${{ matrix.storage }}
-      FIRMWARE_BUILD: zephyrforge/build/${{ matrix.build }}
+      FIRMWARE_BUILD: zephyrforge/build/${{ matrix.build }}${{ (matrix.board == 'esp32s3' || matrix.board == 'pico_w' || matrix.board == 'pico2_w') && '-no-ssh-shell' || '' }}
     steps:
       - name: Checkout manifest repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +92,46 @@ jobs:
       - name: Build firmware
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash zephyrforge/tools/firmware/build.sh --board "$BOARD" --storage "$STORAGE"
+        run: |
+          args=(--board "$BOARD" --storage "$STORAGE")
+          case "$BOARD" in esp32s3|pico_w|pico2_w) args+=(--without ssh-shell) ;; esac
+          bash zephyrforge/tools/firmware/build.sh "${args[@]}"
+
+      - name: Verify Pico hardware configuration
+        if: startsWith(matrix.board, 'pico')
+        run: |
+          case "$BOARD" in
+            pico|pico_w|pico2|pico2_w) clock=200000000 ;;
+            *) exit 1 ;;
+          esac
+          grep -Fx "CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC=$clock" "$FIRMWARE_BUILD/zephyr/.config"
+          header="$FIRMWARE_BUILD/zephyr/include/generated/zephyr/devicetree_generated.h"
+          grep -Fx "#define DT_N_S_clocks_S_clk_sys_P_clock_frequency $clock" "$header"
+          grep -Fx "#define DT_N_S_clocks_S_clk_peri_P_clock_frequency $clock" "$header"
+          grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_fb_div 100' "$header"
+          grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_post_div1 6' "$header"
+          grep -Fx '#define DT_N_S_clocks_S_pll_sys_P_post_div2 1' "$header"
+          grep -Fx '#define DT_N_S_clocks_S_clk_usb_P_clock_frequency 48000000' "$header"
+          flash_node='DT_N_S_soc_S_flash_controller_[[:xdigit:]]+_S_flash_10000000_S_partitions'
+          for spec in '100000 0 1048576' '100000 1 4096' '101000 0 1052672' '101000 1 12288'; do
+            read -r partition cell value <<< "$spec"
+            grep -E "^#define ${flash_node}_S_partition_${partition}_P_reg_IDX_${cell} ${value}$" "$header"
+          done
+          if [[ "$BOARD" == pico || "$BOARD" == pico_w ]]; then
+            for setting in ZF_RP2040_EXPERIMENTAL_ENTROPY PICOSDK_USE_TIMER PICOSDK_USE_CLAIM \
+              XOSHIRO_RANDOM_GENERATOR PSA_CSPRNG_GENERATOR; do
+              grep -Fx "CONFIG_${setting}=y" "$FIRMWARE_BUILD/zephyr/.config"
+            done
+          fi
+          if [[ "$STORAGE" != none ]]; then
+            grep -Fx '#define DT_N_S_zephyr_user_P_sd_detect_gpios_IDX_0_VAL_flags 17' "$header"
+          fi
+          if [[ "$STORAGE" == sdmmc ]]; then
+            if [[ "$BOARD" == pico || "$BOARD" == pico_w ]]; then
+              grep -Fx 'CONFIG_SPEED_OPTIMIZATIONS=y' "$FIRMWARE_BUILD/zephyr/.config"
+            fi
+            grep -Fx '#define DT_N_S_soc_S_pio_50300000_S_sdhc_P_max_bus_freq 50000000' "$header"
+          fi
 
       - name: Configure manual Pico W examples
         if: matrix.board == 'pico_w' && matrix.storage == 'sd-spi'
@@ -105,7 +144,8 @@ jobs:
               -d "$RUNNER_TEMP/pico-w-$profile" -- \
               -DZEPHYR_SDK_INSTALL_DIR="$sdk" \
               -DEXTRA_CONF_FILE="$RUNNER_TEMP/pico-country.conf" \
-              -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay"
+              -DCONFIG_ZF_SSH_SHELL=n \
+              -DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/$profile.overlay;boards/rpi_pico/pico-w.overlay"
           done
 
       - name: Collect firmware, build identity and dependency licenses

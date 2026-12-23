@@ -30,15 +30,13 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
     const footer = dashboard.split('<footer class="status-line"')[1].split("</footer>")[0];
     assert.doesNotMatch(settings, /id="settings-note"/);
     assert.doesNotMatch(settings, /wireless-actions|wifi-open|ble-open/);
-    assert.match(settings, /id="direct-settings-wifi"[\s\S]*?<option value="configure">Configure…<\/option>/);
-    assert.doesNotMatch(settings.split('id="direct-settings-ble"')[1].split("</select>")[0], /configure/);
-    const board = settings.split('<div class="settings-controls">')[1].split("</div>")[0];
-    assert.deepEqual([...board.matchAll(/<label for="([^"]+)"/g)].map(match => match[1]),
-      ["direct-settings-wifi", "direct-settings-ble"]);
+    assert.match(settings, /id="direct-settings-wifi" type="checkbox"/);
+    assert.match(settings, /id="direct-settings-ble" type="checkbox"/);
+    assert.match(settings, /id="direct-wifi-ssid"/);
+    assert.match(settings, /id="direct-wifi-password"/);
+    assert.match(settings, /id="direct-ble-secret"/);
+    assert.match(settings, /id="direct-ble-generate"/);
     assert.doesNotMatch(settings, /id="settings-clock"/);
-    assert.match(board, /<label for="direct-settings-wifi" hidden>[\s\S]*<label for="direct-settings-ble" hidden>/);
-    assert.doesNotMatch(board, /type="checkbox"/);
-    assert.doesNotMatch(settings, /id="direct-wifi-ssid"|id="direct-wifi-password"|id="direct-ble-secret"/);
     assert.match(dashboard, /<dialog[^>]*id="direct-wifi-dialog"/);
     assert.doesNotMatch(dashboard, /<dialog[^>]*id="direct-ble-dialog"/);
     assert.doesNotMatch(dashboard, /id="wireless-save"/);
@@ -61,7 +59,7 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /class="eyebrow">USB HID<\/p>/);
   assert.doesNotMatch(html, /id="mcu"|id="memory-timing"|id="board-config"/);
   assert.doesNotMatch(html, /metric-product/);
-  assert.match(html, /id="settings-title">Board configuration/);
+  assert.match(html, /id="settings-title">Boot configuration/);
   assert.match(html, /id="settings-open"[^>]*aria-label="Device information: open board configuration"/);
   const identity = html.split('aria-label="Hardware identity"')[1].split("</section>")[0];
   assert.deepEqual([...identity.matchAll(/<strong id="([^"]+)"/g)].map(match => match[1]),
@@ -88,7 +86,8 @@ test("standalone dashboard labels profiles, active measurements, controls and ac
   assert.match(html, /id="board-uart"[\s\S]*id="board-storage-pins"/);
   const dialogs = [...html.matchAll(/<dialog class="confirmation-dialog" id="([^"]+)-dialog"/g)];
   assert.deepEqual(dialogs.map(match => match[1]),
-    ["msc", "benchmark-start", "configuration", "reboot", "recovery-abandon", "disconnect", "usb-connection"]);
+    ["msc", "benchmark-start", "configuration", "reboot", "recovery-abandon", "disconnect", "usb-connection",
+      "direct-wifi"]);
   for (const name of ["telemetry", "storage"]) {
     assert.match(html, new RegExp(`id="${name}-freshness" role="status"`));
   }

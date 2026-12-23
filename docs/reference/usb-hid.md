@@ -2,17 +2,19 @@
 
 [Documentation](../README.md) / Reference / USB HID
 
-- [Discover the interface](#usb-interface-and-discovery)
+- [Discover the interface](#usb-interface-and-discovery), [report summary](#report-ids-and-ownership),
+  [wire framing](#wire-framing) and [first reads](#connection-and-read-flow)
 - Reports: [identity](#report-id-1-device-identity--capabilities), [configuration](#report-id-2-board-configuration),
   [telemetry](#report-id-3-board-telemetry), [storage](#report-id-10-storage-status),
   [benchmark](#report-id-11-storage-benchmark-status), [wireless](#report-id-12-wireless-status),
   [memory](#report-id-13-module-memory-inventory)
-- Control: [request and opcodes](#set-request), [wireless](#wireless-command-rules), [result](#get-result),
+- Control: [request and opcodes](#set-request), [MSC](#msc-command-rules), [benchmark](#benchmark-command-rules),
+  [wireless](#wireless-command-rules), [result](#get-result),
   [resource arbitration](#resource-arbitration)
 - [Implement polling and validation](#host-polling-and-validation)
 - [Check compatibility](#compatibility-and-versioning)
 
-For board setup rather than protocol implementation, start with [getting started](../getting-started.md).
+For board setup rather than protocol implementation, start with [getting started](../guides/README.md).
 
 ## Scope and conventions
 
@@ -30,7 +32,7 @@ in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 
 [Boot settings](boot-settings.md) defines credential persistence and flash safety;
 [SD storage](sd-storage.md) defines mounting and data safety;
-[security boundaries](security.md) summarizes the threat model.
+[security boundaries](../../SECURITY.md#security-boundaries) summarize the threat model.
 
 References to Zephyr and host libraries describe the current implementation, not additional
 wire fields.
@@ -48,8 +50,10 @@ Hosts identify HID by its usage collection, not a fixed composite interface numb
 | HID usage page | `0xFF00` |
 | HID usage | `0x01` |
 | Manufacturer string | `djwinter29` |
-| Product string | `ZephyrForge` |
+| Product string | `ZF-` followed by serial digits 8 through 12 (older firmware uses `ZephyrForge`) |
 | Serial string | Report `1` UID as 16 uppercase hexadecimal digits, in byte order |
+
+The short product name can collide between boards; use the complete serial string to distinguish them.
 
 Management uses the board's native **USB** connector. The **UART** is for a diagnostic shell/log output and, on the
 ESP32-S3, ROM flashing; it has no HID management protocol. HID carries no CLI text, file data or SD block data.
@@ -83,12 +87,16 @@ or [result decoding](#get-result).
 ### Wire framing
 
 On the USB HID wire, each report begins with its nonzero report ID. In the tables below, offset `0` is the first
-payload byte after that ID. HIDAPI buffers include the ID at index `0`; WebHID supplies the ID separately and
-exposes only the payload. Other adapters MUST follow their library's documented framing and normalize before
-decoding.
+payload byte after that ID. HIDAPI buffers include the ID at index `0`. WebHID Input events provide the ID
+separately; Chromium Feature reads can include it in the returned data. Adapters MUST normalize API framing
+before decoding.
 
 Some APIs add framing or fixed-size padding. Hosts MUST remove only framing documented by that API, never a
 payload byte based solely on its value, and MUST validate the exact normalized payload length.
+Windows may return zero-padded reports at the collection's maximum input or feature size. WebHID, HIDAPI and
+HidSharp adapters normalize these buffers by report ID before decoding and reject nonzero padding. Direct
+accepts a Feature report ID prefix only when the length identifies a complete report or a maximum-sized
+buffer and the ID matches the request.
 Feature `20` uses a 69-byte HIDAPI buffer; Feature `12` uses 49 bytes. These are control transfers, which can
 span multiple 64-byte packets; they do not require oversized interrupt endpoints.
 
@@ -150,25 +158,21 @@ Each nonzero board model requires the MCU listed under [board models](#board-mod
 | `0x0003` | ZephyrForge |
 | Other | Not a supported project identity |
 
-| Capability bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
-| ---: | --- | --- | --- |
-| 0 | Onboard LED control | Set when selected | Clear |
-| 1 | Confirmed standalone reboot | Set | Set |
-| 2 | Persistent boot-settings save | Set | Set |
-| 3 | SPI storage transport | SD-over-SPI only | SD-over-SPI only |
-| 4 | Native SDMMC storage transport | Native image only | Native image only |
-| 5 | Storage benchmark | Optional | Optional |
-| 6 | USB mass-storage ownership control | Optional | Optional |
-| 7 | Wireless capability | Set | W boards only |
-
-STM32 has bits 0 and 7 clear, bits 1 and 2 set, and bits 3-6 according to
-the selected storage transport and optional modules.
+| Capability bit | Meaning | Set when |
+| ---: | --- | --- |
+| 0 | Onboard LED control | Binary or RGB LED control is built in |
+| 1 | Confirmed standalone reboot | All current images |
+| 2 | Persistent boot-settings save | All current images |
+| 3 | SPI storage transport | SD-over-SPI is selected |
+| 4 | Native SDMMC storage transport | Native storage is selected |
+| 5 | Storage benchmark | The benchmark is built in |
+| 6 | USB mass-storage ownership control | MSC is built in and the USB disk registered successfully |
+| 7 | Wireless capability | At least one radio is built in |
 
 Exactly one storage capability is set in SD-enabled images; both bits are clear when storage is omitted.
-Capability bit 6 independently advertises USB mass-storage ownership control; it is clear when MSC is omitted or
-its USB disk could not register at boot, in which case USB HID management continues without mass storage.
-Custom builds clear wireless bit 7 when both radios are omitted; Report `2` masks next-boot radio flags to services
-built into the image. Identity `capabilities_extension` bit 0 advertises Report `13`; other bits are reserved.
+If USB disk registration fails at boot, HID management continues without mass storage.
+Report `2` masks next-boot radio flags to services built into the image.
+Identity `capabilities_extension` bit 0 advertises Report `13`; other bits are reserved.
 Hosts also accept older firmware without RGB or memory inventory. Reserved extension bit 1 was used by the legacy
 Report `14`; current hosts ignore it. Unassigned extension bits MUST be transmitted as zero and ignored by hosts.
 Firmware version is diagnostic information, not a substitute for capabilities.
@@ -204,9 +208,8 @@ opcode `8` (Control-key staging) returns Unsupported/error `4` before argument v
 | `8` | `6` STM32H753 | Configured NUCLEO-H753ZI target |
 | `9`-`255` | Unassigned | Reserved |
 
-The board model is the configured build target, not automatic hardware detection.
-Pico W and Pico 2 W builds enable Wi-Fi scans and temporary candidate joins; BLE remains unavailable.
-They advertise both wireless and settings-save capabilities.
+The board model identifies the configured build target, not detected hardware. Check the reported capabilities
+before enabling controls; a custom image can omit services available on the board.
 
 ### Firmware RAM reservation
 
@@ -241,33 +244,28 @@ reconnect after reboot to see what boot loaded.
 | 7 | 6 | `storage_gpios` | Native: CLK, CMD, DAT0-DAT3; SPI: SCK, MOSI, MISO, CS, `255`, `255` |
 | 13 | 1 | `board_flags` | Flags below |
 | 14 | 1 | `reset_cause` | Reset enum below |
-| 15 | 1 | `led_gpio` | Configured LED GPIO; `255` if unallocated |
+| 15 | 1 | `led_gpio` | Configured MCU LED GPIO; `255` if unallocated or the LED is controlled by another chip |
 | 16 | 1 | `card_detect_gpio` | Card-detect input in the board's GPIO encoding; `255` when unallocated or not reported by older firmware |
 | **Total** | **17** | | **18 bytes including report ID** |
 
-| Board flag bit | Meaning | ESP32-S3 | Raspberry Pi Pico boards |
-| ---: | --- | --- | --- |
-| 0 | Card detect configured | Set with storage | Set with storage |
-| 1 | LED GPIO allocated | Set when present | Set when present |
-| 2 | Monitor UART enabled | Set | Set |
-| 3 | Wi-Fi configured for next boot | SSID present | SSID present on W boards; clear on non-W |
-| 4 | BLE configured for next boot | Bluetooth credential present | Clear |
-| 5 | Reserved | Clear | Clear |
-| 6 | Native USB MSC with explicit ownership handoff | Set when MSC is available | Set when MSC is available |
-| 7 | LED uses RGB bitmask commands | Set for addressable RGB; clear for binary GPIO | Clear |
+| Board flag bit | Meaning when set |
+| ---: | --- |
+| 0 | Card detect configured for storage |
+| 1 | MCU LED GPIO allocated |
+| 2 | Monitor UART enabled (all current boards) |
+| 3 | Wi-Fi built in and SSID present for next boot |
+| 4 | BLE built in and Bluetooth credential present for next boot |
+| 5 | Reserved; clear |
+| 6 | Native USB MSC available with explicit ownership handoff |
+| 7 | LED uses RGB bitmask commands; clear for binary GPIO |
 
 Older firmware cleared bit 7. Current hosts infer RGB only for the legacy ESP32-S3 board model, which was the
 only older image with LED capability. New GPIO-capable boards report an allocated LED but leave bit 7 clear.
+For Pico W, the LED capability can be set while bit 1 is clear: its LED uses the Wi-Fi chip rather than an MCU GPIO.
 
-The ESP32-S3 board reports UART0 TX GPIO43 / RX GPIO44 and an RGB LED on GPIO48. Pico and Pico 2 report UART0
-TX GPIO0 / RX GPIO1 and a binary LED on GPIO25; W variants have no onboard GPIO LED allocation. Card detect is
-active-low on Espressif boards and active-high on the Pico boards.
-STM32 reports USART2 PA2 / PA3 on Blackpill and USART3 PD8 / PD9 on NUCLEO. Blackpill's binary LED uses PC13 (45);
-NUCLEO's selected binary LED uses PB0 (16). Card detect remains active-low.
-For STM32, bit 0 follows storage, bit 2 is set, and bit 6 follows storage/MSC availability. Bits 3-5 and 7 reflect
-saved radios and LED type: GPIO LEDs clear bit 7, while only addressable RGB LEDs set it.
-GPIO values are signal numbers, not physical header positions. The
-[SD-card wiring guide](../hardware/sd-card-wiring.md) gives physical allocations.
+GPIO values are signal numbers, not physical header positions. Read the reported allocation rather than inferring
+it from the board model. For physical connections see [UART and LED pins](../hardware/README.md) and
+[SD pins and detection polarity](../hardware/sd-card-wiring.md).
 Assigned GPIOs MUST be valid for the reported MCU/board: `0`-`48` for the ESP32-S3,
 `0`-`29` for the RP2040 and
 board models `4` and `5`, and `0`-`47` for an RP2350 without a board claim.
@@ -309,7 +307,7 @@ acceptance nor completion proves that a host application consumed the report.
 | Offset | Size | Field | Meaning |
 | -----: | ---: | ----- | ------- |
 | 0 | 1 | `version` | Layout version, `1` |
-| 1 | 1 | `led_flags` | RGB mask or binary on/off state: bit 0 is On for a GPIO LED |
+| 1 | 1 | `led_flags` | RGB mask or binary on/off state: bit 0 is On for a binary LED |
 | 2 | 2 | `temperature_centidegrees_celsius` | Signed die-temperature estimate, hundredths of a degree Celsius |
 | 4 | 8 | `uptime_ms` | Monotonic milliseconds since boot |
 | 12 | 2 | `core0_service_load_basis_points` | Core 0 load; 10000 = 100%; `65535` unavailable |
@@ -321,7 +319,7 @@ acceptance nor completion proves that a host application consumed the report.
 
 `zephyrforge_flags`: bit 0 USB configured; bit 1 reserved CDC-open indication, always clear; bit 2 temperature valid;
 bit 3 LED driver available; bits 4-7 zero. Unavailable LEDs transmit a zero color mask.
-For an RGB LED, masks 0-7 mean Off, Red, Green, Yellow, Blue, Purple, Cyan and White. A GPIO LED accepts only 0
+For an RGB LED, masks 0-7 mean Off, Red, Green, Yellow, Blue, Purple, Cyan and White. A binary LED accepts only 0
 (`Off`) or 1 (`On`). Read the Report 2 RGB flag before interpreting the value as a color. Driver availability and
 successful transmission do not prove an LED is fitted or the selected GPIO is correct.
 USB configured means the host configured the device, not storage ownership.
@@ -603,7 +601,7 @@ See [benchmark safety](../guides/sd-card.md#run-a-benchmark) before confirming w
 
 Credential edits, test and scan are USB-only.
 Wireless capability does not imply that either radio is currently enabled or connected.
-The separate [SSH diagnostic shell](../guides/console.md) has no HID switch or USB proof-signing operation.
+The separate [SSH diagnostic shell](../guides/diagnostic-shells.md) has no HID switch or USB proof-signing operation.
 
 Opcodes `6`-`8` edit the settings cache immediately; they do not write flash or reboot.
 Every accepted opcode `5` writes and verifies the current cache. Its legacy bit 1 is ignored; new hosts send zero.
@@ -615,7 +613,8 @@ A nonempty password requires a nonempty SSID. Testing with no Wi-Fi edit is Inva
 Edits during a test are Busy/detail `25`; edits during a scan are permitted.
 Changing either Wi-Fi field invalidates the successful test; changing the Bluetooth credential does not.
 Edits have no expiry. Saving without testing is permitted.
-Automatic saved-network retries wait until Wi-Fi edits are saved or discarded.
+Joins time out after 30 seconds. Saved-network retries start after 5 seconds and double up to 60 seconds.
+Automatic retries wait until Wi-Fi edits are saved or discarded.
 
 Opcode `9` makes a real connection using a copy of the current cached pair, with the same association and IPv4
 verification as an automatic connection. It does not write settings to flash.
@@ -635,7 +634,7 @@ Opcode `11` completes when the scan is admitted, not when finished.
 An admitted scan clears the previous list, advances its nonzero 16-bit generation and retains at most the
 18 strongest unique SSIDs. Results are strongest-first; equal-strength entries follow the order in which they
 reached that strength. Equal-strength duplicates retain the existing result. The scan timeout starts at admission
-and includes time waiting for the radio.
+and includes time waiting for the radio: 10 seconds on ESP32-S3 and 15 seconds on Pico W variants.
 A failed scan, including one with a malformed driver result, publishes zero results. A timeout before
 dispatch releases the scan immediately. After dispatch, another scan remains Busy until the driver reports completion,
 so a delayed result cannot complete a newer scan.
@@ -825,6 +824,8 @@ Features `1`, `2` and `12`.
 
 Report `10` refreshes receipt time for a worker snapshot, not a synchronous probe.
 Unknown presence MUST NOT be labeled confirmed absence. No report provides a file API or safe-unplug guarantee.
+When identity advertises no storage transport, benchmark or MSC capability, storage-dependent command admission
+does not require Report `10`; no storage status is synthesized. Conflicting storage indications must still block.
 
 ### Input freshness
 

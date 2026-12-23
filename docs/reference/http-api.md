@@ -2,10 +2,8 @@
 
 [Documentation](../README.md) / Reference / HTTP API
 
-The Python and .NET hosts share these routes; status response differences are noted below. Direct connects to
-devices without this management API. For dashboard operation, use the
-[dashboard guide](../guides/dashboard-use.md); for checks and asset packaging, use
-[host development](../development/host-tools.md).
+Python and .NET serve this API on loopback using snake_case JSON. Direct uses WebHID instead.
+For dashboard operation, see the [dashboard guide](../../host/README.md#connect-over-usb).
 
 - [Routes](#routes), [discover boards](#discover-boards), and [status fields](#status-fields)
 - [Settings](#settings) and [wireless](#wireless)
@@ -14,8 +12,8 @@ devices without this management API. For dashboard operation, use the
 
 ## Routes
 
-Both hosts serve the same routes and use snake_case JSON and bind to loopback. For non-GET API requests, an `Origin`
-header, if present, must match the request's origin; requests without that header are accepted by this check.
+For non-GET requests, the `Origin` header must match the request's origin if present. Requests without it
+pass this check.
 Status response fields and some representations differ by host; those differences are specified below.
 Board-scoped routes take `?board=ID` from `/api/boards`. Commands are serialized per board; an uncertain result
 blocks further writes until [explicit reconciliation](#errors-and-recovery).
@@ -139,8 +137,8 @@ The .NET host uses the same routes and snake_case style, but its status model is
 The Python top-level field list and nested type table above describe Python only. Do not assume those optional
 fields or string representations are identical in .NET.
 
-For the .NET host's generated route and response schemas, run it with `ASPNETCORE_ENVIRONMENT=Development` and open
-`http://127.0.0.1:8002/openapi/v1.json`; see [host development](../development/host-tools.md#net-builds-and-versions).
+For the .NET host's generated route and response schemas, see
+[OpenAPI setup](../development/host-development.md#net-builds-and-versions).
 HTTP-specific decoded names and derived values above are authoritative for the Python fields: for example, the
 wire's `core0_service_load_basis_points` becomes
 `runtime.cpu_usage_core0_basis_points`, and storage capacity is exposed as `memory.capacity_bytes`. The
@@ -177,7 +175,7 @@ boolean `wifi_enabled` and `ble_enabled`, and a `board` object with the three re
 booleans must match the corresponding bits in `board.radios`. Credentials are optional: send `ssid` or `ssid_hex`,
 `password`, and/or `ble_key` only for values to replace or clear. Omitted credentials are preserved by the endpoint;
 send both `ssid:""` and `password:""` to clear saved Wi-Fi credentials, or `ble_key:""` to clear a legacy Control key.
-The key field is retained for compatibility and is not used by current Bluetooth firmware.
+The stored credential enables Bluetooth at boot; it does not authenticate clients.
 The dashboard applies a separate [credential-deletion policy](../guides/wireless.md#save-settings).
 `tcp_cli_enabled:false` is optional.
 

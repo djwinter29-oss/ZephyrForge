@@ -14,9 +14,8 @@ Jump to [ESP32-S3](#esp32-s3-devkitc-1-n16r8), [Pico](#raspberry-pi-pico-family)
 [STM32](#stm32-targets), then
 [prepare and use the card](../guides/sd-card.md).
 
-Requested bus ceilings below are configuration values, not measured runtime clocks or throughput.
-The [SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration) explains controller limits;
-see [qualification coverage](../validation/README.md) for tested board/card combinations.
+For controller limits and clock negotiation, see the
+[SD storage reference](../reference/sd-storage.md#driver-and-filesystem-configuration).
 
 ## ESP32-S3-DevKitC-1 N16R8
 
@@ -37,9 +36,8 @@ For SDMMC, use a socket with bidirectional access to all four data lines; an SPI
 level shifter is unsuitable. Connect the insertion switch from GPIO8 to GND, closing when inserted. A switch that
 drives 3.3 V on insertion needs polarity adaptation. There is no card power-control GPIO.
 
-The SDMMC image requests a 40 MHz ceiling and uses about 10 mA pad drive on CLK, CMD and DAT0-DAT3. The SPI image
-requests 25 MHz on SPI3; SPI2 remains reserved for the onboard RGB LED. GPIO33-37 serve octal PSRAM. Leave flash,
-PSRAM and boot-strapping pins unchanged.
+SDMMC uses about 10 mA pad drive on CLK, CMD and DAT0-DAT3. SPI storage uses SPI3; SPI2 remains reserved for the
+onboard RGB LED. Leave [flash, PSRAM and boot-strapping pins](README.md#memory-and-reserved-pins) unchanged.
 
 ## Raspberry Pi Pico family
 
@@ -54,20 +52,49 @@ shared 40-pin Pico header. Native SDMMC uses PIO1; PIO0 remains available for W-
 | DAT1 | GP5 (pin 7) | Unused |
 | DAT2 | GP6 (pin 9) | Unused |
 | DAT3 / CS | GP7 (pin 10), data not CS | GP7 (pin 10), active-low CS |
-| Card detect | GP8 (pin 11), active-high, no MCU pull | GP8 (pin 11), active-high, no MCU pull |
+| Card detect | GP8 (pin 11), active-low, internal pull-up | GP8 (pin 11), active-low, internal pull-up |
 | Supply / ground | 3V3(OUT) pin 36 / GND pin 38 | 3V3(OUT) pin 36 / GND pin 38 |
 
 The native bus needs a 3.3 V socket with bidirectional access to all four data lines. GP5 and GP6 do not carry SPI
-data and may remain connected to DAT1 and DAT2. Card detect must be driven or biased: 3.3 V means inserted and low
-means absent. The Adafruit microSD SPI/SDIO breakout (P4682) grounds DET without a card and pulls it high when
-inserted. An unconnected GP8 can float and read as inserted; a switch that closes to GND on insertion needs
-polarity adaptation.
+data and may remain connected to DAT1 and DAT2. Connect a card-detect switch from GP8 to GND that closes when the
+card is inserted. An unwired detect input reads as absent.
 
-The native image's PIO host requests up to 50 MHz, limited by the system clock divider; SPI0 requests 25 MHz.
-Both default I2C0 and I2C1 pin assignments are disabled because their default GPIOs overlap the storage allocation.
+Storage disables the default I2C0 (GP4/GP5) and I2C1 (GP6/GP7) assignments because they overlap the SD pins.
 For custom native wiring, DAT0-DAT3 must be four ascending consecutive GPIOs below GPIO32, CLK must be two GPIOs
 below DAT0 (modulo 32), and CMD must be another GPIO below GPIO32. Custom SPI wiring must use the selected
 controller's SCK, MOSI and MISO functions; CS is an ordinary GPIO.
+
+### Pico card-detect polarity
+
+Adapters can use opposite detect polarities. Check the adapter's documentation or measure GP8 against GND in both
+card states; disconnect power before inserting or removing the card. Do not infer detection from the power LED.
+The default expects low when inserted and high when absent. Adapters with the opposite polarity, such as the Adafruit
+microSD SPI/SDIO breakout (P4682), require a custom setting. Choose bias to match the adapter circuit and do not
+connect conflicting driven outputs.
+
+Polarity is a build-time hardware setting, not a dashboard setting. For an adapter that drives GP8 high when
+inserted and low when absent, save this example as an overlay, such as `/absolute/path/to/pico-card-detect.overlay`:
+
+```dts
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+&{/zephyr,user} {
+	sd-detect-gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>;
+};
+```
+
+In the [manual Pico build](../development/manual-firmware-builds.md#raspberry-pi-pico-family), append that absolute
+overlay path after the selected SDMMC or SPI storage overlay in `DTC_OVERLAY_FILE`, separated by a semicolon. For
+example, the Pico W SDMMC command's overlay argument becomes:
+
+```sh
+-DDTC_OVERLAY_FILE="boards/rpi_pico/board.overlay;boards/rpi_pico/soc/rp2040.overlay;boards/rpi_pico/storage/sdmmc.overlay;boards/rpi_pico/pico-w.overlay;/absolute/path/to/pico-card-detect.overlay"
+```
+
+For SPI, replace the `sdmmc.overlay` entry with `sd_spi.overlay`. Use the matching SoC overlay and Wi-Fi country for
+the board. Rebuild and flash the custom image, then verify both absent and inserted states before using the card.
+Rebuild without the custom overlay to restore the default. Correct detection alone does not establish that the SD bus
+or filesystem works.
 
 ## STM32 targets
 
@@ -90,7 +117,6 @@ An unwired detect input prevents mounting. There is no card power-control GPIO. 
 the external pull-ups described above and a socket with bidirectional access to all four data lines.
 The F411 uses exposed alternate SDIO pins, not the PC8-PC12 allocation unavailable on this package.
 
-Native images configure a 24 MHz transfer clock; SPI images request a 25 MHz ceiling. These are not measured
-throughput results. Native transfers use interrupts rather than DMA. The NUCLEO Ethernet peripherals are disabled.
+The NUCLEO Ethernet peripherals are disabled.
 On Blackpill, PA4 is held high to deselect an optional SPI flash sharing SPI1; confirm the footprint's chip select
 against the exact board revision before populating or using it. Keep USB, console, SWD and oscillator pins unchanged.

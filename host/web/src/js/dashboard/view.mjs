@@ -85,7 +85,8 @@ export function renderStatus(snapshot, operations = operationState(snapshot, {
     ? "Reconnecting" : connected ? "Connected" : "Disconnected";
   element("#product-name").textContent = hardware?.product_name !== undefined
     ? `${hardware.product_name}${(hardware.capabilities ?? 0) & CAPABILITY_SDMMC ? " (SDMMC)"
-      : (hardware.capabilities ?? 0) & CAPABILITY_SPI ? " (SPI)" : ""}` : "--";
+      : (hardware.capabilities ?? 0) & CAPABILITY_SPI ? " (SPI)"
+        : hardware.capabilities !== undefined ? " (No storage)" : ""}` : "--";
   const boardModel = typeof hardware?.board_model === "string" ? hardware.board_model
     : ({ 1: "ESP32-S3-DevKitC-1", 2: "Raspberry Pi Pico", 3: "Raspberry Pi Pico W", 4: "Raspberry Pi Pico 2",
       5: "Raspberry Pi Pico 2 W", 6: "ESP32-C6-DevKitC-1", 7: "WeAct Blackpill F411CE", 8: "NUCLEO-H753ZI" })

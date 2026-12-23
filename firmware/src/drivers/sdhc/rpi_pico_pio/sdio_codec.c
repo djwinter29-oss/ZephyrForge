@@ -4,6 +4,7 @@
 #include "drivers/sdhc/rpi_pico_pio/sdio_codec.h"
 
 #include <string.h>
+#include <zephyr/toolchain.h>
 
 /* Divider limits in 1/256 system cycles. The command program spends two cycles per bus period, so 2.0 is the floor. */
 #define DIVIDER_MIN_TICKS 512u
@@ -14,13 +15,25 @@
 /*
  * Four data lines carry four independent CRC16s. They are kept bit-interleaved in one 64-bit register: bit
  * 4 * n + lane holds CRC bit n of that lane, so a wire nibble advances all four at once and the register's big-endian
- * bytes are the 16 CRC nibbles in wire order. The step is linear, so four payload bytes fold at once through
- * slicing tables; each table is split into 32-bit halves to avoid 64-bit shifts on Cortex-M. The 8 KiB of tables
- * are built on first use.
+ * bytes are the 16 CRC nibbles in wire order. The byte-indexed table holds the upper and lower halves separately
+ * for 32-bit operations on Cortex-M. Its 2 KiB of entries are built on first use.
  */
-static uint32_t slice_hi[4][256];
-static uint32_t slice_lo[4][256];
-static bool slices_ready;
+static uint32_t crc_byte_hi[256];
+static uint32_t crc_byte_lo[256];
+static bool crc_byte_table_ready;
+
+static uint32_t load_be32(const uint8_t *data)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+	if (((uintptr_t)data & 3u) == 0u) {
+		uint32_t word;
+
+		memcpy(&word, __builtin_assume_aligned(data, 4u), sizeof(word));
+		return __builtin_bswap32(word);
+	}
+#endif
+	return ((uint32_t)data[0] << 24u) | ((uint32_t)data[1] << 16u) | ((uint32_t)data[2] << 8u) | data[3];
+}
 
 /** @brief Advance the four interleaved lane CRCs by one wire nibble. */
 static uint64_t crc16_lanes_nibble(uint64_t reg, uint8_t nibble)
@@ -30,48 +43,46 @@ static uint64_t crc16_lanes_nibble(uint64_t reg, uint8_t nibble)
 	return (reg << 4u) ^ (feedback << 48u) ^ (feedback << 20u) ^ feedback;
 }
 
-static void build_slices(void)
+static void build_crc_byte_table(void)
 {
-	for (uint32_t slice = 0u; slice < 4u; slice++) {
-		for (uint32_t index = 0u; index < 256u; index++) {
-			uint64_t reg = (uint64_t)index << (32u + 8u * slice);
+	for (uint32_t index = 0u; index < 256u; index++) {
+		uint64_t reg = (uint64_t)index << 56u;
 
-			for (uint32_t step = 0u; step < 8u; step++) {
-				reg = crc16_lanes_nibble(reg, 0u);
-			}
-			slice_hi[slice][index] = (uint32_t)(reg >> 32u);
-			slice_lo[slice][index] = (uint32_t)reg;
+		for (uint32_t step = 0u; step < 2u; step++) {
+			reg = crc16_lanes_nibble(reg, 0u);
 		}
+		crc_byte_hi[index] = (uint32_t)(reg >> 32u);
+		crc_byte_lo[index] = (uint32_t)reg;
 	}
-	slices_ready = true;
+	crc_byte_table_ready = true;
 }
 
-/** @brief Fold four wire-order bytes, the first in the most significant position. */
-static uint64_t crc16_lanes_word(uint64_t reg, uint32_t word)
+/** @brief Advance all four lane CRCs by one wire-order byte. */
+static ALWAYS_INLINE void crc16_lanes_byte(uint32_t *hi, uint32_t *lo, uint8_t value)
 {
-	uint32_t x = (uint32_t)(reg >> 32u) ^ word;
-	uint32_t b3 = x >> 24u;
-	uint32_t b2 = (x >> 16u) & 0xffu;
-	uint32_t b1 = (x >> 8u) & 0xffu;
-	uint32_t b0 = x & 0xffu;
-	uint32_t hi = (uint32_t)reg ^ slice_hi[3][b3] ^ slice_hi[2][b2] ^ slice_hi[1][b1] ^ slice_hi[0][b0];
-	uint32_t lo = slice_lo[3][b3] ^ slice_lo[2][b2] ^ slice_lo[1][b1] ^ slice_lo[0][b0];
+	uint32_t table_index = (*hi >> 24u) ^ value;
 
-	return ((uint64_t)hi << 32u) | lo;
+	*hi = ((*hi << 8u) | (*lo >> 24u)) ^ crc_byte_hi[table_index];
+	*lo = (*lo << 8u) ^ crc_byte_lo[table_index];
 }
 
-static uint64_t crc16_lanes(const uint8_t *payload, size_t size)
+/* Keep the per-block CRC loop off the shared external-flash instruction path. */
+static uint64_t __ramfunc crc16_lanes(const uint8_t *payload, size_t size)
 {
-	uint64_t reg = 0u;
+	uint32_t hi = 0u;
+	uint32_t lo = 0u;
 
-	if (!slices_ready) {
-		build_slices();
+	if (!crc_byte_table_ready) {
+		build_crc_byte_table();
 	}
+	/* Four-bit block sizes are validated as multiples of four before this loop. */
 	for (size_t index = 0u; index < size; index += 4u) {
-		reg = crc16_lanes_word(reg, ((uint32_t)payload[index] << 24u) | ((uint32_t)payload[index + 1u] << 16u) |
-						    ((uint32_t)payload[index + 2u] << 8u) | payload[index + 3u]);
+		crc16_lanes_byte(&hi, &lo, payload[index]);
+		crc16_lanes_byte(&hi, &lo, payload[index + 1u]);
+		crc16_lanes_byte(&hi, &lo, payload[index + 2u]);
+		crc16_lanes_byte(&hi, &lo, payload[index + 3u]);
 	}
-	return reg;
+	return ((uint64_t)hi << 32u) | lo;
 }
 
 static uint16_t crc16_update(uint16_t crc, uint8_t value)
@@ -148,11 +159,6 @@ void zf_sdio_build_command(uint8_t opcode, uint32_t argument, uint8_t frame[ZF_S
 	frame[3] = (uint8_t)(argument >> 8u);
 	frame[4] = (uint8_t)argument;
 	frame[5] = (uint8_t)((zf_sdio_crc7(frame, 5u) << 1u) | 1u);
-}
-
-static uint32_t load_be32(const uint8_t *data)
-{
-	return ((uint32_t)data[0] << 24u) | ((uint32_t)data[1] << 16u) | ((uint32_t)data[2] << 8u) | data[3];
 }
 
 bool zf_sdio_parse_response(zf_sdio_response_t type, uint8_t opcode, const uint8_t *frame, uint32_t response[4])

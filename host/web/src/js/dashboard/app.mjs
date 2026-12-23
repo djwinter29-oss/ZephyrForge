@@ -69,7 +69,8 @@ const boardSession = createBoardSession({
     currentSnapshot = snapshot;
     acceptConnection(snapshot);
     if (snapshot.wireless_phase) wirelessTransport.reportPhase(snapshot.wireless_phase);
-    if (wirelessReady() && snapshot.wireless) wirelessForm.initialize(snapshot.wireless);
+    if (snapshot.connected && operationState(snapshot).wirelessStatusReady && snapshot.wireless)
+      wirelessForm.initialize(snapshot.wireless);
     renderStatus(snapshot);
   },
   onStatusError: error => {

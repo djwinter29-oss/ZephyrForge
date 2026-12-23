@@ -1,6 +1,6 @@
 # Release procedure
 
-[Documentation](../README.md) / Development / Releases
+[Documentation](../README.md) / Releases
 
 Use this guide to publish packages. For installation, see [Flashing](../guides/flashing.md).
 Complete [one-time publisher setup](#before-the-first-release) for the channels you use, then follow the
@@ -36,7 +36,7 @@ stable-tag checklist below.
 
 Release and preflight builds use the validated version for firmware (`ZEPHYRFORGE_VERSION`), the .NET packages,
 Direct, and the Python wheel. Package smoke checks verify the resulting identity before publication.
-For source-checkout version derivation, see [host development](host-tools.md).
+For source-checkout version derivation, see [host development](../development/host-development.md).
 For release-input limitations and image comparison, see [reproducible firmware builds](reproducible-builds.md).
 
 ## Direct Pages, PyPI and retries
@@ -104,13 +104,11 @@ Never label self-review as independent approval or a software artifact as hardwa
 | `zephyrforge-host-vVERSION-osx-arm64.tar.gz` | Self-contained Apple Silicon .NET host |
 | `SHA256SUMS.txt` | SHA-256 of every package |
 
-Firmware packages contain the flashable image, `zephyr.elf` from the same build, `BUILD-INFO.txt`, `LICENSE` and
-`licenses/`, plus `build-inputs/` with the frozen west manifest, generated `.config`, `zephyr.dts`,
-Python package/version inventory, dependency-content inventory, Python requirements, component distribution
-inventory and machine-readable build receipt. The receipt records tool versions, configuration and dependency digests,
-the patch-set digest and image hashes. The ELF carries symbols and
-load addresses: use it with a debug probe, `picotool`, GDB or to decode
-crash addresses. ESP32 boards are flashed from `zephyr.bin`, not the ELF.
+Firmware packages contain the flashable image, `zephyr.elf` from the same build, `BUILD-INFO.txt`, `LICENSE`
+and `licenses/`. The `build-inputs/` directory contains the
+[build inputs and receipt](reproducible-builds.md#release-inputs-and-limitations)
+and the component distribution inventory. The ELF carries symbols and load addresses for debugging and crash
+analysis. Flash ESP32 boards from `zephyr.bin`, not the ELF.
 Packages omit `FLASHING.txt`, the documentation tree and runner YAML files.
 `BUILD-INFO.txt` identifies the build-time firmware version, source commit and dirty state, target board, storage
 variant, build inputs and the SHA-256 of the image and ELF. Approved W firmware packages must include Infineon HAL and blob license notices.
@@ -119,10 +117,7 @@ These images provide Wi-Fi only; a release build does not qualify the radio hard
 License files are collected from available upstream license/notice files and the existing FatFs header; this
 collection is not a completeness certification. Review upstream license terms before redistribution.
 
-For host installation, see [Python](../guides/dashboards/python.md#install),
-[.NET](../guides/dashboards/dotnet.md#run-the-host), and
-[Direct](../guides/dashboards/direct.md#choose-how-to-run-it). Windows and macOS packages ship without publisher
-signatures or notarization. Local OS security policy may require explicit approval.
+For host installation and OS approval requirements, see the [dashboard guides](../../host/README.md).
 
 ## GitHub workflows
 
@@ -131,7 +126,7 @@ PR checks validate the source; release jobs package it; publication jobs deploy 
 | Workflow | Trigger | Responsibility |
 | --- | --- | --- |
 | [PR Check](../../.github/workflows/pr-check.yml) | Pull requests, pushes to `main`, manual | Calls shared tests and the firmware target builds |
-| [Host and firmware tests](../../.github/workflows/host-validation.yml) | Reusable, manual | Python 3.10/3.12 on Linux/macOS/Windows; Node 22 and .NET 10 on each OS; firmware unit/runtime and feature compile tests; documentation links |
+| [Host and firmware tests](../../.github/workflows/host-validation.yml) | Reusable, manual | Cross-platform host and dashboard checks, firmware unit/runtime and feature compile tests, documentation links |
 | [Firmware build](../../.github/workflows/firmware-build.yml) | Reusable, manual | Immutable Zephyr/SDK build of every board and storage image, generated configuration checks, flashable images, build identity and available license notices |
 | [Release build packages](../../.github/workflows/release.yml) | Stable version tags, manual preflight | Gates packages on shared validation and safely creates/resumes source-bound, checksummed GitHub release assets |
 | [Publish .NET Packages](../../.github/workflows/publish-dotnet.yml) | Reusable, manual existing tag | Self-contained `linux-x64`, `win-x64`, `osx-arm64` archives; extracted-host smoke tests without hardware |
